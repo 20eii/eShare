@@ -1202,32 +1202,15 @@ class MainActivity : ComponentActivity() {
             setPadding(eshareDp(20), eshareDp(22), eshareDp(20), eshareDp(18))
         }
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        header.addView(TextView(this).apply {
-            text = "Buat Area"
-            textSize = 19f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-            includeFontPadding = false
-        })
-        header.addView(TextView(this).apply {
-            text = message
-            textSize = 12f
-            setTextColor(Color.parseColor("#93A89E"))
-            typeface = plusJakartaTypeface
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(4) }
-        })
-        root.addView(header)
+        // Judul dan status persiapan terpisah dihilangkan; status hotspot tampil
+        // pada baris status di bawah radar agar tidak ada teks ganda.
 
         val radar = FrameLayout(this).apply {
             clipChildren = false
             clipToPadding = false
-            layoutParams = LinearLayout.LayoutParams(eshareDp(238), eshareDp(238)).apply {
+            layoutParams = LinearLayout.LayoutParams(eshareDp(300), eshareDp(300)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = eshareDp(12)
+                topMargin = eshareDp(8)
                 bottomMargin = eshareDp(2)
             }
         }
@@ -1267,8 +1250,8 @@ class MainActivity : ComponentActivity() {
         val sweep = object : View(this) {
             private val sweepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = SweepGradient(
-                    119f * resources.displayMetrics.density,
-                    119f * resources.displayMetrics.density,
+                    150f * resources.displayMetrics.density,
+                    150f * resources.displayMetrics.density,
                     intArrayOf(Color.argb(78, 16, 217, 138), Color.TRANSPARENT, Color.TRANSPARENT),
                     floatArrayOf(0f, 0.22f, 1f)
                 )
@@ -1287,13 +1270,13 @@ class MainActivity : ComponentActivity() {
         // Subtle horizontal/vertical axes match the reference radar.
         radar.addView(View(this).apply {
             setBackgroundColor(Color.parseColor("#14FFFFFF"))
-            layoutParams = FrameLayout.LayoutParams(eshareDp(1), eshareDp(218), Gravity.CENTER)        })
+            layoutParams = FrameLayout.LayoutParams(eshareDp(1), eshareDp(280), Gravity.CENTER)        })
         radar.addView(View(this).apply {
             setBackgroundColor(Color.parseColor("#14FFFFFF"))
-            layoutParams = FrameLayout.LayoutParams(eshareDp(218), eshareDp(1), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(eshareDp(280), eshareDp(1), Gravity.CENTER)
         })
 
-        listOf(218, 174, 130).forEach { diameter ->
+        listOf(280, 224, 168).forEach { diameter ->
             val ring = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -5524,46 +5507,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(eshareDp(18), eshareDp(8), eshareDp(18), eshareDp(8))
+            setPadding(eshareDp(18), eshareDp(16), eshareDp(18), eshareDp(16))
+            background = eshareRounded(Color.parseColor("#0E1712"), 22, Color.parseColor("#426EE7B7"))
         }
-        content.addView(ImageView(this).apply {
+        val qrCard = FrameLayout(this).apply {
+            background = eshareRounded(Color.parseColor("#101916"), 20, Color.parseColor("#426EE7B7"))
+            setPadding(eshareDp(8), eshareDp(8), eshareDp(8), eshareDp(8))
+            elevation = eshareDp(4).toFloat()
+            layoutParams = LinearLayout.LayoutParams(eshareDp(244), eshareDp(244))
+        }
+        qrCard.addView(ImageView(this).apply {
             setImageBitmap(makeQrBitmap(currentInvitePayload))
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(eshareDp(244), eshareDp(244))
+            background = eshareRounded(Color.WHITE, 13)
+            clipToOutline = true
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
             contentDescription = "QR undangan Sharing Area"
         })
-        content.addView(eshareUiLabel("Scan QR ini untuk bergabung.", 12f, Color.parseColor("#A9BDB2")).apply {
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8); bottomMargin = eshareDp(14) }
-        })
-        content.addView(eshareUiLabel("NAMA HOTSPOT", 10f, Color.parseColor("#7F998C"), true))
-        content.addView(eshareUiLabel(currentReceiveSsid, 14f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
-        })
-        content.addView(eshareUiLabel("PASSWORD", 10f, Color.parseColor("#7F998C"), true))
-        val passwordRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-        }
-        val passwordValue = eshareUiLabel(
-            if (receivePasswordVisible) currentReceivePassword else "••••••••••",
-            14f, Color.WHITE, true
-        ).apply { gravity = Gravity.CENTER }
-        passwordRow.addView(passwordValue, LinearLayout.LayoutParams(0, -2, 1f))
-        passwordRow.addView(eshareUiLabel(
-            if (receivePasswordVisible) "Sembunyikan" else "Lihat",
-            11f, Color.parseColor("#6EE7B7"), true
-        ).apply {
-            isClickable = true
-            setOnClickListener {
-                receivePasswordVisible = !receivePasswordVisible
-                passwordValue.text = if (receivePasswordVisible) currentReceivePassword else "••••••••••"
-                text = if (receivePasswordVisible) "Sembunyikan" else "Lihat"
-            }
-        })
-        content.addView(passwordRow)
+        content.addView(qrCard)
         content.addView(eshareUiLabel("ANGGOTA BERGABUNG", 9f, Color.parseColor("#7F998C"), true).apply {
             gravity = Gravity.START
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(16); bottomMargin = eshareDp(7) }
@@ -5617,7 +5578,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
         }
         memberRefreshHandler.postDelayed(memberRefreshTask, 900L)
         inviteDialog = AlertDialog.Builder(this)
-            .setTitle("Undang ke Sharing Area")
             .setView(content)
             .setPositiveButton("Selesai", null)
             .create()
@@ -5627,6 +5587,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                     inviteDialog = null
                 }
                 dialog.show()
+                dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+                dialog.window?.decorView?.apply {
+                    pivotX = width / 2f
+                    pivotY = height / 2f
+                    alpha = 0f
+                    scaleX = 0.78f
+                    scaleY = 0.78f
+                    animate().alpha(1f).scaleX(1f).scaleY(1f)
+                        .setDuration(360L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .start()
+                }
             }
     }
 
