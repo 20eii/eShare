@@ -1348,72 +1348,6 @@ class MainActivity : ComponentActivity() {
         radar.addView(qrFrame)
         root.addView(radar)
 
-        fun infoPill(title: String, value: String, iconColor: Int): LinearLayout {
-            val pill = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(eshareDp(13), eshareDp(9), eshareDp(13), eshareDp(9))
-                background = eshareRounded(Color.parseColor("#101D18"), 14, Color.parseColor("#526EE7B7"))
-                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply {
-                    bottomMargin = eshareDp(8)
-                }
-                elevation = eshareDp(1).toFloat()
-            }
-            val leadingIcon = ImageView(this).apply {
-                setImageResource(if (title == "Nama hotspot") R.drawable.eshare_ic_wifi else R.drawable.eshare_ic_lock)
-                imageTintList = android.content.res.ColorStateList.valueOf(iconColor)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(eshareDp(4), eshareDp(4), eshareDp(4), eshareDp(4))
-                background = eshareRounded(Color.parseColor("#1C10D98A"), 7, Color.parseColor("#3D6EE7B7"))
-                layoutParams = LinearLayout.LayoutParams(eshareDp(24), eshareDp(24)).apply { marginEnd = eshareDp(8) }
-                contentDescription = if (title == "Nama hotspot") "Hotspot" else "Password"
-            }
-            pill.addView(leadingIcon)
-            pill.addView(TextView(this).apply {
-                text = title
-                textSize = 11.5f
-                setTextColor(Color.parseColor("#AFC4B8"))
-                typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-                maxLines = 1
-            })
-            val valueView = TextView(this).apply {
-                text = value
-                textSize = 12.5f
-                setTextColor(Color.WHITE)
-                typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
-                tag = "eshare_mono"
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = eshareDp(8) }
-            }
-            pill.addView(valueView)
-            if (title == "Nama hotspot") receiveSsidText = valueView
-            if (title == "Password") {
-                receivePasswordText = valueView
-                val eye = ImageView(this).apply {
-                    setImageResource(R.drawable.eshare_ic_eye)
-                    setColorFilter(Color.parseColor("#6EE7B7"))
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                    setPadding(eshareDp(4), eshareDp(4), eshareDp(4), eshareDp(4))
-                    background = eshareRounded(Color.parseColor("#1AFFFFFF"), 9, Color.parseColor("#3D6EE7B7"))
-                    contentDescription = "Tampilkan password"
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(24), eshareDp(24)).apply { marginStart = eshareDp(6) }
-                    setOnClickListener {
-                        receivePasswordVisible = !receivePasswordVisible
-                        receivePasswordText?.text = if (receivePasswordVisible) currentReceivePassword else "••••••••••"
-                        setImageResource(if (receivePasswordVisible) R.drawable.eshare_ic_eye_off else R.drawable.eshare_ic_eye)
-                        contentDescription = if (receivePasswordVisible) "Sembunyikan password" else "Tampilkan password"
-                    }
-                }
-                receivePasswordToggle = eye
-                pill.addView(eye)
-            }
-            return pill
-        }
-        root.addView(infoPill("Nama hotspot", "Menyiapkan…", Color.parseColor("#6EE7B7")))
-        root.addView(infoPill("Password", "••••••••••", Color.parseColor("#5EEAD4")))
-
         val waitRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1864,6 +1798,68 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
         }
         copy.addView(receiveWaitText)
+
+        if (inviteReady && !membersJoined) {
+            fun networkPill(title: String, value: String, iconRes: Int): LinearLayout {
+                val pill = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(eshareDp(8), eshareDp(5), eshareDp(7), eshareDp(5))
+                    background = eshareRounded(Color.parseColor("#14231D"), 10, Color.parseColor("#426EE7B7"))
+                    layoutParams = LinearLayout.LayoutParams(-1, eshareDp(34)).apply {
+                        topMargin = eshareDp(6)
+                    }
+                }
+                pill.addView(ImageView(this).apply {
+                    setImageResource(iconRes)
+                    imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#6EE7B7"))
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(17), eshareDp(17)).apply {
+                        marginEnd = eshareDp(6)
+                    }
+                    contentDescription = title
+                })
+                pill.addView(eshareUiLabel(title, 9f, Color.parseColor("#AFC4B8"), true))
+                val valueView = TextView(this).apply {
+                    text = value
+                    textSize = 10f
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
+                    tag = "eshare_mono"
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        marginStart = eshareDp(5)
+                    }
+                }
+                pill.addView(valueView)
+                if (title == "Wi-Fi") receiveSsidText = valueView
+                if (title == "Password") {
+                    receivePasswordText = valueView
+                    valueView.text = if (receivePasswordVisible) currentReceivePassword else "••••••••"
+                    pill.addView(ImageView(this).apply {
+                        setImageResource(if (receivePasswordVisible) R.drawable.eshare_ic_eye_off else R.drawable.eshare_ic_eye)
+                        setColorFilter(Color.parseColor("#6EE7B7"))
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20)).apply {
+                            marginStart = eshareDp(4)
+                        }
+                        contentDescription = "Tampilkan atau sembunyikan password"
+                        setOnClickListener {
+                            receivePasswordVisible = !receivePasswordVisible
+                            receivePasswordText?.text = if (receivePasswordVisible) currentReceivePassword else "••••••••"
+                            setImageResource(if (receivePasswordVisible) R.drawable.eshare_ic_eye_off else R.drawable.eshare_ic_eye)
+                            contentDescription = if (receivePasswordVisible) "Sembunyikan password" else "Tampilkan password"
+                        }
+                    })
+                }
+                return pill
+            }
+            copy.addView(networkPill("Wi-Fi", currentReceiveSsid, R.drawable.eshare_ic_wifi))
+            copy.addView(networkPill("Password", "••••••••", R.drawable.eshare_ic_lock))
+        }
+
         val dots = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
