@@ -2546,83 +2546,39 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             }
         }
 
-        if (isManagerRoot()) root.addView(eshareUiLabel("Akses cepat", 10f, muted, true).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(3) }
-        })
-        val folderChipsScroll = makeChipScroll()
-        val folderChips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-        }
-        addChip(folderChips, "Terbaru", managerSortMode == 1 && isManagerRoot() && managerQuickFilter == null) {
-            managerSortMode = 1
-            managerQuickFilter = null
-            managerDirectory = storageRoot
-            managerSearchQuery = ""
-            managerSearchVisible = false
-            managerRangeAnchorIndex = -1
-            if (!sendSelectionMode) selectedManagerFiles.clear()
-            showFileManager()
-        }
-        for (folderName in listOf("Download", "DCIM", "Documents")) {
-            addChip(folderChips, folderName, managerQuickFilter == null && managerDirectory.name == folderName) {
-                val target = File(storageRoot, folderName)
-                if (target.exists() && target.isDirectory) navigateTo(target)
-                else setStatus("Folder $folderName tidak ditemukan.")
-            }
-        }
-        folderChipsScroll.addView(folderChips)
         if (isManagerRoot()) {
-            root.addView(folderChipsScroll)
-            revealActiveChip(folderChipsScroll, folderChips)
-        }
-
-        root.addView(eshareUiLabel("Jenis file", 10f, muted, true).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(3) }
-        })
-        val typeChipsScroll = makeChipScroll()
-        val typeChips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-        }
-        addChip(typeChips, "Semua", managerQuickFilter == null) {
-            managerQuickFilter = null
-            managerSearchQuery = ""
-            managerRangeAnchorIndex = -1
-            selectedManagerFiles.clear()
-            showFileManager()
-        }
-        val typeFilters = listOf(
-            "APK" to "APK",
-            "Dokumen" to "DOCS",
-            "PDF" to "PDF",
-            "Word" to "WORD",
-            "Excel" to "EXCEL",
-            "Presentasi" to "PRESENTATION"
-        )
-        typeFilters.forEach { (label, filter) ->
-            addChip(typeChips, label, managerQuickFilter == filter) {
-                managerQuickFilter = filter
-                if (filter == "APK") {
-                    val download = File(storageRoot, "Download")
-                    managerDirectory = if (download.exists() && download.isDirectory) download else storageRoot
-                } else {
-                    val documents = File(storageRoot, "Documents")
-                    managerDirectory = if (documents.exists() && documents.isDirectory) documents else storageRoot
-                    managerSortMode = 3
-                }
-                managerSearchQuery = ""
-                managerSearchVisible = false
-                managerRangeAnchorIndex = -1
-                selectedManagerFiles.clear()
-                showFileManager()
+            root.addView(eshareUiLabel("Akses cepat", 10f, muted, true).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(3) }
+            })
+            val categoryChipsScroll = makeChipScroll()
+            val categoryChips = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                clipChildren = false
             }
+            val categories = listOf(
+                "Audio" to "AUDIO",
+                "Photo" to "PHOTO",
+                "Video" to "VIDEO",
+                "APK" to "APK",
+                "Arsip" to "ARCHIVE",
+                "Dokumen" to "DOCS"
+            )
+            categories.forEach { (label, category) ->
+                addChip(categoryChips, label, managerQuickFilter == category) {
+                    managerQuickFilter = category
+                    managerDirectory = storageRoot
+                    managerSearchQuery = ""
+                    managerSearchVisible = false
+                    managerRangeAnchorIndex = -1
+                    selectedManagerFiles.clear()
+                    showFileManager()
+                }
+            }
+            categoryChipsScroll.addView(categoryChips)
+            root.addView(categoryChipsScroll)
+            revealActiveChip(categoryChipsScroll, categoryChips)
         }
-        typeChipsScroll.addView(typeChips)
-        root.addView(typeChipsScroll)
-        revealActiveChip(typeChipsScroll, typeChips)
 
         // Search bar, diisi setelah renderList terdefinisi.
         val searchWrap = LinearLayout(this).apply {
@@ -2815,24 +2771,37 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             list.removeAllViews()
             list.setBackgroundColor(Color.parseColor("#0D1512"))
             list.gravity = Gravity.TOP
-            val allEntries = try {
-                managerDirectory.listFiles()?.filter { it.canRead() } ?: emptyList()
-            } catch (_: SecurityException) {
-                emptyList()
+            val categoryFilter = managerQuickFilter
+            val isGlobalCategory = isManagerRoot() && categoryFilter in
+                setOf("AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS")
+            val catalogEntries = if (isGlobalCategory) {
+                EShareFileCatalog.cached(storageRoot, categoryFilter!!)
+            } else null
+            val categoryScanPending = isGlobalCategory && catalogEntries == null
+            if (categoryScanPending) {
+                val requestedCategory = categoryFilter!!
+                EShareFileCatalog.request(storageRoot, requestedCategory) {
+                    runOnUiThread {
+                        if (managerQuickFilter == requestedCategory && isManagerRoot() &&
+                            ::screenHost.isInitialized &&
+                            screenHost.getChildAt(0)?.tag == "eshare-file-manager"
+                        ) showFileManager()
+                    }
+                }
             }
-            val documentExtensions = setOf(
-                "pdf", "doc", "docx", "odt", "rtf", "xls", "xlsx", "ods",
-                "ppt", "pptx", "odp", "csv", "txt"
-            )
+            val allEntries = if (isGlobalCategory) {
+                catalogEntries ?: emptyList()
+            } else {
+                try {
+                    managerDirectory.listFiles()?.filter { it.canRead() } ?: emptyList()
+                } catch (_: SecurityException) {
+                    emptyList()
+                }
+            }
             val filtered = allEntries.filter { file ->
                 val ext = file.extension.lowercase(Locale.US)
                 val matchesQuick = when (managerQuickFilter) {
-                    "APK" -> ext in setOf("apk", "aab", "xapk")
-                    "DOCS" -> file.isFile && ext in documentExtensions
-                    "PDF" -> file.isFile && ext == "pdf"
-                    "WORD" -> file.isFile && ext in setOf("doc", "docx", "odt", "rtf")
-                    "EXCEL" -> file.isFile && ext in setOf("xls", "xlsx", "ods", "csv")
-                    "PRESENTATION" -> file.isFile && ext in setOf("ppt", "pptx", "odp")
+                    "AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS" -> true
                     else -> true
                 }
                 val matchesSearch = managerSearchQuery.isBlank() ||
@@ -2843,18 +2812,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             val hiddenEntries = filtered.filter { eshareIsHiddenEntry(it) }
             val visibleEntries = normalEntries +
                 if (managerHiddenExpanded) hiddenEntries else emptyList()
-            sectionCountText.text =
-                if (filtered.isEmpty()) "0 item" else
-                    "${filtered.size} item • Urut: ${eshareManagerSortName(managerSortMode)}" +
-                    when (managerQuickFilter) {
-                        "APK" -> " • APK"
-                        "DOCS" -> " • Dokumen"
-                        "PDF" -> " • PDF"
-                        "WORD" -> " • Word"
-                        "EXCEL" -> " • Excel"
-                        "PRESENTATION" -> " • Presentasi"
-                        else -> ""
-                    }
+            val activeCategoryLabel = when (managerQuickFilter) {
+                "AUDIO" -> "Audio"
+                "PHOTO" -> "Photo"
+                "VIDEO" -> "Video"
+                "APK" -> "APK"
+                "ARCHIVE" -> "Arsip"
+                "DOCS" -> "Dokumen"
+                else -> ""
+            }
+            sectionCountText.text = when {
+                categoryScanPending -> "Memindai seluruh penyimpanan…"
+                filtered.isEmpty() -> "0 item" + if (activeCategoryLabel.isNotBlank()) " • $activeCategoryLabel" else ""
+                else -> "${filtered.size} item • Urut: ${eshareManagerSortName(managerSortMode)}" +
+                    if (activeCategoryLabel.isNotBlank()) " • $activeCategoryLabel" else ""
+            }
 
             fun addRow(file: File, index: Int, dimmed: Boolean) {
                 val isSelected = selectedManagerFiles.contains(file)
@@ -3095,36 +3067,38 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             if (filtered.isEmpty()) {
                 list.gravity = Gravity.CENTER
                 val filterTitle = when (managerQuickFilter) {
+                    "AUDIO" -> "Audio"
+                    "PHOTO" -> "Photo"
+                    "VIDEO" -> "Video"
                     "APK" -> "APK"
-                    "DOCS" -> "dokumen"
-                    "PDF" -> "PDF"
-                    "WORD" -> "Word"
-                    "EXCEL" -> "Excel"
-                    "PRESENTATION" -> "presentasi"
+                    "ARCHIVE" -> "Arsip"
+                    "DOCS" -> "Dokumen"
                     else -> null
                 }
                 val message = when {
+                    categoryScanPending -> "Sedang mencari file di seluruh penyimpanan perangkat."
                     managerSearchQuery.isNotBlank() -> "Tidak ada file atau folder yang cocok."
-                    filterTitle != null -> "Tidak ada file $filterTitle di folder ini."
+                    filterTitle != null -> "Tidak ada file $filterTitle di penyimpanan yang dapat diakses."
                     allEntries.isEmpty() -> "Folder kosong atau tidak dapat dibaca."
                     else -> "Tidak ada hasil."
                 }
                 val emptyIcon = when (managerQuickFilter) {
+                    "AUDIO" -> "♫"
+                    "PHOTO" -> "▧"
+                    "VIDEO" -> "▶"
                     "APK" -> "APK"
+                    "ARCHIVE" -> "ZIP"
                     "DOCS" -> "DOC"
-                    "PDF" -> "PDF"
-                    "WORD" -> "W"
-                    "EXCEL" -> "X"
-                    "PRESENTATION" -> "▤"
                     else -> "▱"
                 }
-                val emptyTitle = when (managerQuickFilter) {
-                    "APK" -> "APK tidak ditemukan"
-                    "DOCS" -> "Dokumen tidak ditemukan"
-                    "PDF" -> "PDF tidak ditemukan"
-                    "WORD" -> "File Word tidak ditemukan"
-                    "EXCEL" -> "File Excel tidak ditemukan"
-                    "PRESENTATION" -> "Presentasi tidak ditemukan"
+                val emptyTitle = when {
+                    categoryScanPending -> "Memindai file…"
+                    managerQuickFilter == "AUDIO" -> "Audio tidak ditemukan"
+                    managerQuickFilter == "PHOTO" -> "Photo tidak ditemukan"
+                    managerQuickFilter == "VIDEO" -> "Video tidak ditemukan"
+                    managerQuickFilter == "APK" -> "APK tidak ditemukan"
+                    managerQuickFilter == "ARCHIVE" -> "Arsip tidak ditemukan"
+                    managerQuickFilter == "DOCS" -> "Dokumen tidak ditemukan"
                     else -> "Tidak ada file"
                 }
                 val emptyState = LinearLayout(this).apply {
@@ -3148,7 +3122,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                     gravity = Gravity.CENTER
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(14) }
                 })
-                if (managerQuickFilter != null || managerSearchQuery.isNotBlank()) {
+                if (!categoryScanPending && (managerQuickFilter != null || managerSearchQuery.isNotBlank())) {
                     emptyState.addView(eshareUiLabel("Reset filter", 11.5f, Color.parseColor("#04241A"), true).apply {
                         gravity = Gravity.CENTER
                         setPadding(eshareDp(18), eshareDp(10), eshareDp(18), eshareDp(10))
@@ -3158,7 +3132,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                         setOnClickListener {
                             managerQuickFilter = null
                             managerSearchQuery = ""
-                            if (managerDirectory.name == "Documents" || managerDirectory.name == "Download") {
+                            if (isManagerRoot() || managerDirectory.name == "Documents" || managerDirectory.name == "Download") {
                                 managerDirectory = storageRoot
                             }
                             managerRangeAnchorIndex = -1
