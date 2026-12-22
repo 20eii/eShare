@@ -4213,6 +4213,62 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
+    private fun showExtendedTextViewer(file: File, content: String) {
+        val text = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(eshareDp(16), eshareDp(14), eshareDp(16), eshareDp(14))
+            this.text = content
+            textIsSelectable = true
+        }
+        val scroll = ScrollView(this).apply { addView(text); setBackgroundColor(Color.parseColor("#0D1713")) }
+        AlertDialog.Builder(this).setTitle(file.name).setView(scroll).setPositiveButton("TUTUP", null).show()
+    }
+
+    private fun showOfficeViewer(file: File) {
+        try { showExtendedTextViewer(file, EShareExtendedFormats.readOffice(file)) }
+        catch (error: Exception) { setStatus("Dokumen Office tidak dapat dibaca: ${error.message}"); openManagerFileExternally(file) }
+    }
+
+    private fun showEpubViewer(file: File) {
+        try { showExtendedTextViewer(file, EShareExtendedFormats.readEpub(file)) }
+        catch (error: Exception) { setStatus("Buku EPUB tidak dapat dibaca: ${error.message}"); openManagerFileExternally(file) }
+    }
+
+    private fun showPackageInspector(file: File) {
+        try {
+            val details = EShareExtendedFormats.inspectPackage(file)
+            AlertDialog.Builder(this).setTitle("Paket aplikasi").setMessage(details)
+                .setPositiveButton("BUKA INSTALLER") { _, _ -> openManagerFileExternally(file) }
+                .setNegativeButton("TUTUP", null).show()
+        } catch (error: Exception) { setStatus("Paket aplikasi tidak dapat diperiksa: ${error.message}"); openManagerFileExternally(file) }
+    }
+
+    private fun showArchiveCompatibility(file: File) {
+        AlertDialog.Builder(this).setTitle("Arsip ${file.extension.uppercase(Locale.US)}")
+            .setMessage("Arsip terdeteksi. Pembacaan RAR/7Z belum tersedia di viewer internal agar ukuran APK tetap ringan. Buka dengan aplikasi arsip yang terpasang.")
+            .setPositiveButton("BUKA DENGAN") { _, _ -> openManagerFileExternally(file) }
+            .setNegativeButton("TUTUP", null).show()
+    }
+
+    private fun showModernImageViewer(file: File) {
+        if (Build.VERSION.SDK_INT < 28) { openManagerFileExternally(file); return }
+        try {
+            val bitmap = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(file)) { decoder, info, _ ->
+                val width = info.size.width
+                val height = info.size.height
+                val scale = minOf(1f, 1800f / maxOf(width, height).coerceAtLeast(1))
+                if (scale < 1f) decoder.setTargetSize((width * scale).toInt(), (height * scale).toInt())
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+            val dialog = AlertDialog.Builder(this).setTitle(file.name).setView(image).setPositiveButton("TUTUP", null).create()
+            dialog.setOnDismissListener { image.setImageDrawable(null); bitmap.recycle() }
+            dialog.show()
+            dialog.window?.setLayout(-1, eshareDp(440))
+        } catch (error: Exception) { setStatus("Format gambar belum didukung perangkat. Membuka aplikasi lain…"); openManagerFileExternally(file) }
+    }
+
     private fun openManagerFile(file: File) {
         if (!file.isFile || !file.canRead()) {
             setStatus("File tidak dapat dibuka.")
@@ -4220,6 +4276,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         when (file.extension.lowercase(Locale.US)) {
             "apk" -> {
+                // Pertahankan menu APK yang sudah ada, termasuk tindakan Install.
                 selectedManagerFiles.clear()
                 selectedManagerFiles.add(file)
                 managerRangeAnchorIndex = -1
@@ -4227,10 +4284,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 showManagerSelectionActions()
             }
             "zip" -> showZipContents(file)
+            "rar", "7z" -> showArchiveCompatibility(file)
             "pdf" -> showPdfViewer(file)
-            "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic" -> showImageViewer(file)
-            "mp4", "mkv", "mov", "3gp", "webm", "avi" -> showVideoViewer(file)
-            "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus" -> showAudioViewer(file)
+            "docx", "xlsx", "pptx" -> showOfficeViewer(file)
+            "doc", "xls", "ppt" -> openManagerFileExternally(file)
+            "epub" -> showEpubViewer(file)
+            "aab", "apks", "xapk" -> showPackageInspector(file)
+            "heic", "heif", "avif", "tif", "tiff" -> showModernImageViewer(file)
+            "jpg", "jpeg", "jpe", "png", "webp", "gif", "bmp" -> showImageViewer(file)
+            "mp4", "m4v", "mkv", "mov", "3gp", "3g2", "webm", "avi", "wmv", "flv",
+            "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "vob", "ogv", "asf" -> showVideoViewer(file)
+            "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "aiff", "aif",
+            "amr", "3ga", "mid", "midi", "mka" -> showAudioViewer(file)
             else -> if (isManagerTextFile(file)) showTextFileViewer(file) else openManagerFileExternally(file)
         }
     }
