@@ -3625,7 +3625,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     })
                 }
                 list.addView(emptyState)
-            } else {
+            } else if (managerDisplayMode == 0) {
                 normalEntries.forEachIndexed { index, file -> addRow(file, index, dimmed = false) }
                 if (hiddenEntries.isNotEmpty()) {
                     val hiddenHeader = LinearLayout(this).apply {
@@ -3654,6 +3654,74 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             addRow(file, normalEntries.size + hiddenIndex, dimmed = true)
                         }
                     }
+                }
+            } else {
+                // Grid empat kolom; tiap item memakai tile ringkas.
+                var currentGridRow: LinearLayout? = null
+                visibleEntries.forEachIndexed { index, file ->
+                    if (index % 4 == 0) {
+                        currentGridRow = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.TOP
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(7) }
+                        }
+                        list.addView(currentGridRow)
+                    }
+                    val selected = selectedManagerFiles.contains(file)
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(eshareDp(3), eshareDp(9), eshareDp(3), eshareDp(8))
+                        background = eshareRounded(
+                            if (selected) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
+                            13, if (selected) accent else Color.parseColor("#26382F")
+                        )
+                        isClickable = true
+                        isFocusable = true
+                        layoutParams = LinearLayout.LayoutParams(0, eshareDp(104), 1f).apply {
+                            setMargins(eshareDp(2), eshareDp(2), eshareDp(2), eshareDp(2))
+                        }
+                        addView(ImageView(this@MainActivity).apply {
+                            setImageResource(if (file.isDirectory) R.drawable.eshare_ic_folder else R.drawable.eshare_ic_file)
+                            setColorFilter(if (file.isDirectory) Color.parseColor("#F2C66D") else Color.parseColor("#A9C8B7"))
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(38)).apply { bottomMargin = eshareDp(7) }
+                        })
+                        addView(eshareUiLabel(file.name, 9.5f, Color.WHITE, true).apply {
+                            gravity = Gravity.CENTER
+                            maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            maxWidth = eshareDp(72)
+                        })
+                        setOnClickListener {
+                            if (file.isDirectory) navigateTo(file)
+                            else if (sendSelectionMode || selectedManagerFiles.isNotEmpty()) {
+                                toggleManagerFileSelection(file)
+                                renderList()
+                                updateBottomBar()
+                            } else openManagerFile(file)
+                        }
+                        setOnLongClickListener {
+                            if (sendSelectionMode) {
+                                toggleManagerFileSelection(file)
+                                renderList()
+                                updateBottomBar()
+                            } else {
+                                if (!selectedManagerFiles.contains(file)) {
+                                    selectedManagerFiles.clear()
+                                    selectedManagerFiles.add(file)
+                                }
+                                showFileManager()
+                                showManagerSelectionActions()
+                            }
+                            true
+                        }
+                    }
+                    currentGridRow?.addView(tile)
+                }
+                val remainder = visibleEntries.size % 4
+                if (remainder != 0) repeat(4 - remainder) {
+                    currentGridRow?.addView(View(this), LinearLayout.LayoutParams(0, eshareDp(1), 1f))
                 }
             }
         }
