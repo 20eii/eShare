@@ -147,7 +147,7 @@ object EShareFileCatalog {
         if (ext in photo) return "PHOTO"
         if (ext in video) return "VIDEO"
         if (ext in apk) return "APK"
-        if (ext == "iso") return "ISO"
+        if (ext == "iso") return "ARCHIVE"
         if (ext == "txt") return "FILE"
         if (ext in archive || file.name.lowercase(Locale.US).endsWith(".tar.gz") ||
             file.name.lowercase(Locale.US).endsWith(".tar.bz2") ||
