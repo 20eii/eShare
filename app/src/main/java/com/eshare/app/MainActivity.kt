@@ -202,7 +202,10 @@ class MainActivity : ComponentActivity() {
     private var currentTransferSpeed: Double = 0.0
     private var orbitRingView: EShareOrbitRingView? = null
     private var orbitPercentText: TextView? = null
+    private var orbitSpeedText: TextView? = null
+    private var orbitHeroBackdropView: EShareOrbitHeroBackdropView? = null
     private var sharingSpeedText: TextView? = null
+    private var managerOperationAnimator: ValueAnimator? = null
     private val sharingOrbitAnimators = mutableListOf<ValueAnimator>()
     private val transferIdCounter = java.util.concurrent.atomic.AtomicLong(1L)
     private var pendingFileManagerPermission = false
@@ -2008,72 +2011,156 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
 
 
-            // Orbit Ring menggantikan bar horizontal untuk uji tampilan sementara.
+            // Hero orbit mengikuti komposisi index.html: perangkat kiri/kanan,
+            // beam bergerak, ring di tengah, dan kecepatan tepat di bawah persentase.
             progressContainer = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.VERTICAL
                 visibility = if (activeItems.isNotEmpty()) View.VISIBLE else View.GONE
-                setPadding(eshareDp(13), eshareDp(11), eshareDp(13), eshareDp(11))
-                background = eshareRounded(Color.parseColor("#101916"), 16, Color.parseColor("#294438"))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
             }
-            val orbitFrame = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(eshareDp(82), eshareDp(82)).apply {
-                    marginEnd = eshareDp(13)
+            val orbitHero = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(154))
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.parseColor("#14202A"), Color.parseColor("#0D1210"), Color.parseColor("#10251D"))
+                ).apply {
+                    cornerRadius = eshareDp(24).toFloat()
+                    setStroke(eshareDp(1), Color.parseColor("#263A35"))
                 }
+                clipToOutline = true
+            }
+            val orbitBackdrop = EShareOrbitHeroBackdropView(this)
+            orbitHero.addView(orbitBackdrop, FrameLayout.LayoutParams(-1, -1))
+            orbitHeroBackdropView = orbitBackdrop
+
+            val transferChip = TextView(this).apply {
+                text = "●  TERHUBUNG • TRANSFER AKTIF"
+                textSize = 9f
+                letterSpacing = .04f
+                setTextColor(Color.parseColor("#A7B5AE"))
+                typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(eshareDp(9), eshareDp(5), eshareDp(9), eshareDp(5))
+                background = eshareRounded(Color.argb(175, 5, 8, 7), 30, Color.parseColor("#263A35"))
+            }
+            orbitHero.addView(transferChip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = eshareDp(9)
+            })
+
+            fun orbitDeviceNode(deviceName: String, role: String, tint: Int): LinearLayout {
+                val node = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+                val iconBox = FrameLayout(this).apply {
+                    background = eshareRounded(Color.parseColor("#18221F"), 15, Color.parseColor("#33433D"))
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(48), eshareDp(48))
+                }
+                iconBox.addView(TextView(this).apply {
+                    text = "▯"
+                    textSize = 28f
+                    gravity = Gravity.CENTER
+                    setTextColor(tint)
+                    typeface = Typeface.DEFAULT
+                }, FrameLayout.LayoutParams(-1, -1))
+                node.addView(iconBox)
+                node.addView(eshareUiLabel(deviceName.take(11), 10.5f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(74), -2).apply { topMargin = eshareDp(4) }
+                })
+                node.addView(eshareUiLabel(role.uppercase(Locale.ROOT), 8f, tint, true).apply {
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(2) }
+                })
+                return node
+            }
+            val peerName = activeItems.firstOrNull()?.let {
+                if (sending) it.recipientName else it.senderName
+            }?.takeIf { it.isNotBlank() } ?: "Perangkat"
+            val leftName = if (sending) "Anda" else peerName
+            val rightName = if (sending) peerName else "Anda"
+            orbitHero.addView(orbitDeviceNode(leftName, "Pengirim", Color.parseColor("#38BDF8")),
+                FrameLayout.LayoutParams(eshareDp(74), -2, Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = eshareDp(12); topMargin = eshareDp(43)
+                })
+            orbitHero.addView(orbitDeviceNode(rightName, "Penerima", Color.parseColor("#1ED39A")),
+                FrameLayout.LayoutParams(eshareDp(74), -2, Gravity.TOP or Gravity.RIGHT).apply {
+                    rightMargin = eshareDp(12); topMargin = eshareDp(43)
+                })
+
+            val orbitCenter = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            val orbitFrame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(eshareDp(64), eshareDp(64))
             }
             orbitRingView = EShareOrbitRingView(this).apply {
                 progressValue = currentTransferPercent.coerceIn(0, 100)
+                ringColor = if (activeItems.firstOrNull()?.outgoing == true) Color.parseColor("#1ED39A") else Color.parseColor("#38BDF8")
+                strokeWidthDp = 4.5f
                 contentDescription = "Progres transfer"
             }
             orbitFrame.addView(orbitRingView, FrameLayout.LayoutParams(-1, -1))
             orbitPercentText = eshareUiLabel(
-                "${currentTransferPercent.coerceIn(0, 100)}%", 17f, Color.WHITE, true
+                "${currentTransferPercent.coerceIn(0, 100)}%", 15f, Color.WHITE, true
             ).apply {
                 gravity = Gravity.CENTER
                 tag = "eshare_mono"
                 typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
             }
             orbitFrame.addView(orbitPercentText, FrameLayout.LayoutParams(-1, -1))
-            progressContainer.addView(orbitFrame)
-
-            val progressDetails = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            }
-            progressDetails.addView(eshareUiLabel("PROGRES TRANSFER", 9f, accent, true).apply {
-                letterSpacing = 0.08f
-            })
-            val progressActions = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
-            }
-            progressText = eshareUiLabel(
-                if (activeItems.isNotEmpty()) "${activeItems.first().status} ${activeItems.first().name}" else "",
-                11.5f, Color.WHITE, true
+            orbitCenter.addView(orbitFrame)
+            orbitSpeedText = eshareUiLabel(
+                if (currentTransferSpeed > 0.0) String.format(Locale.US, "%.2f MB/s", currentTransferSpeed / (1024.0 * 1024.0)).replace('.', ',') else "0,00 MB/s",
+                9.5f, Color.parseColor("#AAB8B0"), true
             ).apply {
-                maxLines = 3
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                tag = "eshare_mono"
+                typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(5) }
             }
-            progressActions.addView(progressText)
+            orbitCenter.addView(orbitSpeedText)
+            orbitHero.addView(orbitCenter, FrameLayout.LayoutParams(eshareDp(88), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = eshareDp(43)
+            })
             if (sending) {
-                progressActions.addView(eshareActionButton("Batal", Color.parseColor("#342326"), Color.parseColor("#FFAAAA")) {
+                orbitHero.addView(eshareActionButton("Batal", Color.parseColor("#3A2026"), Color.parseColor("#FDA4AF")) {
                     cancelActiveSend()
                 }.apply {
-                    textSize = 10.5f
-                    setPadding(eshareDp(9), 0, eshareDp(9), 0)
-                    background = eshareRounded(Color.parseColor("#342326"), 12, Color.parseColor("#654047"))
-                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(31)).apply { marginStart = eshareDp(7) }
+                    textSize = 8.5f
+                    setPadding(eshareDp(7), 0, eshareDp(7), 0)
+                    background = eshareRounded(Color.parseColor("#3A2026"), 30, Color.parseColor("#70414A"))
+                }, FrameLayout.LayoutParams(-2, eshareDp(25), Gravity.TOP or Gravity.RIGHT).apply {
+                    topMargin = eshareDp(9); rightMargin = eshareDp(9)
                 })
             }
-            progressDetails.addView(progressActions)
-            progressContainer.addView(progressDetails)
+            progressContainer.addView(orbitHero)
 
-            // Tetap inisialisasi referensi lama agar jalur transfer yang sudah ada aman,
-            // tetapi indikator horizontal tidak lagi ditampilkan pada Sharing Area.
+            progressText = eshareUiLabel(
+                if (activeItems.isNotEmpty()) "${activeItems.first().status} • ${activeItems.first().name}" else "",
+                10.5f, muted, true
+            ).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                layoutParams = LinearLayout.LayoutParams(0, eshareDp(24), 1f)
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val transferCaptionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(4), eshareDp(3), eshareDp(4), 0)
+            }
+            transferCaptionRow.addView(progressText)
+            transferCaptionRow.addView(eshareUiLabel(
+                if (activeItems.firstOrNull()?.outgoing == true) "TERKIRIM" else "MENERIMA",
+                8.5f, if (activeItems.firstOrNull()?.outgoing == true) Color.parseColor("#1ED39A") else Color.parseColor("#38BDF8"), true
+            ))
+            progressContainer.addView(transferCaptionRow)
+
+            // Referensi progress horizontal lama tetap ada untuk kompatibilitas jalur transfer.
             progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = currentTransferPercent.coerceIn(0, 100)
@@ -3454,7 +3541,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         action("Hapus", Color.parseColor("#FF8F8F")) {
             AlertDialog.Builder(this).setTitle("Hapus file?").setMessage("File \"${file.name}\" akan dihapus dari perangkat.")
-                .setNegativeButton("Batal", null).setPositiveButton("Hapus") { _, _ -> if (deleteManagerFile(file)) onDeleted() else setStatus("Gagal menghapus file. Periksa izin penyimpanan.") }.show()
+                .setNegativeButton("Batal", null).setPositiveButton("Hapus") { _, _ -> startManagerDelete(listOf(file), onComplete = onDeleted) }.show()
         }
         panel.addView(actions)
         return panel
@@ -5174,30 +5261,137 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }.show()
     }
 
+    private data class ManagerProgressUi(
+        val dialog: AlertDialog,
+        val ring: EShareOrbitRingView,
+        val percent: TextView,
+        val detail: TextView
+    )
+
+    private fun showManagerOperationProgress(title: String, detailText: String): ManagerProgressUi {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(eshareDp(20), eshareDp(18), eshareDp(20), eshareDp(18))
+            background = eshareRounded(Color.parseColor("#111A16"), 22, Color.parseColor("#2A4036"))
+        }
+        val ringFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(eshareDp(68), eshareDp(68)).apply { marginEnd = eshareDp(15) }
+        }
+        val ring = EShareOrbitRingView(this).apply {
+            ringColor = Color.parseColor("#1ED39A")
+            strokeWidthDp = 4.5f
+            progressValue = 0
+            contentDescription = "Progres operasi file"
+        }
+        ringFrame.addView(ring, FrameLayout.LayoutParams(-1, -1))
+        val percent = eshareUiLabel("0%", 14f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            tag = "eshare_mono"
+            typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
+        }
+        ringFrame.addView(percent, FrameLayout.LayoutParams(-1, -1))
+        panel.addView(ringFrame)
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        details.addView(eshareUiLabel(title, 13f, Color.WHITE, true))
+        val detail = eshareUiLabel(detailText, 10.5f, Color.parseColor("#A6B5AC")).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
+        }
+        details.addView(detail)
+        details.addView(eshareUiLabel("MOHON TUNGGU", 8f, Color.parseColor("#1ED39A"), true).apply {
+            letterSpacing = .1f
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
+        })
+        panel.addView(details)
+        val dialog = AlertDialog.Builder(this).setView(panel).setCancelable(false).create()
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        return ManagerProgressUi(dialog, ring, percent, detail)
+    }
+
+    private fun updateManagerOperationProgress(ui: ManagerProgressUi, percentValue: Int, message: String) {
+        val safePercent = percentValue.coerceIn(0, 100)
+        runOnUiThread {
+            ui.detail.text = message
+            managerOperationAnimator?.cancel()
+            managerOperationAnimator = ValueAnimator.ofInt(ui.ring.progressValue, safePercent).apply {
+                duration = 180L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { animation ->
+                    val value = animation.animatedValue as Int
+                    ui.ring.progressValue = value
+                    ui.percent.text = "$value%"
+                }
+                start()
+            }
+        }
+    }
+
+    private fun managerTreeBytes(file: File): Long {
+        if (!file.exists()) return 0L
+        if (file.isFile) return file.length().coerceAtLeast(0L)
+        return file.listFiles()?.sumOf { managerTreeBytes(it) } ?: 0L
+    }
+
+    private fun managerTreeEntryCount(file: File): Int {
+        if (!file.exists()) return 0
+        return 1 + if (file.isDirectory) file.listFiles()?.sumOf { managerTreeEntryCount(it) } ?: 0 else 0
+    }
+
+    private fun startManagerDelete(items: List<File>, onComplete: (() -> Unit)? = null) {
+        val totalEntries = items.sumOf { managerTreeEntryCount(it) }.coerceAtLeast(1)
+        val ui = showManagerOperationProgress("Menghapus file", "Menyiapkan ${items.size} item…")
+        Thread {
+            var deletedEntries = 0
+            var failed = 0
+            items.forEach { item ->
+                val success = deleteManagerFile(item) {
+                    deletedEntries++
+                    updateManagerOperationProgress(ui, deletedEntries * 100 / totalEntries, "Menghapus ${item.name}")
+                }
+                if (!success) failed++
+            }
+            runOnUiThread {
+                managerOperationAnimator?.cancel()
+                ui.ring.progressValue = 100
+                ui.percent.text = "100%"
+                ui.dialog.dismiss()
+                if (onComplete != null) {
+                    if (failed == 0) onComplete() else setStatus("$failed item gagal dihapus. Periksa izin penyimpanan.")
+                } else {
+                    selectedManagerFiles.clear()
+                    setStatus(if (failed == 0) "Item berhasil dihapus." else "$failed item gagal dihapus.")
+                    showFileManager()
+                }
+            }
+        }.start()
+    }
+
     private fun confirmDeleteManagerItems(items: List<File>) {
         AlertDialog.Builder(this)
             .setTitle("Hapus ${items.size} item?")
             .setMessage("File dan folder yang dipilih akan dihapus. Isi folder juga ikut terhapus.")
             .setNegativeButton("Batal", null)
-            .setPositiveButton("Hapus") { _, _ ->
-                val failed = items.count { !deleteManagerFile(it) }
-                selectedManagerFiles.clear()
-                if (failed == 0) setStatus("Item berhasil dihapus.")
-                else setStatus("$failed item gagal dihapus.")
-                showFileManager()
-            }.show()
+            .setPositiveButton("Hapus") { _, _ -> startManagerDelete(items) }
+            .show()
     }
 
-    private fun deleteManagerFile(file: File): Boolean {
+    private fun deleteManagerFile(file: File, onDeleted: (() -> Unit)? = null): Boolean {
         if (file.isDirectory) {
             val children = file.listFiles() ?: return false
-            for (child in children) if (!deleteManagerFile(child)) return false
+            for (child in children) if (!deleteManagerFile(child, onDeleted)) return false
         }
-        return file.delete()
+        val deleted = file.delete()
+        if (deleted) onDeleted?.invoke()
+        return deleted
     }
 
     private fun cancelManagerClipboard() {
-        val cancelledCount = managerClipboard.size
         managerClipboard = emptyList()
         managerClipboardMove = false
         selectedManagerFiles.clear()
@@ -5207,36 +5401,75 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun pasteManagerClipboard() {
         val sources = managerClipboard.toList()
-        var failed = 0
-        for (source in sources) {
-            if (!source.exists()) { failed++; continue }
-            val target = File(managerDirectory, source.name)
-            if (target.exists() || target.canonicalPath == source.canonicalPath ||
-                target.canonicalPath.startsWith(source.canonicalPath + File.separator)) {
-                failed++
-                continue
+        val moveItems = managerClipboardMove
+        if (sources.isEmpty()) return
+        val totalBytes = sources.sumOf { managerTreeBytes(it) }.coerceAtLeast(1L)
+        val ui = showManagerOperationProgress(if (moveItems) "Memindahkan file" else "Menyalin file", "Menyiapkan ${sources.size} item…")
+        Thread {
+            var copiedBytes = 0L
+            var failed = 0
+            sources.forEach { source ->
+                if (!source.exists()) {
+                    failed++
+                    return@forEach
+                }
+                try {
+                    val target = File(managerDirectory, source.name)
+                    if (target.exists() || target.canonicalPath == source.canonicalPath ||
+                        target.canonicalPath.startsWith(source.canonicalPath + File.separator)) {
+                        failed++
+                        return@forEach
+                    }
+                    val progressCallback: (Long) -> Unit = { delta ->
+                        copiedBytes = (copiedBytes + delta).coerceAtMost(totalBytes)
+                        updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt(), "Memproses ${source.name}")
+                    }
+                    val success = if (moveItems) {
+                        if (source.renameTo(target)) {
+                            copiedBytes = (copiedBytes + managerTreeBytes(target)).coerceAtMost(totalBytes)
+                            updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt(), "Memindahkan ${source.name}")
+                            true
+                        } else {
+                            val copied = copyManagerFile(source, target, progressCallback)
+                            copied && deleteManagerFile(source)
+                        }
+                    } else copyManagerFile(source, target, progressCallback)
+                    if (!success) failed++
+                } catch (_: Exception) {
+                    failed++
+                }
             }
-            val success = if (managerClipboardMove) {
-                source.renameTo(target) || (copyManagerFile(source, target) && deleteManagerFile(source))
-            } else copyManagerFile(source, target)
-            if (!success) failed++
-        }
-        managerClipboard = emptyList()
-        managerClipboardMove = false
-        selectedManagerFiles.clear()
-        setStatus(if (failed == 0) "Operasi file selesai." else "$failed item gagal diproses.")
-        showFileManager()
+            runOnUiThread {
+                managerOperationAnimator?.cancel()
+                ui.ring.progressValue = 100
+                ui.percent.text = "100%"
+                ui.dialog.dismiss()
+                managerClipboard = emptyList()
+                managerClipboardMove = false
+                selectedManagerFiles.clear()
+                setStatus(if (failed == 0) "Operasi file selesai." else "$failed item gagal diproses.")
+                showFileManager()
+            }
+        }.start()
     }
 
-    private fun copyManagerFile(source: File, target: File): Boolean {
+    private fun copyManagerFile(source: File, target: File, onBytesCopied: ((Long) -> Unit)? = null): Boolean {
         return try {
             if (source.isDirectory) {
                 if (!target.mkdir()) return false
                 val children = source.listFiles() ?: return false
-                children.all { copyManagerFile(it, File(target, it.name)) }
+                children.all { copyManagerFile(it, File(target, it.name), onBytesCopied) }
             } else {
                 source.inputStream().buffered().use { input ->
-                    target.outputStream().buffered().use { output -> input.copyTo(output) }
+                    target.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            onBytesCopied?.invoke(read.toLong())
+                        }
+                    }
                 }
                 true
             }
@@ -5382,6 +5615,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
             orbitPercentText?.text = "${targetPercent}%"
+            orbitSpeedText?.text = if (currentTransferSpeed > 0.0) String.format(Locale.US, "%.2f MB/s", currentTransferSpeed / (1024.0 * 1024.0)).replace('.', ',') else "0,00 MB/s"
+            orbitHeroBackdropView?.beamProgress = ((System.currentTimeMillis() % 2200L).toFloat() / 2200f)
             if (message.isBlank()) sharingSpeedText?.text = "0,0 MB/s"
         }
     }
