@@ -1622,14 +1622,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout {
+            // Spacing dipadatkan agar progress + status transfer tetap muat di kartu 188dp.
+private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout {
         val accent = Color.parseColor(if (item.outgoing) "#1ED39A" else "#38BDF8")
         val accentSoft = Color.parseColor(if (item.outgoing) "#5FE3B8" else "#7DD3FC")
         val muted = Color.parseColor("#91A69B")
         val active = item.status == "Mengirim" || item.status == "Menerima"
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(eshareDp(12), eshareDp(12), eshareDp(12), eshareDp(12))
+            setPadding(eshareDp(12), eshareDp(10), eshareDp(12), eshareDp(10))
             background = eshareRounded(
                 Color.parseColor("#101916"), 16,
                 Color.parseColor(if (item.outgoing) "#27473A" else "#23404F")
@@ -1707,16 +1708,16 @@ class MainActivity : ComponentActivity() {
         val compactName = if (fileName.length > 58 && fileExtension.isNotEmpty()) fileName.take(48) + "…" + fileExtension else fileName
         tile.addView(eshareUiLabel(compactName, 12.5f, Color.WHITE, true).apply {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; includeFontPadding = false; gravity = Gravity.TOP
-            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(36)).apply { topMargin = eshareDp(9) }
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(36)).apply { topMargin = eshareDp(7) }
         })
         tile.addView(eshareUiLabel(eshareFormatBytes(item.size), 10f, muted).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(3) }
         })
         val transferTime = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(item.timestamp))
         val senderLabel = if (item.outgoing) "Anda" else displaySharingDeviceName(item.senderName)
         tile.addView(eshareUiLabel("$senderLabel • $transferTime", 9.5f, accentSoft, true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
         })
         if (active) {
             tile.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -1726,11 +1727,11 @@ class MainActivity : ComponentActivity() {
                 progressTintList = android.content.res.ColorStateList.valueOf(accent)
                 progressBackgroundTintList =
                     android.content.res.ColorStateList.valueOf(Color.parseColor("#26352E"))
-                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(3)).apply { topMargin = eshareDp(10) }
+                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(3)).apply { topMargin = eshareDp(7) }
             })
             tile.addView(eshareUiLabel(eshareTransferStatusText(item), 10f, accentSoft, true).apply {
                 tag = "transfer-status-${item.id}"
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(6) }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(4) }
             })
         }
         return tile
@@ -2003,7 +2004,11 @@ class MainActivity : ComponentActivity() {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
             })
             root.addView(header)
-            if (hostReady || preparingArea) {
+            // QR/radar besar hanya untuk host sebelum ada anggota bergabung.
+            // Setelah anggota online, ruang layar dikembalikan ke daftar file;
+            // QR tetap dapat dibuka melalui tombol Undang di header.
+            val sharingMembersJoined = sharingMembers.isNotEmpty() || hostSessions.any { it.isConnected() }
+            if ((hostReady || preparingArea) && !(hostReady && sharingMembersJoined)) {
                 root.addView(createSharingAreaPreparationRadar())
             }
 
