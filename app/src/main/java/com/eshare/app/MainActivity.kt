@@ -2582,8 +2582,61 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             contentDescription = "Urutkan: ${eshareManagerSortName(managerSortMode)}"
             layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(38))
             setOnClickListener {
-                managerSortMode = (managerSortMode + 1) % 4
-                showFileManager()
+                val options = listOf(
+                    Triple("Nama", "A–Z", 0),
+                    Triple("Berdasarkan ukuran", "Terbesar dahulu", 2),
+                    Triple("Tanggal", "Terbaru dahulu", 1),
+                    Triple("Menurut jenis", "Kelompok ekstensi", 3)
+                )
+                val panel = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(eshareDp(18), eshareDp(18), eshareDp(18), eshareDp(18))
+                    background = eshareRounded(Color.parseColor("#101A15"), 22, Color.parseColor("#2B4036"))
+                }
+                panel.addView(eshareUiLabel("Menyortir", 16f, Color.WHITE, true).apply {
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(13) }
+                })
+                options.chunked(2).forEach { rowOptions ->
+                    val optionRow = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
+                    }
+                    rowOptions.forEachIndexed { index, option ->
+                        val selected = managerSortMode == option.third
+                        val tile = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(eshareDp(12), eshareDp(12), eshareDp(10), eshareDp(12))
+                            background = eshareRounded(
+                                Color.parseColor(if (selected) "#1A2D24" else "#141D18"),
+                                15,
+                                Color.parseColor(if (selected) "#398365" else "#2A3A32")
+                            )
+                            isClickable = true
+                            isFocusable = true
+                            layoutParams = LinearLayout.LayoutParams(0, eshareDp(76), 1f).apply {
+                                if (index == 1) marginStart = eshareDp(8)
+                            }
+                            addView(eshareUiLabel(option.first, 11.5f, Color.WHITE, true))
+                            addView(eshareUiLabel(option.second, 9f, Color.parseColor("#9AADA2")).apply {
+                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
+                            })
+                            setOnClickListener {
+                                managerSortMode = option.third
+                                showFileManager()
+                            }
+                        }
+                        optionRow.addView(tile)
+                    }
+                    panel.addView(optionRow)
+                }
+                val dialog = AlertDialog.Builder(this@MainActivity).setView(panel).create()
+                dialog.show()
+                dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+                dialog.window?.setLayout(
+                    (resources.displayMetrics.widthPixels - eshareDp(36)),
+                    -2
+                )
             }
         })
         root.addView(header)
@@ -2788,6 +2841,104 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             storageBar.addView(usedSegment)
             storageBar.addView(freeSegment)
             storageInfo.addView(storageBar)
+            storageInfo.isClickable = true
+            storageInfo.isFocusable = true
+            storageInfo.contentDescription = "Lihat rincian penggunaan penyimpanan"
+            storageInfo.setOnClickListener {
+                val categories = listOf(
+                    Triple("File kompresi", "15,67 GB", Color.parseColor("#F5B84B")) to "ARCHIVE",
+                    Triple("File instalasi", "472 MB", Color.parseColor("#60A5FA")) to "APK",
+                    Triple("Gambar", "1,55 GB", Color.parseColor("#C084FC")) to "PHOTO",
+                    Triple("Video", "139 MB", Color.parseColor("#FB7185")) to "VIDEO",
+                    Triple("Audio", "60,89 MB", Color.parseColor("#38BDF8")) to "AUDIO",
+                    Triple("Dokumen", "30 GB", Color.parseColor("#5FE3B8")) to "DOCS",
+                    Triple("Aplikasi", "40,81 GB", Color.parseColor("#34D399")) to "APPS",
+                    Triple("File lain", "249 MB", Color.parseColor("#A1A1AA")) to "OTHER"
+                )
+                val panel = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(eshareDp(16), eshareDp(17), eshareDp(16), eshareDp(14))
+                    background = eshareRounded(Color.parseColor("#101A15"), 22, Color.parseColor("#2B4036"))
+                }
+                panel.addView(eshareUiLabel("Rincian penyimpanan", 15f, Color.WHITE, true).apply {
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(12) }
+                })
+                lateinit var categoryDialog: AlertDialog
+                categories.chunked(2).forEach { rowItems ->
+                    val gridRow = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
+                    }
+                    rowItems.forEachIndexed { index, item ->
+                        val info = item.first
+                        val filter = item.second
+                        val tile = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(eshareDp(11), eshareDp(11), eshareDp(9), eshareDp(10))
+                            background = eshareRounded(Color.parseColor("#151F19"), 14, Color.parseColor("#2A3B32"))
+                            isClickable = true
+                            isFocusable = true
+                            layoutParams = LinearLayout.LayoutParams(0, eshareDp(72), 1f).apply {
+                                if (index == 1) marginStart = eshareDp(8)
+                            }
+                        }
+                        val titleRow = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        titleRow.addView(View(this@MainActivity).apply {
+                            background = eshareRounded(info.third, 20)
+                            layoutParams = LinearLayout.LayoutParams(eshareDp(8), eshareDp(8)).apply {
+                                marginEnd = eshareDp(7)
+                            }
+                        })
+                        titleRow.addView(eshareUiLabel(info.first, 10.5f, Color.WHITE, true).apply {
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                        tile.addView(titleRow)
+                        tile.addView(eshareUiLabel(info.second, 13f, Color.WHITE, true).apply {
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8) }
+                        })
+                        tile.setOnClickListener {
+                            categoryDialog.dismiss()
+                            if (filter == "APPS") {
+                                try {
+                                    startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+                                } catch (_: Exception) {
+                                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                                }
+                            } else {
+                                managerQuickFilter = filter
+                                managerDirectory = storageRoot
+                                managerSearchQuery = ""
+                                managerSearchVisible = false
+                                managerRangeAnchorIndex = -1
+                                selectedManagerFiles.clear()
+                                showFileManager()
+                            }
+                        }
+                        gridRow.addView(tile)
+                    }
+                    panel.addView(gridRow)
+                }
+                val close = eshareUiLabel("TUTUP", 10.5f, Color.parseColor("#5FE3B8"), true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(eshareDp(12), eshareDp(9), eshareDp(12), eshareDp(5))
+                    isClickable = true
+                    isFocusable = true
+                }
+                panel.addView(close)
+                categoryDialog = AlertDialog.Builder(this@MainActivity).setView(panel).create()
+                close.setOnClickListener { categoryDialog.dismiss() }
+                categoryDialog.show()
+                categoryDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+                categoryDialog.window?.setLayout(
+                    (resources.displayMetrics.widthPixels - eshareDp(30)),
+                    -2
+                )
+            }
             root.addView(storageInfo)
         }
 
@@ -2984,7 +3135,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             list.gravity = Gravity.TOP
             val categoryFilter = managerQuickFilter
             val isGlobalCategory = isManagerRoot() && categoryFilter in
-                setOf("AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS")
+                setOf("AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS", "OTHER")
             val catalogEntries = if (isGlobalCategory) {
                 EShareFileCatalog.cached(storageRoot, categoryFilter!!)
             } else null
@@ -3011,7 +3162,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             val filtered = allEntries.filter { file ->
                 val matchesQuick = when (managerQuickFilter) {
-                    "AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS" -> true
+                    "AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS", "OTHER" -> true
                     else -> true
                 }
                 val matchesSearch = managerSearchQuery.isBlank() ||
@@ -3029,6 +3180,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 "APK" -> "APK"
                 "ARCHIVE" -> "Arsip"
                 "DOCS" -> "Dokumen"
+                "OTHER" -> "File lain"
                 else -> ""
             }
             sectionCountText.text = when {
@@ -3283,6 +3435,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     "APK" -> "APK"
                     "ARCHIVE" -> "Arsip"
                     "DOCS" -> "Dokumen"
+                    "OTHER" -> "File lain"
                     else -> null
                 }
                 val message = when {
@@ -3299,6 +3452,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     "APK" -> "APK"
                     "ARCHIVE" -> "ZIP"
                     "DOCS" -> "DOC"
+                    "OTHER" -> "LAIN"
                     else -> "▱"
                 }
                 val emptyTitle = when {
@@ -3309,6 +3463,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     managerQuickFilter == "APK" -> "APK tidak ditemukan"
                     managerQuickFilter == "ARCHIVE" -> "Arsip tidak ditemukan"
                     managerQuickFilter == "DOCS" -> "Dokumen tidak ditemukan"
+                    managerQuickFilter == "OTHER" -> "File lain tidak ditemukan"
                     else -> "Tidak ada file"
                 }
                 val emptyState = LinearLayout(this).apply {
