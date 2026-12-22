@@ -131,12 +131,12 @@ object EShareFileCatalog {
     private val apk = setOf("apk", "aab", "apks", "xapk")
     private val archive = setOf(
         "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz",
-        "zst", "lz", "lzma", "lz4", "cab", "iso", "img", "dmg",
+        "zst", "lz", "lzma", "lz4", "cab", "img", "dmg",
         "war", "ear", "cpio"
     )
     private val documents = setOf(
         "pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx",
-        "txt", "odt", "ods", "odp", "rtf", "epub"
+        "odt", "ods", "odp", "rtf", "epub"
     )
     private val codeFiles = setOf("kt", "xml", "html", "java", "jar", "json")
 
@@ -147,6 +147,7 @@ object EShareFileCatalog {
         if (ext in photo) return "PHOTO"
         if (ext in video) return "VIDEO"
         if (ext in apk) return "APK"
+        if (ext == "iso") return "ISO"
         if (ext in archive || file.name.lowercase(Locale.US).endsWith(".tar.gz") ||
             file.name.lowercase(Locale.US).endsWith(".tar.bz2") ||
             file.name.lowercase(Locale.US).endsWith(".tar.xz")) return "ARCHIVE"
@@ -268,7 +269,7 @@ object EShareFileCatalog {
         ).toMutableList()
         val archiveRank = listOf(
             ".zip", ".rar", ".7z", ".tar", ".tar.gz", ".tgz",
-            ".tar.bz2", ".tar.xz", ".gz", ".iso"
+            ".tar.bz2", ".tar.xz", ".gz"
         )
         results["ARCHIVE"] = results["ARCHIVE"].orEmpty().sortedWith(
             compareBy<File>({ file ->
