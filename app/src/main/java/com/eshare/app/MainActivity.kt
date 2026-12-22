@@ -2513,6 +2513,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }
         var appsBytes = 0L
+        var appStatsComplete = true
         try {
             val statsManager = getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
             for (app in packageManager.getInstalledApplications(0)) {
@@ -2523,15 +2524,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         UserHandle.getUserHandleForUid(app.uid)
                     )
                     appsBytes += stats.appBytes + stats.dataBytes + stats.cacheBytes
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    appStatsComplete = false
+                }
             }
-        } catch (_: Exception) {}
-        totals["APPS"] = appsBytes
+        } catch (_: Exception) {
+            appStatsComplete = false
+        }
+        totals["APPS"] = if (appStatsComplete) appsBytes else -1L
         return totals
     }
 
     private fun formatStorageCategorySize(bytes: Long): String =
-        if (bytes <= 0L) "0 B" else eshareFormatBytes(bytes)
+        when {
+            bytes < 0L -> "Perlu izin"
+            bytes == 0L -> "0 B"
+            else -> eshareFormatBytes(bytes)
+        }
 
     private fun showManagerSortDialog() {
         val options = listOf(
