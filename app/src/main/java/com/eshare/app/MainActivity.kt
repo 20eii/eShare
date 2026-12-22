@@ -1662,17 +1662,18 @@ class MainActivity : ComponentActivity() {
         }
         iconBox.addView(filePreview)
         val isVisualMedia = item.mime.startsWith("image/") || item.mime.startsWith("video/")
-        if (isVisualMedia && item.uri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val previewUri = item.uri
-            Thread {
-                val bitmap = try {
-                    contentResolver.loadThumbnail(previewUri, android.util.Size(144, 144), null)
-                } catch (_: Exception) { null }
-                if (bitmap != null) runOnUiThread {
-                    filePreview.setColorFilter(null)
-                    filePreview.setImageBitmap(bitmap)
-                }
-            }.start()
+        if (isVisualMedia && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            item.uri?.let { previewUri ->
+                Thread {
+                    val bitmap = try {
+                        contentResolver.loadThumbnail(previewUri, android.util.Size(144, 144), null)
+                    } catch (_: Exception) { null }
+                    if (bitmap != null) runOnUiThread {
+                        filePreview.setColorFilter(null)
+                        filePreview.setImageBitmap(bitmap)
+                    }
+                }.start()
+            }
         } else if (!isVisualMedia) {
             iconBox.addView(eshareUiLabel(eshareFileKindLabel(item.name), 6.5f, accentSoft, true).apply {
                 gravity = Gravity.CENTER
