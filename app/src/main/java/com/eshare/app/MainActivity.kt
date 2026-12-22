@@ -27,6 +27,7 @@ import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.StatFs
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -2578,6 +2579,75 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             categoryChipsScroll.addView(categoryChips)
             root.addView(categoryChipsScroll)
             revealActiveChip(categoryChipsScroll, categoryChips)
+
+            // Ringkasan kapasitas penyimpanan internal, selalu dihitung dari volume perangkat.
+            val storageStats = runCatching { StatFs(storageRoot.absolutePath) }.getOrNull()
+            val totalStorageBytes = storageStats?.totalBytes?.coerceAtLeast(0L) ?: 0L
+            val availableStorageBytes = storageStats?.availableBytes?.coerceIn(0L, totalStorageBytes) ?: 0L
+            val usedStorageBytes = (totalStorageBytes - availableStorageBytes).coerceAtLeast(0L)
+            val usedStoragePercent = if (totalStorageBytes > 0L) {
+                ((usedStorageBytes * 100.0) / totalStorageBytes).toInt().coerceIn(0, 100)
+            } else 0
+            fun storageGb(bytes: Long): String =
+                String.format(Locale("id", "ID"), "%.1f GB", bytes / 1_000_000_000.0)
+
+            val storageInfo = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(eshareDp(12), eshareDp(9), eshareDp(12), eshareDp(10))
+                background = eshareRounded(Color.parseColor("#101A15"), 16, Color.parseColor("#294238"))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = eshareDp(1)
+                    bottomMargin = eshareDp(12)
+                }
+            }
+            val storageInfoHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = eshareDp(8)
+                }
+            }
+            val storagePercent = eshareUiLabel("$usedStoragePercent%", 16f, Color.parseColor("#E9FFF5"), true)
+            storageInfoHeader.addView(storagePercent)
+            storageInfoHeader.addView(eshareUiLabel(
+                "digunakan", 12f, Color.parseColor("#91A99C")
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginStart = eshareDp(5)
+                }
+            })
+            storageInfoHeader.addView(eshareUiLabel(
+                if (totalStorageBytes > 0L) "${storageGb(usedStorageBytes)} / ${storageGb(totalStorageBytes)}"
+                else "Kapasitas tidak tersedia",
+                10.5f, Color.parseColor("#B8C9C0"), true
+            ))
+            storageInfo.addView(storageInfoHeader)
+
+            val storageBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = eshareRounded(Color.parseColor("#26352E"), 20)
+                clipToOutline = true
+                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(8))
+            }
+            val usedSegment = View(this).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#1ED39A"), Color.parseColor("#55E6C1"))
+                )
+                layoutParams = LinearLayout.LayoutParams(0, -1, usedStoragePercent.coerceAtLeast(1).toFloat())
+            }
+            val freeSegment = View(this).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#34483D"), Color.parseColor("#26352E"))
+                )
+                layoutParams = LinearLayout.LayoutParams(0, -1, (100 - usedStoragePercent).coerceAtLeast(1).toFloat())
+            }
+            storageBar.addView(usedSegment)
+            storageBar.addView(freeSegment)
+            storageInfo.addView(storageBar)
+            root.addView(storageInfo)
         }
 
         // Search bar, diisi setelah renderList terdefinisi.
