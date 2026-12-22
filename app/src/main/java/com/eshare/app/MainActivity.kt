@@ -364,7 +364,79 @@ class MainActivity : ComponentActivity() {
         })
         showDashboard()
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
+        handleIncomingFileIntent(intent)
         requestInitialPermissionsOnce()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingFileIntent(intent)
+    }
+
+    /**
+     * Terima file dari menu Bagikan / Buka dengan Android.
+     * ACTION_SEND menyimpan URI asli agar file besar tidak perlu disalin.
+     * ACTION_VIEW memakai cache sementara karena viewer internal berbasis File.
+     */
+    private fun handleIncomingFileIntent(incoming: Intent?) {
+        if (incoming == null) return
+        val action = incoming.action ?: return
+        try {
+            when (action) {
+                Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
+                    val incomingUris = when (action) {
+                        Intent.ACTION_SEND_MULTIPLE ->
+                            incoming.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.toList().orEmpty()
+                        else -> listOfNotNull(incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+                    }.distinct()
+                    if (incomingUris.isEmpty()) {
+                        setStatus("Aplikasi sumber tidak menyertakan file yang bisa dibagikan.")
+                        return
+                    }
+                    selectedUris.clear()
+                    selectedUris.addAll(incomingUris)
+                    selectedManagerFiles.clear()
+                    sendSelectionMode = false
+                    updateFileText()
+                    showDashboard()
+                    if (hasAnyTransferPeer()) {
+                        chooseTransferRecipient()
+                    } else {
+                        autoSendAfterInitialJoin = true
+                        setStatus("${incomingUris.size} file siap dikirim. Buat atau gabung Sharing Area untuk melanjutkan.")
+                    }
+                }
+                Intent.ACTION_VIEW -> {
+                    val uri = incoming.data ?: return
+                    val displayName = queryFileInfo(uri).name
+                    val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "shared_file" }
+                    val cacheDir = File(cacheDir, "external_open").apply { mkdirs() }
+                    val stagedFile = File(cacheDir, "${System.currentTimeMillis()}_$safeName")
+                    val input = if (uri.scheme == "file") {
+                        FileInputStream(File(uri.path ?: throw IOException("Lokasi file tidak valid.")))
+                    } else {
+                        contentResolver.openInputStream(uri) ?: throw IOException("Tidak bisa membaca file dari aplikasi sumber.")
+                    }
+                    input.use { source ->
+                        java.io.FileOutputStream(stagedFile).use { target -> source.copyTo(target) }
+                    }
+                    selectedUris.clear()
+                    selectedManagerFiles.clear()
+                    showDashboard()
+                    openManagerFile(stagedFile)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("eShare-ExternalIntent", "Unable to handle incoming file intent", e)
+            setStatus("eShare tidak bisa membuka file tersebut: ${e.message ?: "format tidak didukung"}.")
+            showDashboard()
+        } finally {
+            incoming.action = null
+            incoming.data = null
+            incoming.clipData = null
+            incoming.removeExtra(Intent.EXTRA_STREAM)
+        }
     }
 
     /**
