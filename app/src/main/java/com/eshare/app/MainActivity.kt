@@ -1383,7 +1383,7 @@ class MainActivity : ComponentActivity() {
                 tag = "eshare_mono"
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = eshareDp(8) }
             }
             pill.addView(valueView)
@@ -1651,17 +1651,33 @@ class MainActivity : ComponentActivity() {
                 Color.parseColor(if (item.outgoing) "#143327" else "#122E3D"), 11,
                 Color.parseColor(if (item.outgoing) "#2B7554" else "#2C5A73")
             )
-            layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(38))
+            layoutParams = LinearLayout.LayoutParams(eshareDp(52), eshareDp(52))
         }
-        iconBox.addView(ImageView(this).apply {
+        val filePreview = ImageView(this).apply {
             setImageResource(R.drawable.eshare_ic_file)
             setColorFilter(accentSoft)
-            layoutParams = LinearLayout.LayoutParams(eshareDp(19), eshareDp(19))
-            contentDescription = "File"
-        })
-        iconBox.addView(eshareUiLabel(eshareFileKindLabel(item.name), 6.5f, accentSoft, true).apply {
-            gravity = Gravity.CENTER
-        })
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(-1, -1)
+            contentDescription = "Pratinjau ${item.name}"
+        }
+        iconBox.addView(filePreview)
+        val isVisualMedia = item.mime.startsWith("image/") || item.mime.startsWith("video/")
+        if (isVisualMedia && item.uri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val previewUri = item.uri
+            Thread {
+                val bitmap = try {
+                    contentResolver.loadThumbnail(previewUri, android.util.Size(144, 144), null)
+                } catch (_: Exception) { null }
+                if (bitmap != null) runOnUiThread {
+                    filePreview.setColorFilter(null)
+                    filePreview.setImageBitmap(bitmap)
+                }
+            }.start()
+        } else if (!isVisualMedia) {
+            iconBox.addView(eshareUiLabel(eshareFileKindLabel(item.name), 6.5f, accentSoft, true).apply {
+                gravity = Gravity.CENTER
+            })
+        }
         topRow.addView(iconBox)
         topRow.addView(View(this), LinearLayout.LayoutParams(0, eshareDp(1), 1f))
         val chipText = when (item.status) {
