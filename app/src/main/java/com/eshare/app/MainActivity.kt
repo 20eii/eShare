@@ -1691,17 +1691,17 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(10) }
         })
         tile.addView(eshareUiLabel(
-            "${eshareFormatBytes(item.size)} • ${eshareFileKindLabel(item.name)}", 10f, muted
+            eshareFormatBytes(item.size), 10f, muted
         ).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(4) }
         })
-        val transferTime = java.text.SimpleDateFormat("dd MMM yyyy • HH:mm:ss", Locale.getDefault())
+        val transferTime = java.text.SimpleDateFormat("dd MMM • HH:mm", Locale.getDefault())
             .format(java.util.Date(item.timestamp))
         tile.addView(eshareUiLabel(transferTime, 9.5f, muted).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
         })
         tile.addView(eshareUiLabel(
-            "${item.senderName}  →  ${item.recipientName.ifBlank { if (item.outgoing) "Penerima" else localDeviceLabel }}",
+            if (item.outgoing) "Dikirim oleh Anda" else "Diterima dari ${item.senderName.substringBefore(" · ")}",
             9.5f, accentSoft, true
         ).apply {
             maxLines = 2
@@ -1750,6 +1750,7 @@ class MainActivity : ComponentActivity() {
 
     private fun createSharingAreaPreparationRadar(): View {
         val inviteReady = currentInvitePayload.isNotBlank()
+        val membersJoined = sharingMembers.isNotEmpty() || hostSessions.any { it.isConnected() }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1796,7 +1797,7 @@ class MainActivity : ComponentActivity() {
             receiveRadarRings.add(ring)
             radar.addView(ring)
         }
-        if (inviteReady) {
+        if (inviteReady && !membersJoined) {
             // QR sits above the radar sweep/rings, while the radar keeps rotating
             // behind it just like the previous Receive screen.
             val qrFrame = FrameLayout(this).apply {
@@ -1837,12 +1838,19 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         copy.addView(eshareUiLabel(
-            if (inviteReady) "QR UNDANGAN SIAP" else "MEMBUAT QR UNDANGAN",
+            when {
+                inviteReady && membersJoined -> "AREA AKTIF"
+                inviteReady -> "QR UNDANGAN SIAP"
+                else -> "MEMBUAT QR UNDANGAN"
+            },
             10f, Color.parseColor("#6EE7B7"), true
         ))
         receiveWaitText = eshareUiLabel(
-            if (inviteReady) "Scan QR di atas untuk bergabung ke area ini."
-            else "Menyiapkan jaringan lokal...",
+            when {
+                inviteReady && membersJoined -> "Anggota sudah bergabung. QR tersedia lewat tombol Undang."
+                inviteReady -> "Scan QR untuk bergabung ke area ini."
+                else -> "Menyiapkan jaringan lokal..."
+            },
             11f, Color.WHITE, true
         ).apply {
             maxLines = 3
@@ -1906,6 +1914,12 @@ class MainActivity : ComponentActivity() {
             val activeItems = snapshot.filter { it.status == "Mengirim" || it.status == "Menerima" }
 
             // Header: avatar pasangan, status, satu kontrol sesi.
+            val memberSnapshot = sharingMembers.toList()
+            val memberNames = (listOf(localDeviceLabel) + memberSnapshot.map { it.name })
+                .map { it.substringBefore(" · ").trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .sorted()
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1964,8 +1978,26 @@ class MainActivity : ComponentActivity() {
             ).apply {
                 layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(3) }
             })
+            heading.addView(eshareUiLabel(
+                "ANGGOTA ${memberNames.size}  •  ${memberNames.joinToString("  ·  ")}",
+                9.5f, muted, true
+            ).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
+            })
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             header.addView(heading)
+            if (hostReady && currentInvitePayload.isNotBlank()) {
+                header.addView(eshareActionButton("Undang", accent, Color.parseColor("#04241A")) {
+                    showInviteSheet()
+                }.apply {
+                    textSize = 10.5f
+                    setPadding(eshareDp(9), 0, eshareDp(9), 0)
+                    background = eshareRounded(accent, 13)
+                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
+                })
+            }
             if (areaActive) {
                 header.addView(eshareActionButton("Putuskan", Color.parseColor("#2A1719"), Color.parseColor("#FF9D9D")) {
                     AlertDialog.Builder(this)
@@ -2005,141 +2037,12 @@ class MainActivity : ComponentActivity() {
                 })
             }
 
-            val memberSnapshot = sharingMembers.toList()
-            if (memberSnapshot.isNotEmpty()) {
-                val memberPanel = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(eshareDp(12), eshareDp(9), eshareDp(12), eshareDp(9))
-                    background = eshareRounded(Color.parseColor("#0D1512"), 14, Color.parseColor("#22332B"))
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
-                }
-                memberPanel.addView(eshareUiLabel("ANGGOTA AREA • ${memberSnapshot.size}", 9f, muted, true))
-                val names = memberSnapshot.joinToString("   •   ") { it.name }
-                memberPanel.addView(eshareUiLabel(names, 11f, Color.WHITE, true).apply {
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
-                })
-                root.addView(memberPanel)
-            }
             root.addView(header)
             if (hostReady || preparingArea) {
                 root.addView(createSharingAreaPreparationRadar())
             }
 
-            // Hero orbit: node perangkat lawan (sky), node Anda (emerald),
-            // lingkaran progress di tengah, beam cahaya berjalan.
-            val peerLabel = if (hostReady && !connected) "Menunggu anggota" else "Host"
-            val hero = FrameLayout(this).apply {
-                background = eshareRounded(Color.parseColor("#0D1512"), 24, Color.parseColor("#22332B"))
-                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(152)).apply { bottomMargin = eshareDp(10) }
-            }
-            hero.addView(View(this).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.parseColor("#3838BDF8"), Color.parseColor("#661ED39A"), Color.parseColor("#381ED39A"))
-                )
-                layoutParams = FrameLayout.LayoutParams(-1, eshareDp(2), Gravity.CENTER_VERTICAL).apply {
-                    marginStart = eshareDp(64)
-                    marginEnd = eshareDp(64)
-                }
-            })
-            fun heroNode(iconRes: Int, caption: String, nodeColor: Int, strokeColor: Int, iconTint: Int, atStart: Boolean) {
-                val nodeWrap = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    layoutParams = FrameLayout.LayoutParams(
-                        eshareDp(72), -2,
-                        (if (atStart) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
-                    ).apply {
-                        if (atStart) marginStart = eshareDp(14) else marginEnd = eshareDp(14)
-                    }
-                }
-                nodeWrap.addView(ImageView(this).apply {
-                    setImageResource(iconRes)
-                    setColorFilter(iconTint)
-                    setPadding(eshareDp(13), eshareDp(13), eshareDp(13), eshareDp(13))
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(nodeColor)
-                        setStroke(eshareDp(1), strokeColor)
-                    }
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(48), eshareDp(48))
-                    contentDescription = caption
-                })
-                nodeWrap.addView(eshareUiLabel(caption, 10f, muted, true).apply {
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(6) }
-                })
-                hero.addView(nodeWrap)
-            }
-            heroNode(
-                R.drawable.eshare_ic_smartphone, peerLabel,
-                Color.parseColor("#122E3D"), Color.parseColor("#2C5A73"),
-                Color.parseColor("#7DD3FC"), true
-            )
-            heroNode(
-                R.drawable.eshare_ic_user, "Anda",
-                Color.parseColor("#0E5238"), Color.parseColor("#55B88B"),
-                Color.parseColor("#6EE7B7"), false
-            )
-            val ringPercent = when {
-                activeItems.isNotEmpty() -> currentTransferPercent
-                snapshot.isNotEmpty() -> 100
-                else -> 0
-            }
-            val ringWrap = FrameLayout(this).apply {
-                layoutParams = FrameLayout.LayoutParams(eshareDp(72), eshareDp(72), Gravity.CENTER)
-            }
-            orbitRingView = EShareOrbitRingView(this).apply {
-                progressValue = ringPercent
-                ringColor = if (activeItems.firstOrNull()?.outgoing == false) sky else accent
-                layoutParams = FrameLayout.LayoutParams(-1, -1)
-            }
-            ringWrap.addView(orbitRingView)
-            orbitPercentText = TextView(this).apply {
-                tag = "eshare_mono"
-                text = "$ringPercent%"
-                gravity = Gravity.CENTER
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
-                layoutParams = FrameLayout.LayoutParams(-1, -1)
-            }
-            ringWrap.addView(orbitPercentText)
-            hero.addView(ringWrap)
-            if (connected) {
-                val dotColors = intArrayOf(Color.parseColor("#7DD3FC"), Color.parseColor("#5FE3B8"))
-                for (dotIndex in 0..1) {
-                    val dot = View(this).apply {
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(dotColors[dotIndex])
-                        }
-                        layoutParams = FrameLayout.LayoutParams(
-                            eshareDp(7), eshareDp(7), Gravity.START or Gravity.CENTER_VERTICAL
-                        ).apply { marginStart = eshareDp(70) }
-                    }
-                    hero.addView(dot)
-                    val animator = ValueAnimator.ofFloat(0f, eshareDp(150).toFloat()).apply {
-                        duration = 2600L
-                        startDelay = dotIndex * 1300L
-                        repeatCount = ValueAnimator.INFINITE
-                        repeatMode = ValueAnimator.RESTART
-                        interpolator = LinearInterpolator()
-                        addUpdateListener { animation ->
-                            val value = animation.animatedValue as Float
-                            dot.translationX = value
-                            val fraction = value / eshareDp(150).toFloat()
-                            dot.alpha = if (fraction < 0.15f) fraction / 0.15f
-                            else if (fraction > 0.85f) (1f - fraction) / 0.15f else 1f
-                        }
-                        start()
-                    }
-                    sharingOrbitAnimators.add(animator)
-                }
-            }
-            root.addView(hero)
+
 
             // Baris status transfer aktif, tetap memakai progressText/progressBar lama.
             progressContainer = LinearLayout(this).apply {
@@ -2219,12 +2122,14 @@ class MainActivity : ComponentActivity() {
             statsRow.addView(statCell("DITERIMA", eshareFormatBytes(totalReceived), Color.parseColor("#7DD3FC")))
             statsRow.addView(statCell(
                 "KECEPATAN",
-                if (activeItems.isNotEmpty() && currentTransferSpeed > 0.0) eshareFormatSpeed(currentTransferSpeed) else "0.00 MB/s",
+                if (activeItems.isNotEmpty() && currentTransferSpeed > 0.0)
+                    String.format(Locale.US, "%.1f MB/s", currentTransferSpeed / (1024.0 * 1024.0)).replace('.', ',')
+                else "0,0 MB/s",
                 Color.WHITE
             ))
             root.addView(statsRow)
 
-            root.addView(eshareUiLabel("RIWAYAT SHARING AREA • 30 HARI", 9f, muted, true).apply {
+            root.addView(eshareUiLabel("FILE DI RUANG INI", 9f, muted, true).apply {
                 letterSpacing = 0.08f
                 setPadding(eshareDp(3), 0, eshareDp(3), eshareDp(7))
             })
@@ -2352,11 +2257,11 @@ class MainActivity : ComponentActivity() {
                     layoutParams = LinearLayout.LayoutParams(eshareDp(34), eshareDp(34))
                     contentDescription = "File"
                 })
-                empty.addView(eshareUiLabel("Belum ada file dibagikan", 13f, Color.WHITE, true).apply {
+                empty.addView(eshareUiLabel("Belum ada file di ruang ini", 13f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(10) }
             })
-            empty.addView(eshareUiLabel("File dari kedua HP akan muncul di sini.", 11f, muted).apply {
+            empty.addView(eshareUiLabel("Pilih file untuk mulai berbagi.", 11f, muted).apply {
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(4) }
             })
