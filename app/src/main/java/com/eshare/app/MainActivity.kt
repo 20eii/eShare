@@ -5368,7 +5368,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val targetPercent = percent.coerceIn(0, 100)
             if (::progressBar.isInitialized) progressBar.progress = targetPercent
             if (::progressText.isInitialized && message.isNotBlank()) progressText.text = message
-            if (::progressContainer.isInitialized) progressContainer.visibility = if (sending || receiving || message.isNotBlank()) View.VISIBLE else View.GONE
+            if (::progressContainer.isInitialized) progressContainer.visibility = if (sending || message.isNotBlank()) View.VISIBLE else View.GONE
             orbitProgressAnimator?.cancel()
             orbitRingView?.let { ring ->
                 orbitProgressAnimator = ValueAnimator.ofInt(ring.progressValue, targetPercent).apply {
