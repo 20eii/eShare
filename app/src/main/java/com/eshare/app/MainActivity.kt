@@ -4219,7 +4219,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             textSize = 13f
             setPadding(eshareDp(16), eshareDp(14), eshareDp(16), eshareDp(14))
             this.text = content
-            textIsSelectable = true
+            isTextSelectable = true
         }
         val scroll = ScrollView(this).apply { addView(text); setBackgroundColor(Color.parseColor("#0D1713")) }
         AlertDialog.Builder(this).setTitle(file.name).setView(scroll).setPositiveButton("TUTUP", null).show()
