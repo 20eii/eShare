@@ -1925,46 +1925,7 @@ class MainActivity : ComponentActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(eshareDp(2), eshareDp(3), eshareDp(2), eshareDp(12))
             }
-            val avatars = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(eshareDp(66), eshareDp(44)).apply { marginEnd = eshareDp(10) }
-            }
-            avatars.addView(ImageView(this).apply {
-                setImageResource(R.drawable.eshare_ic_smartphone)
-                setColorFilter(Color.parseColor("#7DD3FC"))
-                setPadding(eshareDp(10), eshareDp(10), eshareDp(10), eshareDp(10))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#122E3D"))
-                    setStroke(eshareDp(1), Color.parseColor("#2C5A73"))
-                }
-                layoutParams = FrameLayout.LayoutParams(eshareDp(40), eshareDp(40), Gravity.START or Gravity.CENTER_VERTICAL)
-                contentDescription = "Perangkat host"
-            })
-            avatars.addView(ImageView(this).apply {
-                setImageResource(
-                    if (connected) R.drawable.eshare_ic_smartphone else R.drawable.eshare_ic_add
-                )
-                setColorFilter(Color.parseColor("#6EE7B7"))
-                setPadding(eshareDp(10), eshareDp(10), eshareDp(10), eshareDp(10))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#0E5238"))
-                    setStroke(eshareDp(1), Color.parseColor("#55B88B"))
-                }
-                layoutParams = FrameLayout.LayoutParams(eshareDp(40), eshareDp(40), Gravity.END or Gravity.CENTER_VERTICAL)
-                contentDescription = if (connected) "Perangkat terhubung" else "Menunggu perangkat"
-            })
-            avatars.addView(View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (connected) accent else Color.parseColor("#F0B35A"))
-                    setStroke(eshareDp(2), Color.parseColor("#070B0A"))
-                }
-                layoutParams = FrameLayout.LayoutParams(eshareDp(11), eshareDp(11), Gravity.BOTTOM or Gravity.END).apply {
-                    rightMargin = eshareDp(1)
-                }
-            })
-            header.addView(avatars)
+
             val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             heading.addView(eshareUiLabel("Sharing Area", 17f, Color.WHITE, true))
             heading.addView(eshareUiLabel(
