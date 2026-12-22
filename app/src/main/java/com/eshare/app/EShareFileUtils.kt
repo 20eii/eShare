@@ -265,7 +265,7 @@ object EShareFileCatalog {
         results["DOCS"] = docs.sortedWith(
             compareBy<File>({ docRank[it.extension.lowercase(Locale.US)] ?: 4 })
                 .then(comparator)
-        )
+        ).toMutableList()
         val archiveRank = listOf(
             ".zip", ".rar", ".7z", ".tar", ".tar.gz", ".tgz",
             ".tar.bz2", ".tar.xz", ".gz", ".iso"
@@ -275,7 +275,7 @@ object EShareFileCatalog {
                 val lower = file.name.lowercase(Locale.US)
                 archiveRank.indexOfFirst { lower.endsWith(it) }.let { if (it < 0) archiveRank.size else it }
             }).then(comparator)
-        )
+        ).toMutableList()
         return results.mapValues { it.value.toList() }
     }
 }
