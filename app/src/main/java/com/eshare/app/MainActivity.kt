@@ -1329,7 +1329,6 @@ class MainActivity : ComponentActivity() {
         qrFrame.addView(receiveQrProgress)
         qrFrame.addView(receiveQrHint)
         radar.addView(qrFrame)
-        root.addView(radar)
 
         val waitRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1363,6 +1362,8 @@ class MainActivity : ComponentActivity() {
             waitRow.addView(dot)
         }
         root.addView(waitRow)
+
+        root.addView(radar)
 
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         val cancelReceive = LinearLayout(this).apply {
