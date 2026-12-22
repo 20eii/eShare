@@ -1524,7 +1524,11 @@ class MainActivity : ComponentActivity() {
 
     // ---------- Orbit Transfer Center helpers ----------
 
+    private var orbitProgressAnimator: ValueAnimator? = null
+
     private fun stopSharingOrbitAnimation() {
+        orbitProgressAnimator?.cancel()
+        orbitProgressAnimator = null
         sharingOrbitAnimators.forEach { it.cancel() }
         sharingOrbitAnimators.clear()
     }
@@ -2004,46 +2008,77 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
 
 
-            // Baris status transfer aktif, tetap memakai progressText/progressBar lama.
+            // Orbit Ring menggantikan bar horizontal untuk uji tampilan sementara.
             progressContainer = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 visibility = if (activeItems.isNotEmpty()) View.VISIBLE else View.GONE
-                setPadding(eshareDp(12), eshareDp(9), eshareDp(12), eshareDp(9))
+                setPadding(eshareDp(13), eshareDp(11), eshareDp(13), eshareDp(11))
                 background = eshareRounded(Color.parseColor("#101916"), 16, Color.parseColor("#294438"))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
             }
-            val progressRow = LinearLayout(this).apply {
+            val orbitFrame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(eshareDp(82), eshareDp(82)).apply {
+                    marginEnd = eshareDp(13)
+                }
+            }
+            orbitRingView = EShareOrbitRingView(this).apply {
+                progressValue = currentTransferPercent.coerceIn(0, 100)
+                contentDescription = "Progres transfer"
+            }
+            orbitFrame.addView(orbitRingView, FrameLayout.LayoutParams(-1, -1))
+            orbitPercentText = eshareUiLabel(
+                "${currentTransferPercent.coerceIn(0, 100)}%", 17f, Color.WHITE, true
+            ).apply {
+                gravity = Gravity.CENTER
+                tag = "eshare_mono"
+                typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
+            }
+            orbitFrame.addView(orbitPercentText, FrameLayout.LayoutParams(-1, -1))
+            progressContainer.addView(orbitFrame)
+
+            val progressDetails = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            progressDetails.addView(eshareUiLabel("PROGRES TRANSFER", 9f, accent, true).apply {
+                letterSpacing = 0.08f
+            })
+            val progressActions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
             }
             progressText = eshareUiLabel(
                 if (activeItems.isNotEmpty()) "${activeItems.first().status} ${activeItems.first().name}" else "",
                 11.5f, Color.WHITE, true
             ).apply {
-                maxLines = 2
+                maxLines = 3
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
-            progressRow.addView(progressText)
+            progressActions.addView(progressText)
             if (sending) {
-                progressRow.addView(eshareActionButton("Batal", Color.parseColor("#342326"), Color.parseColor("#FFAAAA")) {
+                progressActions.addView(eshareActionButton("Batal", Color.parseColor("#342326"), Color.parseColor("#FFAAAA")) {
                     cancelActiveSend()
                 }.apply {
-                    textSize = 11f
-                    setPadding(eshareDp(10), 0, eshareDp(10), 0)
+                    textSize = 10.5f
+                    setPadding(eshareDp(9), 0, eshareDp(9), 0)
                     background = eshareRounded(Color.parseColor("#342326"), 12, Color.parseColor("#654047"))
-                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(32)).apply { marginStart = eshareDp(8) }
+                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(31)).apply { marginStart = eshareDp(7) }
                 })
             }
-            progressContainer.addView(progressRow)
+            progressDetails.addView(progressActions)
+            progressContainer.addView(progressDetails)
+
+            // Tetap inisialisasi referensi lama agar jalur transfer yang sudah ada aman,
+            // tetapi indikator horizontal tidak lagi ditampilkan pada Sharing Area.
             progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = currentTransferPercent.coerceIn(0, 100)
-                progressTintList = android.content.res.ColorStateList.valueOf(accent)
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#26352E"))
-                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(3)).apply { topMargin = eshareDp(8) }
+                visibility = View.GONE
             }
-            progressContainer.addView(progressBar)
             root.addView(progressContainer)
 
             // Stats: total terkirim, diterima, kecepatan.
@@ -5330,11 +5365,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         currentTransferPercent = percent.coerceIn(0, 100)
         if (message.isBlank()) currentTransferSpeed = 0.0
         runOnUiThread {
-            if (::progressBar.isInitialized) progressBar.progress = percent.coerceIn(0, 100)
+            val targetPercent = percent.coerceIn(0, 100)
+            if (::progressBar.isInitialized) progressBar.progress = targetPercent
             if (::progressText.isInitialized && message.isNotBlank()) progressText.text = message
-            if (::progressContainer.isInitialized) progressContainer.visibility = if (sending || message.isNotBlank()) View.VISIBLE else View.GONE
-            orbitRingView?.progressValue = percent.coerceIn(0, 100)
-            orbitPercentText?.text = "${percent.coerceIn(0, 100)}%"
+            if (::progressContainer.isInitialized) progressContainer.visibility = if (sending || receiving || message.isNotBlank()) View.VISIBLE else View.GONE
+            orbitProgressAnimator?.cancel()
+            orbitRingView?.let { ring ->
+                orbitProgressAnimator = ValueAnimator.ofInt(ring.progressValue, targetPercent).apply {
+                    duration = 240L
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener { animation ->
+                        ring.progressValue = animation.animatedValue as Int
+                        orbitPercentText?.text = "${animation.animatedValue as Int}%"
+                    }
+                    start()
+                }
+            }
+            orbitPercentText?.text = "${targetPercent}%"
             if (message.isBlank()) sharingSpeedText?.text = "0,0 MB/s"
         }
     }
