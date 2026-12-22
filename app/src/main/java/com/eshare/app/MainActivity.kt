@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
     private val sharingMembers = java.util.concurrent.CopyOnWriteArrayList<SharingSession.PeerInfo>()
     @Volatile private var suppressDisconnectPopup = false
     @Volatile private var lastConnectedHostName: String = "Perangkat host"
+    @Volatile private var hostExitEventReceived = false
         private var pendingJoinAfterPermission = false
     @Volatile private var receiving = false
     @Volatile private var startingReceive = false
@@ -5725,6 +5726,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
         }.start()
     }
 
+    private fun broadcastSharingEvent(event: String, deviceName: String) {
+        if (!receiving) return
+        hostSessions.filter { it.isConnected() }.forEach { peer ->
+            try { peer.sendSharingEvent(event, deviceName) } catch (e: Exception) {
+                Log.w("eShare-Members", "Gagal menyiarkan event $event", e)
+            }
+        }
+    }
+
     private fun publishSharingMembers() {
         if (!receiving) return
         val members = ArrayList<SharingSession.PeerInfo>()
@@ -5762,11 +5772,32 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 runOnUiThread { showSharingAreaPage() }
             }
 
+            override fun onSharingEvent(session: SharingSession, event: String, deviceName: String) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    when (event) {
+                        "JOIN" -> showSharingEventPill("Anggota", deviceName, "bergabung")
+                        "PEER_EXIT" -> showSharingEventPill("Anggota", deviceName, "keluar")
+                        "HOST_EXIT" -> {
+                            hostExitEventReceived = true
+                            showSharingEventPill("Host", deviceName, "keluar")
+                        }
+                    }
+                }
+            }
+
             override fun onConnected(session: SharingSession) {
-                if (receiving) hostSessions.add(session)
-                else if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
+                if (receiving) {
+                    hostSessions.add(session)
+                    val joinedName = session.remotePeerName.ifBlank { "Perangkat" }
+                    broadcastSharingEvent("JOIN", joinedName)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) showSharingEventPill("Anggota", joinedName, "bergabung")
+                    }
+                } else if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
                 sharingSession = session
                 suppressDisconnectPopup = false
+                hostExitEventReceived = false
                 runOnUiThread {
                     showSharingAreaPage()
                     setStatus("Sharing Area terhubung. Kedua HP sekarang bisa saling kirim dan menerima file.")
@@ -5879,6 +5910,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
 
             override fun onPeerDisconnected(session: SharingSession, cause: Throwable?) {
                 hostSessions.remove(session)
+                if (receiving) broadcastSharingEvent("PEER_EXIT", session.remotePeerName)
                 if (sharingSession === session) {
                     sharingSession = hostSessions.firstOrNull { it.isConnected() }
                 }
@@ -5890,7 +5922,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             showSharingAreaPage()
-                            showSharingExitPill("Anggota", session.remotePeerName)
+                            showSharingEventPill("Anggota", session.remotePeerName, "keluar")
                         }
                     }
                 }
@@ -5914,17 +5946,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         showSharingAreaDisconnected()
-                        if (!receiving) showSharingExitPill("Host", lastConnectedHostName)
+                        if (!receiving && !hostExitEventReceived) showSharingEventPill("Host", lastConnectedHostName, "keluar")
                     }
                 }
             }
         }
 
-    private fun showSharingExitPill(role: String, rawName: String) {
+    private fun showSharingEventPill(role: String, rawName: String, action: String) {
         if (!::screenHost.isInitialized || isFinishing || isDestroyed) return
         val deviceName = displaySharingDeviceName(rawName)
         val pill = TextView(this).apply {
-            text = "$role • $deviceName keluar"
+            text = "$role • $deviceName $action"
             textSize = 12f
             setTextColor(Color.WHITE)
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
@@ -6021,7 +6053,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
     private fun stopReceive(showStatus: Boolean) {
         suppressDisconnectPopup = true
         startingReceive = false
-        sharingSession?.disconnect()
+        val hostName = localDeviceLabel.ifBlank { "Host" }
+        broadcastSharingEvent("HOST_EXIT", hostName)
+        hostSessions.toList().forEach { peer ->
+            try { peer.disconnect() } catch (e: Exception) {
+                Log.w("eShare-Session", "Gagal menutup koneksi anggota", e)
+            }
+        }
+        hostSessions.clear()
         sharingSession = null
         receiving = false
         sharingSessionStartedAt = 0L
