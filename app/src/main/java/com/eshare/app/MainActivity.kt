@@ -2799,7 +2799,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 }
             }
             val filtered = allEntries.filter { file ->
-                val ext = file.extension.lowercase(Locale.US)
                 val matchesQuick = when (managerQuickFilter) {
                     "AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS" -> true
                     else -> true
