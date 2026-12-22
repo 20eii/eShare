@@ -1546,6 +1546,7 @@ class MainActivity : ComponentActivity() {
             if (item.speed > 0.0) {
                 currentTransferSpeed = item.speed
                 sharingSpeedText?.text = eshareFormatSpeed(item.speed)
+                orbitSpeedText?.text = eshareFormatSpeed(item.speed)
             }
         }
     }
@@ -2032,6 +2033,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val orbitBackdrop = EShareOrbitHeroBackdropView(this)
             orbitHero.addView(orbitBackdrop, FrameLayout.LayoutParams(-1, -1))
             orbitHeroBackdropView = orbitBackdrop
+            if (activeItems.isNotEmpty()) {
+                ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 2200L
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = LinearInterpolator()
+                    addUpdateListener { orbitBackdrop.beamProgress = it.animatedValue as Float }
+                    sharingOrbitAnimators.add(this)
+                    start()
+                }
+            }
 
             val transferChip = TextView(this).apply {
                 text = "●  TERHUBUNG • TRANSFER AKTIF"
