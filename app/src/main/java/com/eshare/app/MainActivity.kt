@@ -203,6 +203,7 @@ class MainActivity : ComponentActivity() {
     private val transferIdCounter = java.util.concurrent.atomic.AtomicLong(1L)
     private var pendingFileManagerPermission = false
     private var pendingSendFileSelection = false
+    private var pendingApkInstall: File? = null
     private val receivedFiles = mutableListOf<EShareReceivedFile>()
     @Volatile private var autoSendAfterInitialJoin = false
     private var localDeviceLabel: String = ""
@@ -409,6 +410,16 @@ class MainActivity : ComponentActivity() {
                 } else {
                     openFileManager()
                 }
+            }
+        }
+        pendingApkInstall?.let { apk ->
+            pendingApkInstall = null
+            if (!apk.isFile || !apk.canRead()) {
+                setStatus("File APK tidak ditemukan atau tidak dapat dibaca.")
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
+                launchManagerApkInstaller(apk)
+            } else {
+                setStatus("Izin instalasi aplikasi belum diaktifkan. Pilih Install pada file APK untuk mencoba lagi.")
             }
         }
         val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -4737,6 +4748,36 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun installManagerApk(file: File) {
+        if (!file.isFile || !file.canRead()) {
+            setStatus("File APK tidak ditemukan atau tidak dapat dibaca.")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingApkInstall = file
+            AlertDialog.Builder(this)
+                .setTitle("Izin instalasi aplikasi")
+                .setMessage("Izinkan eShare memasang aplikasi dari file APK. Aktifkan izin “Izinkan dari sumber ini”, lalu kembali ke eShare.")
+                .setNegativeButton("Batal") { _, _ -> pendingApkInstall = null }
+                .setPositiveButton("Buka Pengaturan") { _, _ ->
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (e: Exception) {
+                        pendingApkInstall = null
+                        setStatus("Tidak dapat membuka pengaturan izin instalasi: ${e.message}")
+                    }
+                }
+                .show()
+            return
+        }
+        launchManagerApkInstaller(file)
+    }
+
+    private fun launchManagerApkInstaller(file: File) {
         try {
             val uri = androidx.core.content.FileProvider.getUriForFile(
                 this, "$packageName.fileprovider", file
@@ -4744,6 +4785,7 @@ class MainActivity : ComponentActivity() {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = android.content.ClipData.newUri(contentResolver, file.name, uri)
             }
             startActivity(intent)
         } catch (e: Exception) {
