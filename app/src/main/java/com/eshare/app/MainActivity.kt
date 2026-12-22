@@ -5935,7 +5935,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         overlayHost.addView(pill, params)
         pill.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).start()
         pill.postDelayed({
-            if (pill.parent === screenHost) {
+            if (pill.parent === overlayHost) {
                 pill.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(180L)
                     .withEndAction { (pill.parent as? android.view.ViewGroup)?.removeView(pill) }
                     .start()
