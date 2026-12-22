@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
     private var managerChipScrollX: Int = 0
     private var managerChipScrollTarget: String? = null
     private var sharingFilter: String = "Semua"
+    @Volatile private var sharingSessionStartedAt: Long = 0L
     private var currentTransferPercent: Int = 0
     private var currentTransferSpeed: Double = 0.0
     private var orbitRingView: EShareOrbitRingView? = null
@@ -1928,7 +1929,9 @@ class MainActivity : ComponentActivity() {
             val sky = Color.parseColor("#38BDF8")
             pruneSharingHistory()
             val snapshot = synchronized(receivedFiles) { receivedFiles.toList() }
-            val activeItems = snapshot.filter { it.status == "Mengirim" || it.status == "Menerima" }
+            val sessionSnapshot = if (areaActive && sharingSessionStartedAt > 0L) snapshot.filter { it.timestamp >= sharingSessionStartedAt } else emptyList()
+            val historySnapshot = if (areaActive && sharingSessionStartedAt > 0L) snapshot.filter { it.timestamp < sharingSessionStartedAt } else snapshot
+            val activeItems = sessionSnapshot.filter { it.status == "Mengirim" || it.status == "Menerima" }
 
             // Header: avatar pasangan, status, satu kontrol sesi.
             val memberSnapshot = sharingMembers.toList()
@@ -2069,8 +2072,8 @@ class MainActivity : ComponentActivity() {
                 return if (item.status == "Selesai") item.size
                 else item.size * item.progress.coerceIn(0, 100) / 100L
             }
-            val totalSent = snapshot.filter { it.outgoing }.sumOf { transferredBytes(it) }
-            val totalReceived = snapshot.filter { !it.outgoing }.sumOf { transferredBytes(it) }
+            val totalSent = sessionSnapshot.filter { it.outgoing }.sumOf { transferredBytes(it) }
+            val totalReceived = sessionSnapshot.filter { !it.outgoing }.sumOf { transferredBytes(it) }
             val statsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(eshareDp(6), eshareDp(10), eshareDp(6), eshareDp(10))
@@ -2144,7 +2147,8 @@ class MainActivity : ComponentActivity() {
                             }
                             historyGrid?.let { targetGrid ->
                                 val latest = synchronized(receivedFiles) { receivedFiles.toList() }
-                                populateSharingHistoryGrid(targetGrid, latest, sharingFilter, muted)
+                                val currentSession = if (sharingSessionStartedAt > 0L && isSharingAreaActive()) latest.filter { it.timestamp >= sharingSessionStartedAt } else emptyList()
+                                populateSharingHistoryGrid(targetGrid, currentSession, sharingFilter, muted)
                             }
                         }
                     }
@@ -2159,13 +2163,30 @@ class MainActivity : ComponentActivity() {
                 setPadding(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(12))
             }
             historyGrid = grid
-            populateSharingHistoryGrid(grid, snapshot, sharingFilter, muted)
+            populateSharingHistoryGrid(grid, sessionSnapshot, sharingFilter, muted)
+            val scrollContent = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(grid)
+                if (historySnapshot.isNotEmpty()) {
+                    addView(eshareUiLabel("RIWAYAT 30 HARI", 9f, muted, true).apply {
+                        letterSpacing = 0.08f
+                        setPadding(eshareDp(3), eshareDp(10), eshareDp(3), eshareDp(7))
+                    })
+                    val historyGrid = LinearLayout(this@MainActivity).apply {
+                        tag = "eshare-sharing-30day-history"
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(12))
+                    }
+                    populateSharingHistoryGrid(historyGrid, historySnapshot, "Semua", muted)
+                    addView(historyGrid)
+                }
+            }
             val gridScroll = ScrollView(this).apply {
                 isFillViewport = true
                 clipToPadding = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 setBackgroundColor(Color.TRANSPARENT)
-                addView(grid)
+                addView(scrollContent)
                 layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             }
             root.addView(gridScroll)
@@ -5642,6 +5663,7 @@ class MainActivity : ComponentActivity() {
                 server = ServerSocket(PORT)
                 serverSocket = server
                 receiving = true
+                if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
                 setStatus("Sharing Area dibuat. Menunggu perangkat bergabung.")
                 runOnUiThread { showSharingAreaPage() }
                 SharingSession.host(server, createSessionListener(), localDeviceLabel)
@@ -5694,6 +5716,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onConnected(session: SharingSession) {
                 if (receiving) hostSessions.add(session)
+                else if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
                 sharingSession = session
                 suppressDisconnectPopup = false
                 runOnUiThread {
@@ -5824,6 +5847,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onDisconnected(cause: Throwable?) {
                 sharingSession = null
+                if (!receiving) sharingSessionStartedAt = 0L
                 Log.w("eShare-Session", "Sharing session disconnected; preserving transfer history. cause=${cause?.javaClass?.simpleName}: ${cause?.message}")
                 EShareDiagnosticLog.record("disconnect", "Sharing session disconnected", cause)
                 unregisterNetworkCallback()
@@ -5907,6 +5931,7 @@ class MainActivity : ComponentActivity() {
         sharingSession?.disconnect()
         sharingSession = null
         receiving = false
+        sharingSessionStartedAt = 0L
         try { serverSocket?.close() } catch (_: Exception) {}
         serverSocket = null
         try { hotspotReservation?.close() } catch (_: Exception) {}
