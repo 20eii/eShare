@@ -5355,9 +5355,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun startManagerDelete(items: List<File>, onComplete: (() -> Unit)? = null) {
-        val totalEntries = items.sumOf { managerTreeEntryCount(it) }.coerceAtLeast(1)
-        val ui = showManagerOperationProgress("Menghapus file", "Menyiapkan ${items.size} item…")
+        val ui = showManagerOperationProgress("Menghapus file", "Memeriksa ${items.size} item…")
         Thread {
+            val totalEntries = items.sumOf { managerTreeEntryCount(it) }.coerceAtLeast(1)
             var deletedEntries = 0
             var failed = 0
             items.forEach { item ->
@@ -5414,9 +5414,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val sources = managerClipboard.toList()
         val moveItems = managerClipboardMove
         if (sources.isEmpty()) return
-        val totalBytes = sources.sumOf { managerTreeBytes(it) }.coerceAtLeast(1L)
-        val ui = showManagerOperationProgress(if (moveItems) "Memindahkan file" else "Menyalin file", "Menyiapkan ${sources.size} item…")
+        val ui = showManagerOperationProgress(if (moveItems) "Memindahkan file" else "Menyalin file", "Memeriksa ${sources.size} item…")
         Thread {
+            val totalBytes = sources.sumOf { managerTreeBytes(it) }.coerceAtLeast(1L)
             var copiedBytes = 0L
             var failed = 0
             sources.forEach { source ->
