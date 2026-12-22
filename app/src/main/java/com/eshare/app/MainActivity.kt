@@ -2480,6 +2480,63 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         super.onBackPressed()
     }
 
+    private fun showManagerSortDialog() {
+        val options = listOf(
+            Triple("Nama", "A–Z", 0),
+            Triple("Berdasarkan ukuran", "Terbesar dahulu", 2),
+            Triple("Tanggal", "Terbaru dahulu", 1),
+            Triple("Menurut jenis", "Kelompok ekstensi", 3)
+        )
+        lateinit var sortDialog: AlertDialog
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(eshareDp(18), eshareDp(18), eshareDp(18), eshareDp(18))
+            background = eshareRounded(Color.parseColor("#101A15"), 22, Color.parseColor("#2B4036"))
+        }
+        panel.addView(eshareUiLabel("Menyortir", 16f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(13) }
+        })
+        options.chunked(2).forEach { rowOptions ->
+            val optionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
+            }
+            rowOptions.forEachIndexed { index, option ->
+                val selected = managerSortMode == option.third
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(eshareDp(12), eshareDp(12), eshareDp(10), eshareDp(12))
+                    background = eshareRounded(
+                        Color.parseColor(if (selected) "#1A2D24" else "#141D18"),
+                        15,
+                        Color.parseColor(if (selected) "#398365" else "#2A3A32")
+                    )
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, eshareDp(76), 1f).apply {
+                        if (index == 1) marginStart = eshareDp(8)
+                    }
+                    addView(eshareUiLabel(option.first, 11.5f, Color.WHITE, true))
+                    addView(eshareUiLabel(option.second, 9f, Color.parseColor("#9AADA2")).apply {
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
+                    })
+                    setOnClickListener {
+                        sortDialog.dismiss()
+                        managerSortMode = option.third
+                        showFileManager()
+                    }
+                }
+                optionRow.addView(tile)
+            }
+            panel.addView(optionRow)
+        }
+        sortDialog = AlertDialog.Builder(this).setView(panel).create()
+        sortDialog.show()
+        sortDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        sortDialog.window?.setLayout(resources.displayMetrics.widthPixels - eshareDp(36), -2)
+    }
+
     private fun showFileManager() {
         stopSharingOrbitAnimation()
         val muted = Color.parseColor("#8FA69B")
@@ -2570,75 +2627,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 managerSearchVisible = !managerSearchVisible
                 if (!managerSearchVisible) managerSearchQuery = ""
                 showFileManager()
-            }
-        })
-        header.addView(ImageView(this).apply {
-            setImageResource(R.drawable.eshare_ic_sort)
-            setColorFilter(Color.WHITE)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            background = eshareRounded(Color.parseColor("#16211C"), 19, Color.parseColor("#2A3B33"))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Urutkan: ${eshareManagerSortName(managerSortMode)}"
-            layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(38))
-            setOnClickListener {
-                val options = listOf(
-                    Triple("Nama", "A–Z", 0),
-                    Triple("Berdasarkan ukuran", "Terbesar dahulu", 2),
-                    Triple("Tanggal", "Terbaru dahulu", 1),
-                    Triple("Menurut jenis", "Kelompok ekstensi", 3)
-                )
-                lateinit var sortDialog: AlertDialog
-                val panel = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(eshareDp(18), eshareDp(18), eshareDp(18), eshareDp(18))
-                    background = eshareRounded(Color.parseColor("#101A15"), 22, Color.parseColor("#2B4036"))
-                }
-                panel.addView(eshareUiLabel("Menyortir", 16f, Color.WHITE, true).apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(13) }
-                })
-                options.chunked(2).forEach { rowOptions ->
-                    val optionRow = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
-                    }
-                    rowOptions.forEachIndexed { index, option ->
-                        val selected = managerSortMode == option.third
-                        val tile = LinearLayout(this@MainActivity).apply {
-                            orientation = LinearLayout.VERTICAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            setPadding(eshareDp(12), eshareDp(12), eshareDp(10), eshareDp(12))
-                            background = eshareRounded(
-                                Color.parseColor(if (selected) "#1A2D24" else "#141D18"),
-                                15,
-                                Color.parseColor(if (selected) "#398365" else "#2A3A32")
-                            )
-                            isClickable = true
-                            isFocusable = true
-                            layoutParams = LinearLayout.LayoutParams(0, eshareDp(76), 1f).apply {
-                                if (index == 1) marginStart = eshareDp(8)
-                            }
-                            addView(eshareUiLabel(option.first, 11.5f, Color.WHITE, true))
-                            addView(eshareUiLabel(option.second, 9f, Color.parseColor("#9AADA2")).apply {
-                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
-                            })
-                            setOnClickListener {
-                                sortDialog.dismiss()
-                                managerSortMode = option.third
-                                showFileManager()
-                            }
-                        }
-                        optionRow.addView(tile)
-                    }
-                    panel.addView(optionRow)
-                }
-                sortDialog = AlertDialog.Builder(this@MainActivity).setView(panel).create()
-                sortDialog.show()
-                sortDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-                sortDialog.window?.setLayout(
-                    (resources.displayMetrics.widthPixels - eshareDp(36)),
-                    -2
-                )
             }
         })
         root.addView(header)
@@ -2962,6 +2950,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         sectionHeader.addView(sectionCountText)
+        sectionHeader.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(eshareDp(10), eshareDp(7), eshareDp(11), eshareDp(7))
+            background = eshareRounded(Color.parseColor("#16211C"), 20, Color.parseColor("#2A3B33"))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Menyortir file"
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = eshareDp(7) }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.eshare_ic_sort)
+                setColorFilter(Color.parseColor("#DDE8E1"))
+                layoutParams = LinearLayout.LayoutParams(eshareDp(14), eshareDp(14)).apply { marginEnd = eshareDp(5) }
+            })
+            addView(eshareUiLabel("Sortir", 10.5f, Color.WHITE, true))
+            setOnClickListener { showManagerSortDialog() }
+        })
         sectionHeader.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
