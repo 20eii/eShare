@@ -168,7 +168,9 @@ object EShareFileCatalog {
                 "application/vnd.ms-powerpoint",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             ) -> "DOCS"
-            else -> null
+            // Semua ekstensi lain tetap masuk katalog Dokumen/Lainnya,
+            // agar tidak ada file lokal yang hilang dari enam kategori utama.
+            else -> "DOCS"
         }
     }
 
