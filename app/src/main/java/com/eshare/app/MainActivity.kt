@@ -1706,7 +1706,7 @@ class MainActivity : ComponentActivity() {
         val fileExtension = fileName.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
         val compactName = if (fileName.length > 58 && fileExtension.isNotEmpty()) fileName.take(48) + "…" + fileExtension else fileName
         tile.addView(eshareUiLabel(compactName, 12.5f, Color.WHITE, true).apply {
-            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false; gravity = Gravity.TOP
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; includeFontPadding = false; gravity = Gravity.TOP
             layoutParams = LinearLayout.LayoutParams(-1, eshareDp(36)).apply { topMargin = eshareDp(9) }
         })
         tile.addView(eshareUiLabel(eshareFormatBytes(item.size), 10f, muted).apply {
@@ -1978,7 +1978,7 @@ class MainActivity : ComponentActivity() {
                 memberSnapshot.forEach { memberEntries.add(it) }
                 memberEntries.add(SharingSession.PeerInfo("local", localDeviceLabel))
             } else memberEntries.add(SharingSession.PeerInfo("local", localDeviceLabel))
-            val uniqueMembers = memberEntries.distinctBy { displaySharingDeviceName(it.name) }
+            val uniqueMembers = memberEntries.distinctBy { it.id }
             val memberScrollContent = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             uniqueMembers.forEach { peer ->
                 val role = when { peer.id == "host" -> "HOST"; peer.id == "local" -> "ANDA"; else -> "ONLINE" }
@@ -5531,7 +5531,7 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(eshareDp(244), eshareDp(244))
             contentDescription = "QR undangan Sharing Area"
         })
-        content.addView(eshareUiLabel("Scan QR ini dari perangkat yang ingin bergabung.", 12f, Color.parseColor("#A9BDB2")).apply {
+        content.addView(eshareUiLabel("Scan QR ini untuk bergabung.", 12f, Color.parseColor("#A9BDB2")).apply {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8); bottomMargin = eshareDp(14) }
         })
