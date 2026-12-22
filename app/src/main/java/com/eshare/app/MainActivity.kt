@@ -2670,7 +2670,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         ))
         heading.addView(eshareUiLabel(
             if (sendSelectionMode) "Pilih file untuk dikirim" else "Penyimpanan internal",
-            10.5f, muted
+            10.5f, muted, true
         ).apply {
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(3) }
         })
@@ -2722,7 +2722,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val isLast = index == crumbLabels.lastIndex
             breadcrumb.addView(eshareUiLabel(
                 crumb, 11f,
-                if (isLast) Color.parseColor("#5FE3B8") else muted, isLast
+                if (isLast) Color.parseColor("#5FE3B8") else muted, true
             ).apply {
                 setPadding(eshareDp(10), eshareDp(6), eshareDp(10), eshareDp(6))
                 background = eshareRounded(
@@ -2758,7 +2758,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         fun addChip(container: LinearLayout, label: String, active: Boolean, onClick: () -> Unit) {
             val chip = eshareUiLabel(
                 label, 11.5f,
-                if (active) Color.parseColor("#5FE3B8") else muted, active
+                if (active) Color.parseColor("#5FE3B8") else muted, true
             ).apply {
                 setPadding(eshareDp(13), eshareDp(8), eshareDp(13), eshareDp(8))
                 minimumHeight = eshareDp(34)
