@@ -1634,12 +1634,11 @@ class MainActivity : ComponentActivity() {
                 Color.parseColor("#101916"), 16,
                 Color.parseColor(if (item.outgoing) "#27473A" else "#23404F")
             )
-            minimumHeight = eshareDp(if (wide) 104 else 116)
-            if (item.uri != null) {
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { openReceivedFile(item) }
-            }
+            minimumHeight = eshareDp(188)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Detail file ${item.name}"
+            setOnClickListener { showSharingFileDetails(item) }
         }
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1703,28 +1702,21 @@ class MainActivity : ComponentActivity() {
             )
         })
         tile.addView(topRow)
-        tile.addView(eshareUiLabel(item.name, 12.5f, Color.WHITE, true).apply {
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(10) }
+        val fileName = item.name
+        val fileExtension = fileName.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
+        val compactName = if (fileName.length > 58 && fileExtension.isNotEmpty()) fileName.take(48) + "…" + fileExtension else fileName
+        tile.addView(eshareUiLabel(compactName, 12.5f, Color.WHITE, true).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false; gravity = Gravity.TOP
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(36)).apply { topMargin = eshareDp(9) }
         })
-        tile.addView(eshareUiLabel(
-            eshareFormatBytes(item.size), 10f, muted
-        ).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(4) }
-        })
-        val transferTime = java.text.SimpleDateFormat("dd MMM • HH:mm", Locale.getDefault())
-            .format(java.util.Date(item.timestamp))
-        tile.addView(eshareUiLabel(transferTime, 9.5f, muted).apply {
+        tile.addView(eshareUiLabel(eshareFormatBytes(item.size), 10f, muted).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
         })
-        tile.addView(eshareUiLabel(
-            if (item.outgoing) "Dikirim oleh Anda" else "Diterima dari ${item.senderName.substringBefore(" · ")}",
-            9.5f, accentSoft, true
-        ).apply {
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(3) }
+        val transferTime = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(item.timestamp))
+        val senderLabel = if (item.outgoing) "Anda" else displaySharingDeviceName(item.senderName)
+        tile.addView(eshareUiLabel("$senderLabel • $transferTime", 9.5f, accentSoft, true).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
         })
         if (active) {
             tile.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -1739,10 +1731,6 @@ class MainActivity : ComponentActivity() {
             tile.addView(eshareUiLabel(eshareTransferStatusText(item), 10f, accentSoft, true).apply {
                 tag = "transfer-status-${item.id}"
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(6) }
-            })
-        } else if (item.uri != null) {
-            tile.addView(eshareUiLabel("Ketuk untuk membuka", 10f, accentSoft, true).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8) }
             })
         }
         return tile
@@ -1933,19 +1921,13 @@ class MainActivity : ComponentActivity() {
             val historySnapshot = if (areaActive && sharingSessionStartedAt > 0L) snapshot.filter { it.timestamp < sharingSessionStartedAt } else snapshot
             val activeItems = sessionSnapshot.filter { it.status == "Mengirim" || it.status == "Menerima" }
 
-            // Header: avatar pasangan, status, satu kontrol sesi.
+            // Satu header dan satu strip anggota; identitas sama di kedua perangkat.
             val memberSnapshot = sharingMembers.toList()
-            val memberNames = (listOf(localDeviceLabel) + memberSnapshot.map { it.name })
-                .map { it.substringBefore(" · ").trim() }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .sorted()
             val header = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.VERTICAL
                 setPadding(eshareDp(2), eshareDp(3), eshareDp(2), eshareDp(12))
             }
-
+            val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             heading.addView(eshareUiLabel("Sharing Area", 17f, Color.WHITE, true))
             heading.addView(eshareUiLabel(
@@ -1954,70 +1936,72 @@ class MainActivity : ComponentActivity() {
                     preparingArea -> "Menyiapkan QR undangan..."
                     hostReady -> "Menunggu anggota bergabung"
                     else -> "Koneksi terputus"
-                },
-                10f, if (areaActive || preparingArea) accent else Color.parseColor("#F0B35A"), true
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(3) }
-            })
-            heading.addView(eshareUiLabel(
-                "ANGGOTA ${memberNames.size}  •  ${memberNames.joinToString("  ·  ")}",
-                9.5f, muted, true
-            ).apply {
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
-            })
+                }, 10f, if (areaActive || preparingArea) accent else Color.parseColor("#F0B35A"), true
+            ).apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(3) } })
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            header.addView(heading)
+            titleRow.addView(heading)
             if (hostReady && currentInvitePayload.isNotBlank()) {
-                header.addView(eshareActionButton("Undang", accent, Color.parseColor("#04241A")) {
-                    showInviteSheet()
-                }.apply {
-                    textSize = 10.5f
-                    setPadding(eshareDp(9), 0, eshareDp(9), 0)
-                    background = eshareRounded(accent, 13)
+                titleRow.addView(eshareActionButton("Undang", accent, Color.parseColor("#04241A")) { showInviteSheet() }.apply {
+                    textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0); background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
                 })
             }
             if (areaActive) {
-                header.addView(eshareActionButton("Putuskan", Color.parseColor("#2A1719"), Color.parseColor("#FF9D9D")) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Putuskan Sharing Area?")
+                titleRow.addView(eshareActionButton("Putuskan", Color.parseColor("#2A1719"), Color.parseColor("#FF9D9D")) {
+                    AlertDialog.Builder(this).setTitle("Putuskan Sharing Area?")
                         .setMessage("Sesi akan diakhiri untuk perangkat ini. File yang sudah diterima tetap tersimpan.")
                         .setNegativeButton("Batal", null)
                         .setPositiveButton("Putuskan") { _, _ ->
-                            suppressDisconnectPopup = true
-                            sendCancelled = true
+                            suppressDisconnectPopup = true; sendCancelled = true
                             try {
                                 if (hostReady) stopReceive(showStatus = false)
-                                else {
-                                    sharingSession?.disconnect()
-                                    sharingSession = null
-                                    releaseSenderResources()
-                                }
-                            } finally {
-                                sending = false
-                                sendCancelled = false
-                                showDashboard()
-                            }
+                                else { sharingSession?.disconnect(); sharingSession = null; releaseSenderResources() }
+                            } finally { sending = false; sendCancelled = false; showDashboard() }
                         }.show()
                 }.apply {
-                    textSize = 10.5f
-                    setPadding(eshareDp(9), 0, eshareDp(9), 0)
+                    textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0)
                     background = eshareRounded(Color.parseColor("#2A1719"), 13, Color.parseColor("#593033"))
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36))
                 })
             } else if (!preparingArea) {
-                header.addView(eshareActionButton("Gabung", accent, Color.parseColor("#04241A")) {
-                    beginJoinArea()
-                }.apply {
-                    textSize = 11f
-                    setPadding(eshareDp(10), 0, eshareDp(10), 0)
-                    background = eshareRounded(accent, 13)
+                titleRow.addView(eshareActionButton("Gabung", accent, Color.parseColor("#04241A")) { beginJoinArea() }.apply {
+                    textSize = 11f; setPadding(eshareDp(10), 0, eshareDp(10), 0); background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36))
                 })
             }
-
+            header.addView(titleRow)
+            val memberEntries = ArrayList<SharingSession.PeerInfo>()
+            if (hostReady) {
+                memberEntries.add(SharingSession.PeerInfo("host", localDeviceLabel))
+                memberSnapshot.filter { it.id != "host" }.forEach { memberEntries.add(it) }
+            } else if (connected) {
+                memberSnapshot.forEach { memberEntries.add(it) }
+                memberEntries.add(SharingSession.PeerInfo("local", localDeviceLabel))
+            } else memberEntries.add(SharingSession.PeerInfo("local", localDeviceLabel))
+            val uniqueMembers = memberEntries.distinctBy { displaySharingDeviceName(it.name) }
+            val memberScrollContent = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            uniqueMembers.forEach { peer ->
+                val role = when { peer.id == "host" -> "HOST"; peer.id == "local" -> "ANDA"; else -> "ONLINE" }
+                val chip = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(eshareDp(9), eshareDp(7), eshareDp(9), eshareDp(7))
+                    background = eshareRounded(Color.parseColor("#101916"), 12, Color.parseColor("#294438"))
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = eshareDp(7) }
+                }
+                chip.addView(View(this).apply {
+                    background = eshareRounded(Color.parseColor("#1ED39A"), 20)
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(6), eshareDp(6)).apply { marginEnd = eshareDp(6) }
+                })
+                chip.addView(eshareUiLabel(displaySharingDeviceName(peer.name), 10f, Color.WHITE, true))
+                chip.addView(eshareUiLabel(" $role", 8f, Color.parseColor("#6EE7B7"), true).apply {
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = eshareDp(5) }
+                })
+                memberScrollContent.addView(chip)
+            }
+            header.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false; addView(memberScrollContent)
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
+            })
             root.addView(header)
             if (hostReady || preparingArea) {
                 root.addView(createSharingAreaPreparationRadar())
@@ -2099,8 +2083,8 @@ class MainActivity : ComponentActivity() {
                 })
                 return cell
             }
-            statsRow.addView(statCell("TERKIRIM", eshareFormatBytes(totalSent), Color.parseColor("#5FE3B8")))
-            statsRow.addView(statCell("DITERIMA", eshareFormatBytes(totalReceived), Color.parseColor("#7DD3FC")))
+            statsRow.addView(statCell("TERKIRIM • SESI INI", eshareFormatBytes(totalSent), Color.parseColor("#5FE3B8")))
+            statsRow.addView(statCell("DITERIMA • SESI INI", eshareFormatBytes(totalReceived), Color.parseColor("#7DD3FC")))
             statsRow.addView(statCell(
                 "KECEPATAN",
                 if (activeItems.isNotEmpty() && currentTransferSpeed > 0.0)
@@ -2271,7 +2255,7 @@ class MainActivity : ComponentActivity() {
         val tileItems = filtered.filter { it.status != "Mengirim" && it.status != "Menerima" }
         for (item in wideItems) {
             grid.addView(transferTile(item, wide = true).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
+                layoutParams = LinearLayout.LayoutParams(-1, eshareDp(188)).apply { bottomMargin = eshareDp(10) }
             })
         }
         for (pair in tileItems.chunked(2)) {
@@ -2280,13 +2264,13 @@ class MainActivity : ComponentActivity() {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
             }
             row.addView(transferTile(pair[0], wide = false).apply {
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, eshareDp(188), 1f).apply {
                     if (pair.size > 1) marginEnd = eshareDp(10)
                 }
             })
             if (pair.size > 1) {
                 row.addView(transferTile(pair[1], wide = false).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    layoutParams = LinearLayout.LayoutParams(0, eshareDp(188), 1f)
                 })
             } else {
                 row.addView(View(this), LinearLayout.LayoutParams(0, eshareDp(1), 1f))
@@ -5309,7 +5293,7 @@ class MainActivity : ComponentActivity() {
             if (::progressContainer.isInitialized) progressContainer.visibility = if (sending || message.isNotBlank()) View.VISIBLE else View.GONE
             orbitRingView?.progressValue = percent.coerceIn(0, 100)
             orbitPercentText?.text = "${percent.coerceIn(0, 100)}%"
-            if (message.isBlank()) sharingSpeedText?.text = "0.00 MB/s"
+            if (message.isBlank()) sharingSpeedText?.text = "0,0 MB/s"
         }
     }
 
@@ -5501,6 +5485,35 @@ class MainActivity : ComponentActivity() {
         setStatus("Sharing Area dibuat. Menunggu perangkat bergabung.")
     }
 
+    private fun displaySharingDeviceName(rawName: String): String {
+        val clean = rawName.substringBefore(" · ").trim().ifBlank { "Perangkat" }
+        return if (clean.startsWith("samsung ", ignoreCase = true)) "Samsung " + clean.substringAfter(' ').trim() else clean
+    }
+
+    private fun showSharingFileDetails(item: EShareReceivedFile) {
+        val date = java.text.SimpleDateFormat("dd MMM yyyy • HH:mm:ss", Locale.getDefault()).format(java.util.Date(item.timestamp))
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(eshareDp(18), eshareDp(8), eshareDp(18), eshareDp(8))
+        }
+        fun detailLine(label: String, value: String) {
+            details.addView(eshareUiLabel(label.uppercase(Locale.getDefault()), 9f, Color.parseColor("#7F998C"), true))
+            details.addView(eshareUiLabel(value.ifBlank { "—" }, 12f, Color.WHITE).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(3); bottomMargin = eshareDp(10) }
+            })
+        }
+        detailLine("Ukuran", eshareFormatBytes(item.size))
+        detailLine("Jenis file", item.mime)
+        detailLine("Status", item.status)
+        detailLine("Dari", displaySharingDeviceName(item.senderName))
+        detailLine("Ke", displaySharingDeviceName(item.recipientName))
+        detailLine("Waktu transfer", date)
+        val builder = AlertDialog.Builder(this).setTitle(item.name).setView(ScrollView(this).apply { addView(details) })
+        if (item.uri != null) builder.setNegativeButton("Tutup", null).setPositiveButton("Buka file") { _, _ -> openReceivedFile(item) }
+        else builder.setPositiveButton("Tutup", null)
+        builder.show()
+    }
+
     private fun showInviteSheet() {
         if (currentInvitePayload.isBlank() || isFinishing || isDestroyed) {
             setStatus("QR undangan belum siap. Tunggu hotspot lokal aktif.")
@@ -5550,13 +5563,68 @@ class MainActivity : ComponentActivity() {
             }
         })
         content.addView(passwordRow)
+        content.addView(eshareUiLabel("ANGGOTA BERGABUNG", 9f, Color.parseColor("#7F998C"), true).apply {
+            gravity = Gravity.START
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(16); bottomMargin = eshareDp(7) }
+        })
+        val inviteMembersList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = eshareRounded(Color.parseColor("#101916"), 13, Color.parseColor("#294438"))
+            setPadding(eshareDp(10), eshareDp(8), eshareDp(10), eshareDp(8))
+        }
+        content.addView(inviteMembersList)
+        fun refreshInviteMembers() {
+            inviteMembersList.removeAllViews()
+            val peers = sharingMembers.toList()
+            val entries = ArrayList<SharingSession.PeerInfo>()
+            entries.add(SharingSession.PeerInfo("host", if (receiving) localDeviceLabel else peers.firstOrNull { it.id == "host" }?.name ?: "Host"))
+            peers.filter { it.id != "host" && displaySharingDeviceName(it.name) != displaySharingDeviceName(localDeviceLabel) }
+                .forEach { entries.add(it) }
+            if (!receiving && peers.none { displaySharingDeviceName(it.name) == displaySharingDeviceName(localDeviceLabel) }) {
+                entries.add(SharingSession.PeerInfo("local", localDeviceLabel))
+            }
+            entries.distinctBy { it.id }.forEach { peer ->
+                val isHost = peer.id == "host"
+                val isLocal = peer.id == "local" || displaySharingDeviceName(peer.name) == displaySharingDeviceName(localDeviceLabel)
+                val line = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(eshareDp(3), eshareDp(5), eshareDp(3), eshareDp(5))
+                }
+                line.addView(View(this).apply {
+                    background = eshareRounded(Color.parseColor("#1ED39A"), 20)
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(7), eshareDp(7)).apply { marginEnd = eshareDp(8) }
+                })
+                line.addView(eshareUiLabel(displaySharingDeviceName(peer.name), 11f, Color.WHITE, true).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                })
+                line.addView(eshareUiLabel(if (isHost) "HOST" else if (isLocal) "ANDA" else "ONLINE", 8f, Color.parseColor("#6EE7B7"), true))
+                inviteMembersList.addView(line)
+            }
+            if (entries.isEmpty()) inviteMembersList.addView(eshareUiLabel("Menunggu anggota bergabung", 11f, Color.parseColor("#91A69B")))
+        }
+        refreshInviteMembers()
+        val memberRefreshHandler = Handler(Looper.getMainLooper())
+        lateinit var memberRefreshTask: Runnable
+        memberRefreshTask = object : Runnable {
+            override fun run() {
+                if (inviteDialog?.isShowing == true) {
+                    refreshInviteMembers()
+                    memberRefreshHandler.postDelayed(this, 900L)
+                }
+            }
+        }
+        memberRefreshHandler.postDelayed(memberRefreshTask, 900L)
         inviteDialog = AlertDialog.Builder(this)
             .setTitle("Undang ke Sharing Area")
             .setView(content)
             .setPositiveButton("Selesai", null)
             .create()
             .also { dialog ->
-                dialog.setOnDismissListener { inviteDialog = null }
+                dialog.setOnDismissListener {
+                    memberRefreshHandler.removeCallbacks(memberRefreshTask)
+                    inviteDialog = null
+                }
                 dialog.show()
             }
     }
