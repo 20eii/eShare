@@ -270,7 +270,7 @@ object EShareFileCatalog {
         ).toMutableList()
         val archiveRank = listOf(
             ".zip", ".rar", ".7z", ".tar", ".tar.gz", ".tgz",
-            ".tar.bz2", ".tar.xz", ".gz"
+            ".tar.bz2", ".tar.xz", ".gz", ".iso"
         )
         results["ARCHIVE"] = results["ARCHIVE"].orEmpty().sortedWith(
             compareBy<File>({ file ->
