@@ -1,0 +1,96 @@
+{
+  "name": "eShare Dark",
+  "type": "dark",
+  "colors": {
+    "editor.foreground": "#E4F1E9",
+    "editor.background": "#080E0B",
+    "editorCursor.foreground": "#63DDB0",
+    "editorLineNumber.foreground": "#668477",
+    "editor.lineHighlightBackground": "#182820"
+  },
+  "tokenColors": [
+    {
+      "scope": [
+        "keyword",
+        "keyword.control",
+        "storage.type",
+        "constant.language"
+      ],
+      "settings": {
+        "foreground": "#63DDB0"
+      }
+    },
+    {
+      "scope": [
+        "string",
+        "string.quoted",
+        "string.quoted.double",
+        "string.quoted.single"
+      ],
+      "settings": {
+        "foreground": "#E8D99A"
+      }
+    },
+    {
+      "scope": [
+        "comment",
+        "comment.line",
+        "comment.block"
+      ],
+      "settings": {
+        "foreground": "#78847E"
+      }
+    },
+    {
+      "scope": [
+        "constant.numeric"
+      ],
+      "settings": {
+        "foreground": "#E6A15A"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.type",
+        "entity.name.function",
+        "entity.name.tag",
+        "entity.other.attribute-name",
+        "entity.name.selector"
+      ],
+      "settings": {
+        "foreground": "#91C9F5"
+      }
+    },
+    {
+      "scope": [
+        "storage.modifier",
+        "storage.modifier.kotlin",
+        "keyword.other.modifier",
+        "keyword.other.modifier.kotlin"
+      ],
+      "settings": {
+        "foreground": "#63DDB0"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.tag",
+        "entity.name.tag.html",
+        "entity.name.tag.xml"
+      ],
+      "settings": {
+        "foreground": "#91C9F5"
+      }
+    },
+    {
+      "scope": [
+        "entity.other.attribute-name",
+        "entity.other.attribute-name.html",
+        "entity.other.attribute-name.xml"
+      ],
+      "settings": {
+        "foreground": "#D6A6F2"
+      }
+    }
+  ]
+}

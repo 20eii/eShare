@@ -1,0 +1,72 @@
+{
+  "scopeName": "source.css",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "name": "entity.name.selector",
+      "match": "[.#][A-Za-z_-][A-Za-z0-9_-]*"
+    },
+    {
+      "name": "entity.other.attribute-name",
+      "match": "[-A-Za-z_][A-Za-z0-9_-]*(?=\\s*:)"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "(?<![A-Za-z])[-+]?[0-9]+(?:\\.[0-9]+)?(?:px|rem|em|vh|vw|%)?\\b"
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(?:important|inherit|initial|unset|auto|none|block|inline|flex|grid|relative|absolute|fixed|sticky|static)\\b"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "comment.line.number-sign",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

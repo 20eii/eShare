@@ -1,0 +1,405 @@
+package com.eshare.app
+
+import android.net.Network
+import android.util.Log
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * One persistent, full-duplex TCP session.
+ *
+ * Each peer owns an independent reader, writer lock and ACK map. Session-aware
+ * receive callbacks preserve the origin connection so the host can safely route
+ * data and membership events without guessing which peer produced a callback.
+ */
+internal class SharingSession private constructor(
+    private val socket: Socket,
+    private val listener: Listener,
+    val peerId: String = UUID.randomUUID().toString(),
+    private val hostSide: Boolean = false
+) {
+    data class PeerInfo(val id: String, val name: String)
+    class TargetRouteException(message: String) : IOException(message)
+
+    interface Listener {
+        fun onConnected(session: SharingSession)
+        @Throws(IOException::class)
+        fun onIncomingFile(name: String, mime: String, size: Long, input: DataInputStream)
+        fun onIncomingBatchComplete(fileCount: Int, totalBytes: Long)
+        fun onDisconnected(cause: Throwable?)
+        fun onPeerDisconnected(session: SharingSession, cause: Throwable?) { onDisconnected(cause) }
+        fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) = Unit
+        fun onMembersChanged(session: SharingSession, members: List<PeerInfo>) = Unit
+        fun onIncomingBatchFailedFrom(session: SharingSession, fileCount: Int, error: String) = Unit
+
+        /** Origin-aware callback; legacy listeners remain source-compatible. */
+        @Throws(IOException::class)
+        fun onIncomingFileFrom(
+            session: SharingSession,
+            name: String,
+            mime: String,
+            size: Long,
+            input: DataInputStream
+        ) = onIncomingFile(name, mime, size, input)
+
+        /** Origin-aware batch completion callback. */
+        fun onIncomingBatchCompleteFrom(
+            session: SharingSession,
+            fileCount: Int,
+            totalBytes: Long
+        ) = onIncomingBatchComplete(fileCount, totalBytes)
+    }
+
+    data class OutgoingFile(
+        val name: String,
+        val mime: String,
+        val size: Long,
+        val writeTo: (DataOutputStream) -> Unit
+    )
+
+    private val input = DataInputStream(BufferedInputStream(socket.getInputStream(), BUFFER_SIZE))
+    private val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), BUFFER_SIZE))
+    private val writerLock = Any()
+    private val closed = AtomicBoolean(false)
+    private val closedLatch = CountDownLatch(1)
+    private val handshakeLatch = CountDownLatch(1)
+    @Volatile private var handshakeComplete = false
+    private val pendingAcks = ConcurrentHashMap<String, CompletableFuture<String>>()
+    @Volatile var remotePeerId: String = ""
+        private set
+    @Volatile var localPeerId: String = peerId
+        private set
+    @Volatile var remotePeerName: String = "Perangkat"
+        private set
+    @Volatile var incomingTargetPeerId: String = "host"
+        private set
+    @Volatile var incomingSenderName: String = "Perangkat"
+        private set
+    @Volatile var incomingRecipientName: String = "Perangkat"
+        private set
+    @Volatile var incomingTransferTimestamp: Long = System.currentTimeMillis()
+        private set
+    @Volatile private var localDeviceName: String = "Android"
+
+    init {
+        socket.tcpNoDelay = true
+        socket.keepAlive = true
+        socket.soTimeout = 0
+    }
+
+    private fun start(deviceName: String = "Android") {
+        localDeviceName = deviceName.ifBlank { "Android" }.take(80)
+        EShareDiagnosticLog.record("session", "Persistent socket session started")
+        if (!hostSide) {
+            synchronized(writerLock) {
+                output.writeUTF(CMD_HELLO)
+                output.writeUTF(deviceName.ifBlank { "Android" }.take(80))
+                output.flush()
+            }
+        }
+        Thread({ readLoop() }, "eShare-session-reader").apply { isDaemon = true; start() }
+    }
+
+    fun sendMembers(members: List<PeerInfo>) {
+        if (closed.get() || !hostSide || remotePeerId.isBlank()) return
+        synchronized(writerLock) {
+            check(!closed.get()) { "Perangkat sudah terputus." }
+            output.writeUTF(CMD_MEMBERS)
+            output.writeInt(members.size.coerceAtMost(MAX_PEERS))
+            members.take(MAX_PEERS).forEach {
+                output.writeUTF(it.id.take(128))
+                output.writeUTF(it.name.take(80))
+            }
+            output.flush()
+        }
+    }
+
+    @Throws(Exception::class)
+    fun sendBatch(
+        files: List<OutgoingFile>,
+        targetPeerId: String? = null,
+        senderName: String = "Perangkat",
+        recipientName: String = "Perangkat",
+        transferTimestamp: Long = System.currentTimeMillis()
+    ) {
+        check(!closed.get()) { "Sharing Area sudah terputus." }
+        require(files.isNotEmpty()) { "Pilih minimal satu file." }
+        require(files.size <= MAX_FILES) { "Terlalu banyak file dalam satu batch." }
+        val id = UUID.randomUUID().toString()
+        val ack = CompletableFuture<String>()
+        pendingAcks[id] = ack
+        EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=${files.sumOf { it.size }}")
+        try {
+            synchronized(writerLock) {
+                check(!closed.get()) { "Sharing Area sudah terputus." }
+                if (!hostSide && !targetPeerId.isNullOrBlank()) {
+                    output.writeUTF(CMD_TARGET)
+                    output.writeUTF(targetPeerId.take(128))
+                }
+                output.writeUTF(CMD_TRANSFER_META)
+                output.writeUTF(senderName.ifBlank { "Perangkat" }.take(80))
+                output.writeUTF(recipientName.ifBlank { "Perangkat" }.take(80))
+                output.writeLong(transferTimestamp)
+                output.writeUTF(CMD_BATCH)
+                output.writeUTF(id)
+                output.writeInt(files.size)
+                for (file in files) {
+                    require(file.size >= 0L) { "Ukuran file tidak valid: ${file.name}" }
+                    output.writeUTF(file.name)
+                    output.writeLong(file.size)
+                    output.writeUTF(file.mime)
+                    file.writeTo(output)
+                }
+                output.flush()
+            }
+            Log.i(TAG, "Batch payload flushed id=$id files=${files.size}; waiting for receiver ACK")
+            EShareDiagnosticLog.record("send", "Payload flushed id=$id files=${files.size}; waiting for ACK")
+            val response = ack.get(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            Log.i(TAG, "Batch ACK completed id=$id result=$response")
+            if (response != ACK_OK) throw IOException("Penerima menolak batch: $response")
+        } catch (e: Throwable) {
+            EShareDiagnosticLog.record("send", "Batch send/ACK failed id=$id", e)
+            throw e
+        } finally {
+            pendingAcks.remove(id)
+        }
+    }
+
+    private fun readLoop() {
+        var failure: Throwable? = null
+        try {
+            while (!closed.get()) {
+                when (val command = input.readUTF()) {
+                    CMD_HELLO -> {
+                        if (!hostSide) throw IOException("Handshake HELLO tidak valid.")
+                        remotePeerName = input.readUTF().take(80).ifBlank { "Perangkat" }
+                        remotePeerId = peerId
+                        synchronized(writerLock) {
+                            output.writeUTF(CMD_WELCOME)
+                            output.writeUTF(peerId)
+                            output.writeUTF(localDeviceName)
+                            output.flush()
+                        }
+                        handshakeComplete = true
+                        listener.onConnected(this)
+                        listener.onPeerIdentity(this, remotePeerId, remotePeerName)
+                        handshakeLatch.countDown()
+                    }
+                    CMD_WELCOME -> {
+                        if (hostSide) throw IOException("Handshake WELCOME tidak valid.")
+                        localPeerId = input.readUTF().take(128)
+                        remotePeerId = "host"
+                        remotePeerName = input.readUTF().take(80).ifBlank { "Host" }
+                        handshakeComplete = true
+                        listener.onConnected(this)
+                        listener.onPeerIdentity(this, localPeerId, remotePeerName)
+                        handshakeLatch.countDown()
+                    }
+                    CMD_MEMBERS -> {
+                        if (hostSide) throw IOException("Daftar anggota hanya boleh dikirim host.")
+                        val count = input.readInt()
+                        if (count !in 0..MAX_PEERS) throw IOException("Jumlah anggota tidak valid.")
+                        val members = ArrayList<PeerInfo>(count)
+                        repeat(count) {
+                            members.add(PeerInfo(input.readUTF().take(128), input.readUTF().take(80)))
+                        }
+                        listener.onMembersChanged(this, members)
+                    }
+                    CMD_TARGET -> {
+                        if (!hostSide) throw IOException("Target hanya boleh ditentukan pengirim anggota.")
+                        incomingTargetPeerId = input.readUTF().take(128)
+                    }
+                    CMD_TRANSFER_META -> {
+                        incomingSenderName = input.readUTF().take(80).ifBlank { "Perangkat" }
+                        incomingRecipientName = input.readUTF().take(80).ifBlank { "Perangkat" }
+                        incomingTransferTimestamp = input.readLong().takeIf { it > 0L } ?: System.currentTimeMillis()
+                    }
+                    CMD_BATCH -> receiveBatch()
+                    CMD_ACK -> {
+                        val id = input.readUTF()
+                        val result = input.readUTF()
+                        val waiter = pendingAcks.remove(id)
+                        Log.i(TAG, "ACK received id=$id result=$result matched=${waiter != null}")
+                        EShareDiagnosticLog.record("ack", "ACK received id=$id result=$result matched=${waiter != null}")
+                        waiter?.complete(result)
+                    }
+                    CMD_PING -> synchronized(writerLock) {
+                        output.writeUTF(CMD_PONG)
+                        output.flush()
+                    }
+                    CMD_PONG -> Unit
+                    CMD_CLOSE -> {
+                        failure = IOException("Perangkat lain meninggalkan Sharing Area.")
+                        break
+                    }
+                    else -> throw IOException("Perintah sesi tidak dikenal: $command")
+                }
+            }
+        } catch (e: EOFException) {
+            failure = e
+            if (!closed.get()) {
+                Log.w(TAG, "Peer closed the persistent transfer socket (EOF)", e)
+                EShareDiagnosticLog.record("socket-eof", "Peer closed persistent transfer socket", e)
+            }
+        } catch (e: Throwable) {
+            if (!closed.get()) {
+                failure = e
+                Log.e(TAG, "Session reader failed; closing persistent transfer socket", e)
+                EShareDiagnosticLog.record("reader-failed", "Session reader failed; socket will close", e)
+            }
+        } finally {
+            closeInternal(failure)
+        }
+    }
+
+    private fun receiveBatch() {
+        val id = input.readUTF()
+        val count = input.readInt()
+        EShareDiagnosticLog.record("receive", "Batch header received id=$id files=$count")
+        if (count !in 1..MAX_FILES) throw IOException("Jumlah file tidak valid: $count")
+        var total = 0L
+        var routeFailure: String? = null
+        for (index in 1..count) {
+            val name = input.readUTF()
+            val size = input.readLong()
+            val mime = input.readUTF()
+            if (size < 0L) throw IOException("Ukuran file tidak valid: $size")
+            if (routeFailure != null) {
+                drainExactly(input, size)
+            } else {
+                try {
+                    listener.onIncomingFileFrom(this, name, mime, size, input)
+                } catch (e: TargetRouteException) {
+                    routeFailure = e.message ?: "Perangkat tujuan tidak tersedia."
+                }
+            }
+            total = Math.addExact(total, size)
+        }
+        synchronized(writerLock) {
+            output.writeUTF(CMD_ACK)
+            output.writeUTF(id)
+            output.writeUTF(routeFailure?.let { "ERROR: $it" } ?: ACK_OK)
+            output.flush()
+        }
+        Log.i(TAG, "ACK sent id=$id files=$count bytes=$total success=${routeFailure == null}")
+        EShareDiagnosticLog.record("ack", "ACK sent id=$id files=$count bytes=$total success=${routeFailure == null}")
+        if (routeFailure == null) listener.onIncomingBatchCompleteFrom(this, count, total)
+        else listener.onIncomingBatchFailedFrom(this, count, routeFailure!!)
+        incomingTargetPeerId = "host"
+    }
+
+    private fun drainExactly(stream: DataInputStream, byteCount: Long) {
+        var remaining = byteCount
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (remaining > 0L) {
+            val read = stream.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (read < 0) throw EOFException("Koneksi putus saat membersihkan payload transfer.")
+            if (read == 0) continue
+            remaining -= read
+        }
+    }
+
+    fun disconnect() {
+        closeInternal(IOException("Anda keluar dari Sharing Area."))
+    }
+
+    private fun closeInternal(cause: Throwable?) {
+        if (!closed.compareAndSet(false, true)) return
+        EShareDiagnosticLog.record("socket-close", "Closing session socket", cause)
+        try { socket.close() } catch (_: Exception) { }
+        pendingAcks.values.forEach { it.completeExceptionally(cause ?: IOException("Koneksi ditutup.")) }
+        pendingAcks.clear()
+        closedLatch.countDown()
+        handshakeLatch.countDown()
+        listener.onPeerDisconnected(this, cause)
+    }
+
+    fun isConnected(): Boolean = handshakeComplete && !closed.get() && socket.isConnected && !socket.isClosed
+
+    private fun awaitClosed() {
+        try { closedLatch.await() } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+    }
+
+    companion object {
+        private const val TAG = "eShare-Session"
+        private const val BUFFER_SIZE = 64 * 1024
+        private const val MAX_FILES = 1000
+        private const val ACK_TIMEOUT_SECONDS = 180L
+        private const val CMD_BATCH = "BATCH"
+        private const val CMD_ACK = "ACK"
+        private const val CMD_PING = "PING"
+        private const val CMD_PONG = "PONG"
+        private const val CMD_CLOSE = "CLOSE"
+        private const val CMD_HELLO = "HELLO"
+        private const val CMD_WELCOME = "WELCOME"
+        private const val CMD_MEMBERS = "MEMBERS"
+        private const val CMD_TARGET = "TARGET"
+        private const val CMD_TRANSFER_META = "TRANSFER_META"
+        private const val MAX_PEERS = 32
+        private const val ACK_OK = "OK"
+
+        /**
+         * Host accepts peers concurrently; each peer has independent I/O state.
+         */
+        fun host(server: ServerSocket, listener: Listener, deviceName: String = "Android") {
+            Thread({
+                while (!server.isClosed) {
+                    try {
+                        val peer = server.accept()
+                        SharingSession(peer, listener, hostSide = true).start(deviceName)
+                    } catch (e: Throwable) {
+                        if (!server.isClosed) {
+                            Log.e(TAG, "Host accept failed", e)
+                            listener.onDisconnected(e)
+                        }
+                        break
+                    }
+                }
+            }, "eShare-session-accept").apply { isDaemon = true; start() }
+        }
+
+        @Throws(IOException::class)
+        fun join(
+            network: Network,
+            host: String,
+            port: Int,
+            listener: Listener,
+            deviceName: String = "Android"
+        ): SharingSession {
+            val peer = Socket()
+            network.bindSocket(peer)
+            peer.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            val session = SharingSession(peer, listener)
+            session.start(deviceName)
+            val completed = try {
+                session.handshakeLatch.await(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                session.disconnect()
+                throw IOException("Handshake Sharing Area dibatalkan.", e)
+            }
+            if (!completed || !session.isConnected()) {
+                session.disconnect()
+                throw IOException("Host tidak menyelesaikan handshake Sharing Area dalam batas waktu.")
+            }
+            return session
+        }
+
+        private const val CONNECT_TIMEOUT_MS = 15_000
+    }
+}
