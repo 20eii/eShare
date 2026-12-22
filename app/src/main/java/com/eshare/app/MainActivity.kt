@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
     private var localDeviceLabel: String = ""
     private var scannedSecurityType: Int = -1
     private var currentInvitePayload: String = ""
-    private var inviteDialog: AlertDialog? = null
+    private var inviteCardExpanded: Boolean = false
 
     private fun localDeviceIdentity(): String {
         val prefs = getSharedPreferences("eshare_device_identity", Context.MODE_PRIVATE)
@@ -1726,7 +1726,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             receiveRadarRings.add(ring)
             radar.addView(ring)
         }
-        if (inviteReady && !membersJoined) {
+        if (inviteReady && (!membersJoined || inviteCardExpanded)) {
             // QR sits above the radar sweep/rings, while the radar keeps rotating
             // behind it just like the previous Receive screen.
             val qrFrame = FrameLayout(this).apply {
@@ -1929,7 +1929,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             titleRow.addView(heading)
             if (hostReady && sharingMembersJoined && currentInvitePayload.isNotBlank()) {
-                titleRow.addView(eshareActionButton("Undang", accent, Color.parseColor("#04241A")) { showInviteSheet() }.apply {
+                titleRow.addView(eshareActionButton(if (inviteCardExpanded) "Tutup QR" else "Undang", accent, Color.parseColor("#04241A")) {
+                    inviteCardExpanded = !inviteCardExpanded
+                    showSharingAreaPage()
+                }.apply {
                     textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0); background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
                 })
@@ -1995,7 +1998,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             root.addView(header)
             // QR tetap tampil sampai tamu pertama benar-benar terhubung.
             // Setelah itu QR disembunyikan dan tombol Undang tampil di header.
-            if ((hostReady || preparingArea) && !sharingMembersJoined) {
+            if ((hostReady || preparingArea) && (!sharingMembersJoined || inviteCardExpanded)) {
                 root.addView(createSharingAreaPreparationRadar())
             }
 
@@ -5548,110 +5551,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
         builder.show()
     }
 
-    private fun showInviteSheet() {
-        if (currentInvitePayload.isBlank() || isFinishing || isDestroyed) {
-            setStatus("QR undangan belum siap. Tunggu hotspot lokal aktif.")
-            return
-        }
-        if (inviteDialog?.isShowing == true) return
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(eshareDp(18), eshareDp(16), eshareDp(18), eshareDp(16))
-            background = eshareRounded(Color.parseColor("#0E1712"), 22, Color.parseColor("#426EE7B7"))
-        }
-        val qrCard = FrameLayout(this).apply {
-            background = eshareRounded(Color.parseColor("#101916"), 20, Color.parseColor("#426EE7B7"))
-            setPadding(eshareDp(8), eshareDp(8), eshareDp(8), eshareDp(8))
-            elevation = eshareDp(4).toFloat()
-            layoutParams = LinearLayout.LayoutParams(eshareDp(244), eshareDp(244))
-        }
-        qrCard.addView(ImageView(this).apply {
-            setImageBitmap(makeQrBitmap(currentInvitePayload))
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            background = eshareRounded(Color.WHITE, 13)
-            clipToOutline = true
-            layoutParams = FrameLayout.LayoutParams(-1, -1)
-            contentDescription = "QR undangan Sharing Area"
-        })
-        content.addView(qrCard)
-        content.addView(eshareUiLabel("ANGGOTA BERGABUNG", 9f, Color.parseColor("#7F998C"), true).apply {
-            gravity = Gravity.START
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(16); bottomMargin = eshareDp(7) }
-        })
-        val inviteMembersList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = eshareRounded(Color.parseColor("#101916"), 13, Color.parseColor("#294438"))
-            setPadding(eshareDp(10), eshareDp(8), eshareDp(10), eshareDp(8))
-        }
-        content.addView(inviteMembersList)
-        fun refreshInviteMembers() {
-            inviteMembersList.removeAllViews()
-            val peers = sharingMembers.toList()
-            val entries = ArrayList<SharingSession.PeerInfo>()
-            entries.add(SharingSession.PeerInfo("host", if (receiving) localDeviceLabel else peers.firstOrNull { it.id == "host" }?.name ?: "Host"))
-            peers.filter { it.id != "host" && displaySharingDeviceName(it.name) != displaySharingDeviceName(localDeviceLabel) }
-                .forEach { entries.add(it) }
-            if (!receiving && peers.none { displaySharingDeviceName(it.name) == displaySharingDeviceName(localDeviceLabel) }) {
-                entries.add(SharingSession.PeerInfo("local", localDeviceLabel))
-            }
-            entries.distinctBy { it.id }.forEach { peer ->
-                val isHost = peer.id == "host"
-                val isLocal = peer.id == "local" || displaySharingDeviceName(peer.name) == displaySharingDeviceName(localDeviceLabel)
-                val line = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(eshareDp(3), eshareDp(5), eshareDp(3), eshareDp(5))
-                }
-                line.addView(View(this).apply {
-                    background = eshareRounded(Color.parseColor("#1ED39A"), 20)
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(7), eshareDp(7)).apply { marginEnd = eshareDp(8) }
-                })
-                line.addView(eshareUiLabel(displaySharingDeviceName(peer.name), 11f, Color.WHITE, true).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                })
-                line.addView(eshareUiLabel(if (isHost) "HOST" else if (isLocal) "ANDA" else "ONLINE", 8f, Color.parseColor("#6EE7B7"), true))
-                inviteMembersList.addView(line)
-            }
-            if (entries.isEmpty()) inviteMembersList.addView(eshareUiLabel("Menunggu anggota bergabung", 11f, Color.parseColor("#91A69B")))
-        }
-        refreshInviteMembers()
-        val memberRefreshHandler = Handler(Looper.getMainLooper())
-        lateinit var memberRefreshTask: Runnable
-        memberRefreshTask = object : Runnable {
-            override fun run() {
-                if (inviteDialog?.isShowing == true) {
-                    refreshInviteMembers()
-                    memberRefreshHandler.postDelayed(this, 900L)
-                }
-            }
-        }
-        memberRefreshHandler.postDelayed(memberRefreshTask, 900L)
-        inviteDialog = AlertDialog.Builder(this)
-            .setView(content)
-            .setPositiveButton("Selesai", null)
-            .create()
-            .also { dialog ->
-                dialog.setOnDismissListener {
-                    memberRefreshHandler.removeCallbacks(memberRefreshTask)
-                    inviteDialog = null
-                }
-                dialog.show()
-                dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-                dialog.window?.decorView?.apply {
-                    pivotX = width / 2f
-                    pivotY = height / 2f
-                    alpha = 0f
-                    scaleX = 0.78f
-                    scaleY = 0.78f
-                    animate().alpha(1f).scaleX(1f).scaleY(1f)
-                        .setDuration(360L)
-                        .setInterpolator(DecelerateInterpolator())
-                        .start()
-                }
-            }
-    }
-
     private fun animateReceiveQrReveal() {
         val frame = receiveQrFrame ?: return
         val image = qrImage
@@ -6111,8 +6010,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
         serverSocket = null
         try { hotspotReservation?.close() } catch (_: Exception) {}
         hotspotReservation = null
-        inviteDialog?.dismiss()
-        inviteDialog = null
+        inviteCardExpanded = false
         currentInvitePayload = ""
         expireHistoryFileAccess()
         if (::qrImage.isInitialized) {
