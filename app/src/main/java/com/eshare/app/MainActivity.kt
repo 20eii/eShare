@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     private val sharingMembers = java.util.concurrent.CopyOnWriteArrayList<SharingSession.PeerInfo>()
     @Volatile private var suppressDisconnectPopup = false
+    @Volatile private var lastConnectedHostName: String = "Perangkat host"
         private var pendingJoinAfterPermission = false
     @Volatile private var receiving = false
     @Volatile private var startingReceive = false
@@ -1932,14 +1933,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 })
             }
             if (areaActive) {
-                titleRow.addView(eshareActionButton("Putuskan", Color.parseColor("#2A1719"), Color.parseColor("#FF9D9D")) {
-                    AlertDialog.Builder(this).setTitle("Putuskan Sharing Area?")
+                val exitLabel = if (receiving) "Putuskan" else "Keluar"
+                val exitTitle = if (receiving) "Putuskan Sharing Area?" else "Keluar dari Sharing Area?"
+                titleRow.addView(eshareActionButton(exitLabel, Color.parseColor("#2A1719"), Color.parseColor("#FF9D9D")) {
+                    AlertDialog.Builder(this).setTitle(exitTitle)
                         .setMessage("Sesi akan diakhiri untuk perangkat ini. File yang sudah diterima tetap tersimpan.")
                         .setNegativeButton("Batal", null)
-                        .setPositiveButton("Putuskan") { _, _ ->
+                        .setPositiveButton(exitLabel) { _, _ ->
                             suppressDisconnectPopup = true; sendCancelled = true
                             try {
-                                if (hostReady) stopReceive(showStatus = false)
+                                if (receiving) stopReceive(showStatus = false)
                                 else { sharingSession?.disconnect(); sharingSession = null; releaseSenderResources() }
                             } finally { sending = false; sendCancelled = false; showDashboard() }
                         }.show()
@@ -5746,6 +5749,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             override fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) {
                 if (receiving) publishSharingMembers()
                 else {
+                    lastConnectedHostName = displayName.ifBlank { "Perangkat host" }
                     sharingMembers.clear()
                     sharingMembers.add(SharingSession.PeerInfo("host", displayName))
                 }
@@ -5883,7 +5887,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                     expireHistoryFileAccess(session.remotePeerName)
                     publishSharingMembers()
                     setStatus("Sharing Area aktif • $remainingHostPeers perangkat terhubung")
-                    showSharingAreaPage()
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            showSharingAreaPage()
+                            showSharingExitPill("Anggota", session.remotePeerName)
+                        }
+                    }
                 }
                 if (sharingSession != null) return
                 onDisconnected(cause)
@@ -5903,10 +5912,50 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 sending = false
                 if (suppressDisconnectPopup || isFinishing || isDestroyed) return
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) showSharingAreaDisconnected()
+                    if (!isFinishing && !isDestroyed) {
+                        showSharingAreaDisconnected()
+                        if (!receiving) showSharingExitPill("Host", lastConnectedHostName)
+                    }
                 }
             }
         }
+
+    private fun showSharingExitPill(role: String, rawName: String) {
+        if (!::screenHost.isInitialized || isFinishing || isDestroyed) return
+        val deviceName = displaySharingDeviceName(rawName)
+        val pill = TextView(this).apply {
+            text = "$role • $deviceName keluar"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(eshareDp(18), eshareDp(11), eshareDp(18), eshareDp(11))
+            background = eshareRounded(Color.parseColor("#E91A2923"), 24, Color.parseColor("#3A5A4B"))
+            elevation = eshareDp(12).toFloat()
+            tag = "eshare-sharing-exit-pill"
+            alpha = 0f
+            scaleX = 0.88f
+            scaleY = 0.88f
+        }
+        (screenHost.findViewWithTag<View>("eshare-sharing-exit-pill")?.parent as? android.view.ViewGroup)
+            ?.removeView(screenHost.findViewWithTag("eshare-sharing-exit-pill"))
+        val params = FrameLayout.LayoutParams(
+            minOf(eshareDp(340), resources.displayMetrics.widthPixels - eshareDp(32)),
+            eshareDp(46),
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        ).apply { topMargin = eshareDp(12) }
+        screenHost.addView(pill, params)
+        pill.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).start()
+        pill.postDelayed({
+            if (pill.parent === screenHost) {
+                pill.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(180L)
+                    .withEndAction { (pill.parent as? android.view.ViewGroup)?.removeView(pill) }
+                    .start()
+            }
+        }, 2800L)
+    }
 
     private fun showSharingAreaDisconnected() {
         // Kontrol koneksi berada di header agar riwayat chat tidak tertutup dialog.
