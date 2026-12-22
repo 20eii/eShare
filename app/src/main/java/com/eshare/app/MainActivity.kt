@@ -385,11 +385,15 @@ class MainActivity : ComponentActivity() {
         try {
             when (action) {
                 Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
-                    val incomingUris = when (action) {
+                    val extraUris = when (action) {
                         Intent.ACTION_SEND_MULTIPLE ->
                             incoming.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.toList().orEmpty()
                         else -> listOfNotNull(incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
-                    }.distinct()
+                    }
+                    val clipUris = (0 until (incoming.clipData?.itemCount ?: 0)).mapNotNull { index ->
+                        incoming.clipData?.getItemAt(index)?.uri
+                    }
+                    val incomingUris = (extraUris + clipUris).distinct()
                     if (incomingUris.isEmpty()) {
                         setStatus("Aplikasi sumber tidak menyertakan file yang bisa dibagikan.")
                         return
