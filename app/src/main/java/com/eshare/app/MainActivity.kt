@@ -2588,6 +2588,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     Triple("Tanggal", "Terbaru dahulu", 1),
                     Triple("Menurut jenis", "Kelompok ekstensi", 3)
                 )
+                lateinit var sortDialog: AlertDialog
                 val panel = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(eshareDp(18), eshareDp(18), eshareDp(18), eshareDp(18))
@@ -2622,6 +2623,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
                             })
                             setOnClickListener {
+                                sortDialog.dismiss()
                                 managerSortMode = option.third
                                 showFileManager()
                             }
@@ -2630,10 +2632,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     panel.addView(optionRow)
                 }
-                val dialog = AlertDialog.Builder(this@MainActivity).setView(panel).create()
-                dialog.show()
-                dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-                dialog.window?.setLayout(
+                sortDialog = AlertDialog.Builder(this@MainActivity).setView(panel).create()
+                sortDialog.show()
+                sortDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+                sortDialog.window?.setLayout(
                     (resources.displayMetrics.widthPixels - eshareDp(36)),
                     -2
                 )
