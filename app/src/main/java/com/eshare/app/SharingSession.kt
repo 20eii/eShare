@@ -43,6 +43,7 @@ internal class SharingSession private constructor(
         fun onPeerDisconnected(session: SharingSession, cause: Throwable?) { onDisconnected(cause) }
         fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) = Unit
         fun onMembersChanged(session: SharingSession, members: List<PeerInfo>) = Unit
+        fun onSharingEvent(session: SharingSession, event: String, deviceName: String) = Unit
         fun onIncomingBatchFailedFrom(session: SharingSession, fileCount: Int, error: String) = Unit
 
         /** Origin-aware callback; legacy listeners remain source-compatible. */
@@ -123,6 +124,18 @@ internal class SharingSession private constructor(
                 output.writeUTF(it.id.take(128))
                 output.writeUTF(it.name.take(80))
             }
+            output.flush()
+        }
+    }
+
+    /** Host broadcasts membership events to every connected device in the area. */
+    fun sendSharingEvent(event: String, deviceName: String) {
+        if (closed.get() || !hostSide || remotePeerId.isBlank()) return
+        synchronized(writerLock) {
+            if (closed.get()) return
+            output.writeUTF(CMD_EVENT)
+            output.writeUTF(event.take(24))
+            output.writeUTF(deviceName.ifBlank { "Perangkat" }.take(80))
             output.flush()
         }
     }
@@ -217,6 +230,12 @@ internal class SharingSession private constructor(
                             members.add(PeerInfo(input.readUTF().take(128), input.readUTF().take(80)))
                         }
                         listener.onMembersChanged(this, members)
+                    }
+                    CMD_EVENT -> {
+                        if (hostSide) throw IOException("Event area hanya boleh dikirim host.")
+                        val event = input.readUTF().take(24)
+                        val deviceName = input.readUTF().take(80).ifBlank { "Perangkat" }
+                        listener.onSharingEvent(this, event, deviceName)
                     }
                     CMD_TARGET -> {
                         if (!hostSide) throw IOException("Target hanya boleh ditentukan pengirim anggota.")
@@ -348,6 +367,7 @@ internal class SharingSession private constructor(
         private const val CMD_HELLO = "HELLO"
         private const val CMD_WELCOME = "WELCOME"
         private const val CMD_MEMBERS = "MEMBERS"
+        private const val CMD_EVENT = "EVENT"
         private const val CMD_TARGET = "TARGET"
         private const val CMD_TRANSFER_META = "TRANSFER_META"
         private const val MAX_PEERS = 32
