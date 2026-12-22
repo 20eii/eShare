@@ -2812,6 +2812,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 "Video" to "VIDEO",
                 "APK" to "APK",
                 "Arsip" to "ARCHIVE",
+                "ISO" to "ISO",
                 "Dokumen" to "DOCS",
                 "File" to "FILE"
             )
@@ -3254,7 +3255,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             list.gravity = Gravity.TOP
             val categoryFilter = managerQuickFilter
             val isGlobalCategory = isManagerRoot() && categoryFilter in
-                setOf("AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS", "FILE", "OTHER")
+                setOf("AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "ISO", "DOCS", "FILE", "OTHER")
             val catalogEntries = if (isGlobalCategory) {
                 EShareFileCatalog.cached(storageRoot, categoryFilter!!)
             } else null
@@ -3303,6 +3304,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 "VIDEO" -> "Video"
                 "APK" -> "APK"
                 "ARCHIVE" -> "Arsip"
+                "ISO" -> "Lainnya"
                 "DOCS" -> "Dokumen"
                 "FILE" -> "File"
                 "OTHER" -> "File lain"
@@ -3589,6 +3591,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     managerQuickFilter == "VIDEO" -> "Video tidak ditemukan"
                     managerQuickFilter == "APK" -> "APK tidak ditemukan"
                     managerQuickFilter == "ARCHIVE" -> "Arsip tidak ditemukan"
+                    managerQuickFilter == "ISO" -> "File ISO tidak ditemukan"
                     managerQuickFilter == "DOCS" -> "Dokumen tidak ditemukan"
                     managerQuickFilter == "FILE" -> "File tidak ditemukan"
                     managerQuickFilter == "OTHER" -> "File lain tidak ditemukan"
