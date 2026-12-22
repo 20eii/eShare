@@ -3287,7 +3287,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val matchesSearch = managerSearchQuery.isBlank() ||
                     file.name.contains(managerSearchQuery, ignoreCase = true)
                 matchesQuick && matchesSearch
-            }.sortedWith(eshareManagerSortComparator(managerSortMode))
+            }.let { matches ->
+                // Prioritas jenis dokumen/arsip ditetapkan katalog; jangan ditimpa
+                // sortir umum agar urutan PDF → Word → Excel → PowerPoint tetap.
+                if (categoryFilter == "DOCS" || categoryFilter == "ARCHIVE") matches
+                else matches.sortedWith(eshareManagerSortComparator(managerSortMode))
+            }
             val normalEntries = filtered.filter { !eshareIsHiddenEntry(it) }
             val hiddenEntries = filtered.filter { eshareIsHiddenEntry(it) }
             val visibleEntries = normalEntries +
@@ -3299,6 +3304,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 "APK" -> "APK"
                 "ARCHIVE" -> "Arsip"
                 "DOCS" -> "Dokumen"
+                "FILE" -> "File"
                 "OTHER" -> "File lain"
                 else -> ""
             }
