@@ -1544,19 +1544,19 @@ class MainActivity : ComponentActivity() {
     }
 
             // Spacing dipadatkan agar progress + status transfer tetap muat di kartu 188dp.
-private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout {
+private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boolean = false): LinearLayout {
         val accent = Color.parseColor(if (item.outgoing) "#1ED39A" else "#38BDF8")
         val accentSoft = Color.parseColor(if (item.outgoing) "#5FE3B8" else "#7DD3FC")
         val muted = Color.parseColor("#91A69B")
         val active = item.status == "Mengirim" || item.status == "Menerima"
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(eshareDp(12), eshareDp(10), eshareDp(12), eshareDp(10))
+            setPadding(eshareDp(if (compact) 6 else 12), eshareDp(if (compact) 7 else 10), eshareDp(if (compact) 6 else 12), eshareDp(if (compact) 7 else 10))
             background = eshareRounded(
                 Color.parseColor("#101916"), 16,
                 Color.parseColor(if (item.outgoing) "#27473A" else "#23404F")
             )
-            minimumHeight = eshareDp(188)
+            minimumHeight = eshareDp(if (compact) 126 else 188)
             isClickable = true
             isFocusable = true
             contentDescription = "Detail file ${item.name}"
@@ -1573,7 +1573,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 Color.parseColor(if (item.outgoing) "#143327" else "#122E3D"), 11,
                 Color.parseColor(if (item.outgoing) "#2B7554" else "#2C5A73")
             )
-            layoutParams = LinearLayout.LayoutParams(eshareDp(52), eshareDp(52))
+            layoutParams = LinearLayout.LayoutParams(eshareDp(if (compact) 28 else 52), eshareDp(if (compact) 28 else 52))
         }
         val filePreview = ImageView(this).apply {
             setImageResource(R.drawable.eshare_ic_file)
@@ -1611,14 +1611,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             else -> if (item.outgoing) "TERKIRIM" else "DITERIMA"
         }
         topRow.addView(eshareUiLabel(
-            chipText, 8f,
+            chipText, if (compact) 5.8f else 8f,
             when (item.status) {
                 "Gagal" -> Color.parseColor("#FCA5A5")
                 "Terputus" -> Color.parseColor("#F0B35A")
                 else -> accentSoft
             }, true
         ).apply {
-            setPadding(eshareDp(7), eshareDp(4), eshareDp(7), eshareDp(4))
+            setPadding(eshareDp(if (compact) 3 else 7), eshareDp(if (compact) 3 else 4), eshareDp(if (compact) 3 else 7), eshareDp(if (compact) 3 else 4))
             background = eshareRounded(
                 Color.parseColor(if (item.outgoing) "#1A1ED39A" else "#1A38BDF8"), 20
             )
@@ -1627,18 +1627,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
         val fileName = item.name
         val fileExtension = fileName.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
         val compactName = if (fileName.length > 58 && fileExtension.isNotEmpty()) fileName.take(48) + "…" + fileExtension else fileName
-        tile.addView(eshareUiLabel(compactName, 12.5f, Color.WHITE, true).apply {
+        tile.addView(eshareUiLabel(compactName, if (compact) 8.5f else 12.5f, Color.WHITE, true).apply {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; includeFontPadding = false; gravity = Gravity.TOP
-            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(36)).apply { topMargin = eshareDp(7) }
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(if (compact) 27 else 36)).apply { topMargin = eshareDp(if (compact) 4 else 7) }
         })
-        tile.addView(eshareUiLabel(eshareFormatBytes(item.size), 10f, muted).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(3) }
+        tile.addView(eshareUiLabel(eshareFormatBytes(item.size), if (compact) 7.5f else 10f, muted).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(if (compact) 1 else 3) }
         })
         val transferTime = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(item.timestamp))
         val senderLabel = if (item.outgoing) "Anda" else displaySharingDeviceName(item.senderName)
-        tile.addView(eshareUiLabel("$senderLabel • $transferTime", 9.5f, accentSoft, true).apply {
+        tile.addView(eshareUiLabel("$senderLabel • $transferTime", if (compact) 7f else 9.5f, accentSoft, true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(if (compact) 2 else 5) }
         })
         if (active) {
             tile.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -2156,7 +2156,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                         orientation = LinearLayout.VERTICAL
                         setPadding(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(12))
                     }
-                    populateSharingHistoryGrid(historyGrid, historySnapshot, "Semua", muted)
+                    populateSharingHistoryGrid(historyGrid, historySnapshot, "Semua", muted, columns = 4, compact = true)
                     addView(historyGrid)
                 }
             }
@@ -2213,7 +2213,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
         grid: LinearLayout,
         snapshot: List<EShareReceivedFile>,
         filter: String,
-        muted: Int
+        muted: Int,
+        columns: Int = 2,
+        compact: Boolean = false
     ) {
         grid.removeAllViews()
         val filtered = snapshot.filter {
@@ -2246,28 +2248,31 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             grid.addView(empty)
             return
         }
-        val wideItems = filtered.filter { it.status == "Mengirim" || it.status == "Menerima" }
-        val tileItems = filtered.filter { it.status != "Mengirim" && it.status != "Menerima" }
+        val wideItems = if (compact) emptyList() else filtered.filter {
+            it.status == "Mengirim" || it.status == "Menerima"
+        }
+        val tileItems = if (compact) filtered else filtered.filter {
+            it.status != "Mengirim" && it.status != "Menerima"
+        }
         for (item in wideItems) {
             grid.addView(transferTile(item, wide = true).apply {
                 layoutParams = LinearLayout.LayoutParams(-1, eshareDp(188)).apply { bottomMargin = eshareDp(10) }
             })
         }
-        for (pair in tileItems.chunked(2)) {
+        val columnCount = columns.coerceIn(1, 4)
+        for (group in tileItems.chunked(columnCount)) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(if (compact) 7 else 10) }
             }
-            row.addView(transferTile(pair[0], wide = false).apply {
-                layoutParams = LinearLayout.LayoutParams(0, eshareDp(188), 1f).apply {
-                    if (pair.size > 1) marginEnd = eshareDp(10)
-                }
-            })
-            if (pair.size > 1) {
-                row.addView(transferTile(pair[1], wide = false).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, eshareDp(188), 1f)
+            group.forEachIndexed { index, item ->
+                row.addView(transferTile(item, wide = false, compact = compact).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, eshareDp(if (compact) 126 else 188), 1f).apply {
+                        if (index < group.lastIndex) marginEnd = eshareDp(if (compact) 5 else 10)
+                    }
                 })
-            } else {
+            }
+            repeat(columnCount - group.size) {
                 row.addView(View(this), LinearLayout.LayoutParams(0, eshareDp(1), 1f))
             }
             grid.addView(row)
@@ -5913,14 +5918,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             scaleX = 0.88f
             scaleY = 0.88f
         }
-        (screenHost.findViewWithTag<View>("eshare-sharing-exit-pill")?.parent as? android.view.ViewGroup)
-            ?.removeView(screenHost.findViewWithTag("eshare-sharing-exit-pill"))
+        // Tempelkan ke decor root Activity, bukan screenHost yang dihapus setiap render halaman.
+        val overlayHost = (window.decorView as? FrameLayout) ?: screenHost
+        overlayHost.findViewWithTag<View>("eshare-sharing-exit-pill")?.let { existing ->
+            (existing.parent as? ViewGroup)?.removeView(existing)
+        }
+        val statusBarTop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else eshareDp(24)
+        } else eshareDp(24)
         val params = FrameLayout.LayoutParams(
             minOf(eshareDp(340), resources.displayMetrics.widthPixels - eshareDp(32)),
             eshareDp(46),
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        ).apply { topMargin = eshareDp(12) }
-        screenHost.addView(pill, params)
+        ).apply { topMargin = statusBarTop + eshareDp(8) }
+        overlayHost.addView(pill, params)
         pill.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).start()
         pill.postDelayed({
             if (pill.parent === screenHost) {
