@@ -104,9 +104,13 @@ fun eshareManagerSortName(sortMode: Int): String = when (sortMode) {
  * dan melewati Android/data serta Android/obb yang dibatasi Android.
  */
 object EShareFileCatalog {
-    private data class CachedFiles(val createdAt: Long, val files: List<File>)
-    private val cache = ConcurrentHashMap<String, CachedFiles>()
-    private val loading = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private data class CachedCatalog(
+        val createdAt: Long,
+        val categories: Map<String, List<File>>
+    )
+    private val cache = ConcurrentHashMap<String, CachedCatalog>()
+    private val pending = HashMap<String, MutableList<() -> Unit>>()
+    private val pendingLock = Any()
     private val executor = Executors.newSingleThreadExecutor()
     private const val CACHE_TTL_MS = 20_000L
 
@@ -128,15 +132,13 @@ object EShareFileCatalog {
     private val archive = setOf(
         "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz",
         "zst", "lz", "lzma", "lz4", "cab", "iso", "img", "dmg",
-        "jar", "war", "ear", "cpio"
+        "war", "ear", "cpio"
     )
     private val documents = setOf(
-        "pdf", "doc", "docx", "dot", "dotx", "odt", "rtf", "txt",
-        "md", "markdown", "tex", "wps", "pages", "xls", "xlsx",
-        "xlsm", "xlsb", "ods", "csv", "tsv", "ppt", "pptx",
-        "pps", "ppsx", "odp", "key", "epub", "mobi", "azw",
-        "azw3", "html", "htm", "xml", "json", "log"
+        "pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx",
+        "txt", "odt", "ods", "odp", "rtf", "epub"
     )
+    private val codeFiles = setOf("kt", "xml", "html", "java", "jar", "json")
 
     fun categoryOf(file: File): String? {
         if (!file.isFile) return null
@@ -145,8 +147,11 @@ object EShareFileCatalog {
         if (ext in photo) return "PHOTO"
         if (ext in video) return "VIDEO"
         if (ext in apk) return "APK"
-        if (ext in archive) return "ARCHIVE"
+        if (ext in archive || file.name.lowercase(Locale.US).endsWith(".tar.gz") ||
+            file.name.lowercase(Locale.US).endsWith(".tar.bz2") ||
+            file.name.lowercase(Locale.US).endsWith(".tar.xz")) return "ARCHIVE"
         if (ext in documents) return "DOCS"
+        if (ext in codeFiles) return "FILE"
 
         val mime = try {
             java.net.URLConnection.guessContentTypeFromName(file.name)?.lowercase(Locale.US)
@@ -168,31 +173,44 @@ object EShareFileCatalog {
                 "application/vnd.ms-powerpoint",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             ) -> "DOCS"
-            // Ekstensi yang tidak dikenali dipisahkan ke kategori File lain.
             else -> "OTHER"
         }
     }
 
-    private fun key(root: File, category: String) =
-        root.absolutePath + "|" + category
+    private fun key(root: File) = root.absolutePath
 
     fun cached(root: File, category: String): List<File>? {
-        val entry = cache[key(root, category)] ?: return null
-        return if (System.currentTimeMillis() - entry.createdAt <= CACHE_TTL_MS) entry.files else null
+        val entry = cache[key(root)] ?: return null
+        if (System.currentTimeMillis() - entry.createdAt > CACHE_TTL_MS) return null
+        return entry.categories[category] ?: emptyList()
     }
 
+    /**
+     * Satu traversal untuk seluruh kategori. Permintaan kategori lain saat scan
+     * berjalan ikut menunggu hasil yang sama, bukan memulai traversal kedua.
+     */
     fun request(root: File, category: String, onReady: () -> Unit) {
-        val cacheKey = key(root, category)
-        if (cached(root, category) != null) {
+        cached(root, category)?.let {
             onReady()
             return
         }
-        if (!loading.add(cacheKey)) return
+        val rootKey = key(root)
+        var shouldStart = false
+        synchronized(pendingLock) {
+            val callbacks = pending[rootKey]
+            if (callbacks != null) {
+                callbacks.add(onReady)
+            } else {
+                pending[rootKey] = mutableListOf(onReady)
+                shouldStart = true
+            }
+        }
+        if (!shouldStart) return
         executor.execute {
-            val results = scan(root, category)
-            cache[cacheKey] = CachedFiles(System.currentTimeMillis(), results)
-            loading.remove(cacheKey)
-            onReady()
+            val result = scanAll(root)
+            cache[rootKey] = CachedCatalog(System.currentTimeMillis(), result)
+            val callbacks = synchronized(pendingLock) { pending.remove(rootKey).orEmpty() }
+            callbacks.forEach { callback -> try { callback() } catch (_: Exception) {} }
         }
     }
 
@@ -200,8 +218,8 @@ object EShareFileCatalog {
         cache.clear()
     }
 
-    private fun scan(root: File, category: String): List<File> {
-        val results = ArrayList<File>()
+    private fun scanAll(root: File): Map<String, List<File>> {
+        val results = mutableMapOf<String, MutableList<File>>()
         val stack = ArrayDeque<File>()
         val visited = HashSet<String>()
         stack.addLast(root)
@@ -212,26 +230,52 @@ object EShareFileCatalog {
                 directory.absolutePath
             }
             if (!visited.add(canonical)) continue
-
             val children = try { directory.listFiles() } catch (_: SecurityException) { null }
                 ?: continue
             for (child in children) {
                 try {
                     val name = child.name
-                    // Android membatasi akses aplikasi biasa ke dua direktori ini.
                     if (directory.absolutePath == File(root, "Android").absolutePath &&
                         (name.equals("data", true) || name.equals("obb", true))) continue
-
                     if (child.isDirectory) {
                         if (child.canRead()) stack.addLast(child)
-                    } else if (child.isFile && child.canRead() && categoryOf(child) == category) {
-                        results.add(child)
+                    } else if (child.isFile && child.canRead()) {
+                        categoryOf(child)?.let { category ->
+                            results.getOrPut(category) { mutableListOf() }.add(child)
+                        }
+                        // TXT tetap dokumen, tetapi juga tersedia di kategori File
+                        // agar bisa dibuka cepat saat mengedit kode/konfigurasi.
+                        if (child.extension.equals("txt", true)) {
+                            results.getOrPut("FILE") { mutableListOf() }.add(child)
+                        }
                     }
                 } catch (_: SecurityException) {
                 } catch (_: Exception) {
                 }
             }
         }
-        return results
+
+        val comparator = compareBy<File>({ it.name.lowercase(Locale.US) })
+        val docs = results["DOCS"].orEmpty()
+        val docRank = mapOf(
+            "pdf" to 0, "doc" to 1, "docx" to 1,
+            "xls" to 2, "xlsx" to 2, "csv" to 2,
+            "ppt" to 3, "pptx" to 3
+        )
+        results["DOCS"] = docs.sortedWith(
+            compareBy<File>({ docRank[it.extension.lowercase(Locale.US)] ?: 4 })
+                .then(comparator)
+        )
+        val archiveRank = listOf(
+            ".zip", ".rar", ".7z", ".tar", ".tar.gz", ".tgz",
+            ".tar.bz2", ".tar.xz", ".gz", ".iso"
+        )
+        results["ARCHIVE"] = results["ARCHIVE"].orEmpty().sortedWith(
+            compareBy<File>({ file ->
+                val lower = file.name.lowercase(Locale.US)
+                archiveRank.indexOfFirst { lower.endsWith(it) }.let { if (it < 0) archiveRank.size else it }
+            }).then(comparator)
+        )
+        return results.mapValues { it.value.toList() }
     }
 }
