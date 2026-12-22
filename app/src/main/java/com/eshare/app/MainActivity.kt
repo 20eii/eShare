@@ -1675,7 +1675,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
 
     private fun createSharingAreaPreparationRadar(): View {
         val inviteReady = currentInvitePayload.isNotBlank()
-        val membersJoined = sharingMembers.isNotEmpty() || hostSessions.any { it.isConnected() }
+        // Host entry in sharingMembers is not a joined guest; only live peer sessions count.
+        val membersJoined = hostSessions.any { it.isConnected() }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1881,6 +1882,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 (hotspotReservation != null && currentInvitePayload.isBlank()) ||
                 (receiving && currentInvitePayload.isBlank())
             val areaActive = connected || hostReady
+            // Host remains in sharingMembers even before any guest joins.
+            // Use actual connected guest sessions for the QR/Undang handoff.
+            val sharingMembersJoined = hostReady && hostSessions.any { it.isConnected() }
             val root = LinearLayout(this).apply {
                 tag = "eshare-sharing-area"
                 orientation = LinearLayout.VERTICAL
@@ -1921,7 +1925,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
             ).apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(3) } })
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             titleRow.addView(heading)
-            if (hostReady && currentInvitePayload.isNotBlank()) {
+            if (hostReady && sharingMembersJoined && currentInvitePayload.isNotBlank()) {
                 titleRow.addView(eshareActionButton("Undang", accent, Color.parseColor("#04241A")) { showInviteSheet() }.apply {
                     textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0); background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
@@ -1984,11 +1988,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean): LinearLayout 
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
             })
             root.addView(header)
-            // QR/radar besar hanya untuk host sebelum ada anggota bergabung.
-            // Setelah anggota online, ruang layar dikembalikan ke daftar file;
-            // QR tetap dapat dibuka melalui tombol Undang di header.
-            val sharingMembersJoined = sharingMembers.isNotEmpty() || hostSessions.any { it.isConnected() }
-            if ((hostReady || preparingArea) && !(hostReady && sharingMembersJoined)) {
+            // QR tetap tampil sampai tamu pertama benar-benar terhubung.
+            // Setelah itu QR disembunyikan dan tombol Undang tampil di header.
+            if ((hostReady || preparingArea) && !sharingMembersJoined) {
                 root.addView(createSharingAreaPreparationRadar())
             }
 
