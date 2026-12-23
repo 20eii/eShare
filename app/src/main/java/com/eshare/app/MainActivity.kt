@@ -3772,19 +3772,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             addSimpleBottomNav(bottomWrap, "home")
         }
 
-        // Beri RecyclerView ruang scroll setelah item terakhir setinggi bottom navigation.
-        // Padding statis 16dp membuat baris grid terakhir berhenti di balik bottomWrap.
-        bottomWrap.post {
-            if (list.parent === root) {
-                val requiredBottomSpace = bottomWrap.height + eshareDp(16)
-                if (list.paddingBottom != requiredBottomSpace) {
-                    list.setPadding(
-                        list.paddingLeft, list.paddingTop, list.paddingRight,
-                        requiredBottomSpace
-                    )
-                }
-            }
-        }
+        // Bottom navigation adalah sibling RecyclerView, bukan overlay.
+        // Tinggi bottomWrap sudah dialokasikan oleh LinearLayout root; menambah
+        // tinggi bottomWrap lagi ke padding RecyclerView menggandakan ruang kosong.
+        list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, eshareDp(16))
 
         fun updateBottomBar() {
             if (!isManagerSelectionMode()) return
@@ -4283,12 +4274,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val tileFrame = FrameLayout(this@MainActivity).apply {
                         clipChildren = false
                         clipToPadding = false
-                        // Ukuran holder grid dibuat eksplisit agar hitbox antarbaris stabil.
-                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(
-                            -1, eshareDp(tileHeightDp + tileMargin * 2)
-                        )
+                        // Satu batas ukuran untuk visual dan hitbox. Jangan bergantung
+                        // pada RecyclerView.LayoutParams di dalam FrameLayout holder.
+                        val cellHeight = eshareDp(tileHeightDp + tileMargin * 2)
+                        layoutParams = FrameLayout.LayoutParams(-1, cellHeight)
+                        minimumHeight = cellHeight
                         isClickable = true
                         isFocusable = true
+                        descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
                     }
                     val tile = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
@@ -4405,6 +4398,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 setColor(accent)
                             }
                             contentDescription = "Dipilih"
+                            // Badge hanya visual; seluruh sentuhan tetap diterima tileFrame.
+                            isClickable = false
+                            isFocusable = false
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             elevation = eshareDp(3).toFloat()
                             addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
                         }
