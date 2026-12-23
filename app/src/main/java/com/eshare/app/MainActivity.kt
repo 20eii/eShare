@@ -188,7 +188,23 @@ class MainActivity : ComponentActivity() {
     private var pendingJoinAfterWifi = false
 
     private val selectedUris = mutableListOf<Uri>()
-    private val selectedManagerFiles = linkedSetOf<File>()
+    // Satu sumber kebenaran pilihan: path absolut, bukan warna/highlight View.
+    private val selectedPaths = linkedSetOf<String>()
+    private val selectedManagerFiles: MutableSet<File> = object : AbstractMutableSet<File>() {
+        override val size: Int get() = selectedPaths.size
+        override fun add(element: File): Boolean = selectedPaths.add(element.absolutePath)
+        override fun contains(element: File): Boolean = selectedPaths.contains(element.absolutePath)
+        override fun remove(element: File): Boolean = selectedPaths.remove(element.absolutePath)
+        override fun clear() = selectedPaths.clear()
+        override fun iterator(): MutableIterator<File> {
+            val paths = selectedPaths.iterator()
+            return object : MutableIterator<File> {
+                override fun hasNext(): Boolean = paths.hasNext()
+                override fun next(): File = File(paths.next())
+                override fun remove() = paths.remove()
+            }
+        }
+    }
     private var managerClipboard: List<File> = emptyList()
     private var managerClipboardMove: Boolean = false
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
@@ -333,24 +349,74 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun finishSendFileSelection() {
-        val files = selectedManagerFiles.filter { it.isFile && it.canRead() }
-        if (files.isEmpty()) {
-            setStatus("Pilih minimal satu file yang bisa dibaca.")
+        val selected = selectedManagerFiles.filter { it.exists() && it.canRead() }
+        if (selected.isEmpty()) {
+            setStatus("Pilih minimal satu file atau folder yang bisa dibaca.")
             return
         }
-        selectedUris.clear()
-        selectedUris.addAll(files.map { Uri.fromFile(it) })
-        selectedManagerFiles.clear()
-        managerRangeAnchorIndex = -1
-        sendSelectionMode = false
-        updateFileText()
-        if (hasAnyTransferPeer()) {
-            chooseTransferRecipient()
-        } else {
+        fun continueWithUris(uris: List<Uri>) {
             selectedUris.clear()
-            setStatus("Bergabung ke Sharing Area terlebih dahulu sebelum memilih file untuk dikirim.")
-            showDashboard()
+            selectedUris.addAll(uris)
+            selectedManagerFiles.clear()
+            managerRangeAnchorIndex = -1
+            sendSelectionMode = false
+            updateFileText()
+            if (hasAnyTransferPeer()) {
+                chooseTransferRecipient()
+            } else {
+                selectedUris.clear()
+                setStatus("Bergabung ke Sharing Area terlebih dahulu sebelum memilih item untuk dikirim.")
+                showDashboard()
+            }
         }
+        val folders = selected.filter { it.isDirectory }
+        val files = selected.filter { it.isFile }
+        if (folders.isEmpty()) {
+            continueWithUris(files.map { Uri.fromFile(it) })
+            return
+        }
+
+        // Protokol transfer saat ini mengirim stream file. Folder dipaketkan
+        // sebagai ZIP sementara agar struktur folder tetap utuh di perangkat tujuan.
+        val progress = ProgressDialog(this).apply {
+            setTitle("Menyiapkan folder")
+            setMessage("Mengemas isi folder ke ZIP sementara…")
+            setProgressStyle(ProgressDialog.STYLE_SPINNER)
+            setCancelable(false)
+            show()
+        }
+        Thread {
+            var archive: File? = null
+            var failure: Exception? = null
+            try {
+                val tempDirectory = File(cacheDir, "manager-send").apply { mkdirs() }
+                archive = File(tempDirectory, "eShare-folder-${System.currentTimeMillis()}.zip")
+                val zip = net.lingala.zip4j.ZipFile(archive)
+                val parameters = net.lingala.zip4j.model.ZipParameters().apply {
+                    compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
+                    compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
+                }
+                selected.forEach { source ->
+                    if (source.isDirectory) {
+                        zip.addFolder(source, parameters)
+                    } else {
+                        parameters.fileNameInZip = source.name
+                        zip.addFile(source, parameters)
+                    }
+                }
+            } catch (error: Exception) {
+                failure = error
+                archive?.delete()
+            }
+            runOnUiThread {
+                progress.dismiss()
+                if (failure != null || archive?.isFile != true) {
+                    setStatus("Gagal menyiapkan folder untuk dikirim: ${failure?.message ?: "ZIP tidak terbentuk"}")
+                    return@runOnUiThread
+                }
+                continueWithUris(files.map { Uri.fromFile(it) } + Uri.fromFile(archive!!))
+            }
+        }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
