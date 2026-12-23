@@ -207,6 +207,7 @@ class MainActivity : ComponentActivity() {
     private var managerSortMode: Int = 0
     private var managerDisplayMode: Int = 0
     private var managerScrollPosition: Int = 0
+    private var managerScrollOffset: Int = 0
     private val managerThumbnailExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
     private val managerThumbnailCache = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 48
@@ -2764,6 +2765,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
         fun navigateTo(directory: File) {
             managerDirectory = directory
+            managerScrollPosition = 0
+            managerScrollOffset = 0
             managerRangeAnchorIndex = -1
             managerSearchQuery = ""
             managerSearchVisible = false
@@ -2776,6 +2779,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val parent = managerDirectory.parentFile
             if (!isManagerRoot() && parent != null && parent.canRead()) {
                 managerDirectory = parent
+                managerScrollPosition = 0
+                managerScrollOffset = 0
                 managerRangeAnchorIndex = -1
                 managerSearchQuery = ""
                 managerSearchVisible = false
@@ -3385,13 +3390,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
-                    managerScrollPosition = if (managerDisplayMode == 0) {
-                        (layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
-                            ?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
-                    } else {
-                        (layoutManager as? androidx.recyclerview.widget.GridLayoutManager)
-                            ?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
-                    }
+                    val manager = layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+                    managerScrollPosition = manager?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
+                    managerScrollOffset = manager?.findViewByPosition(managerScrollPosition)?.top ?: 0
                 }
             })
         }
@@ -4071,7 +4072,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             list.adapter?.notifyDataSetChanged()
             if (managerScrollPosition > 0) {
                 list.post {
-                    if (managerScrollPosition < renderItems.size) list.scrollToPosition(managerScrollPosition)
+                    if (managerScrollPosition < renderItems.size) {
+                        (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
+                            ?.scrollToPositionWithOffset(managerScrollPosition, managerScrollOffset)
+                    }
                 }
             }
 
