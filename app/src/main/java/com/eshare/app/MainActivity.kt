@@ -697,8 +697,7 @@ class MainActivity : ComponentActivity() {
                 ).apply {
                     cornerRadius = eshareDp(20).toFloat()
                     setStroke(eshareDp(1), Color.parseColor("#5A6EF0B5"))
-                }
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                }                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = eshareDp(12)
                 }
                 isClickable = true
@@ -982,7 +981,7 @@ class MainActivity : ComponentActivity() {
         val deviceInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         deviceInfo.addView(TextView(this).apply {
             text = "HP Saya"
-            textSize = 13f
+            setTextSize(13f)
             setTextColor(Color.parseColor("#EEF7F2"))
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
         })
@@ -1397,8 +1396,7 @@ class MainActivity : ComponentActivity() {
             visibility = View.INVISIBLE
             layoutParams = FrameLayout.LayoutParams(eshareDp(174), eshareDp(174), Gravity.CENTER)
         }
-        qrImage = ImageView(this).apply {
-            setBackgroundColor(Color.WHITE)
+        qrImage = ImageView(this).apply {            setBackgroundColor(Color.WHITE)
             scaleType = ImageView.ScaleType.FIT_CENTER
             alpha = 0f
             scaleX = 0.82f
@@ -2097,8 +2095,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(header)
             // QR tetap tampil sampai tamu pertama benar-benar terhubung.
             // Setelah itu QR disembunyikan dan tombol Undang tampil di header.
-            if ((hostReady || preparingArea) && (!sharingMembersJoined || inviteCardExpanded)) {
-                root.addView(createSharingAreaPreparationRadar())
+            if ((hostReady || preparingArea) && (!sharingMembersJoined || inviteCardExpanded)) {                root.addView(createSharingAreaPreparationRadar())
             }
 
 
@@ -2797,8 +2794,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             .trim('/')
         val pathParts = if (relativePath.isBlank()) emptyList() else relativePath.split('/')
         val crumbLabels = listOf("Penyimpanan") + pathParts
-        crumbLabels.forEachIndexed { index, crumb ->
-            if (index > 0) {
+        crumbLabels.forEachIndexed { index, crumb ->            if (index > 0) {
                 breadcrumb.addView(ImageView(this).apply {
                     setImageResource(R.drawable.eshare_ic_chevron_right)
                     setColorFilter(muted)
@@ -3497,8 +3493,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     row.refreshDrawableState()
                     row.postDelayed({
                         if (row.isAttachedToWindow) {
-                            showFileManager()
-                            showManagerSelectionActions()
+                            showFileManager()                            showManagerSelectionActions()
                         }
                     }, 110L)
                     true
@@ -4197,8 +4192,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
             }
-        }
-    }
+        }    }
 
     private fun managerVideoDuration(file: File): String {
         val uri = managerMediaStoreUri(file, true) ?: return ""
@@ -4897,8 +4891,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         })
         addCreateOption("＋", "Buat folder baru") { showCreateFolderDialog() }
         createMenuDialog = AlertDialog.Builder(this)
-            .setTitle("Buat baru")
-            .setView(content)
+            .setTitle("Buat baru")            .setView(content)
             .setNegativeButton("BATAL", null)
             .show()
     }
@@ -5597,8 +5590,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             textMateRegistryReady = true
         } catch (error: Exception) {
             android.util.Log.e("eShareEditor", "TextMate registry initialization failed", error)
-        }
-    }
+        }    }
 
     private fun showHtmlPreview(file: File, html: String) {
         val web = android.webkit.WebView(this).apply {
@@ -6297,8 +6289,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun persistSharingHistory() {
-        val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
+    private fun persistSharingHistory() {        val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
         val history = org.json.JSONArray()
         synchronized(receivedFiles) {
             receivedFiles.removeAll { it.timestamp < cutoff }
@@ -6997,8 +6988,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         if (!::screenHost.isInitialized || isFinishing || isDestroyed) return
         val deviceName = displaySharingDeviceName(rawName)
         val pill = TextView(this).apply {
-            text = "$role • $deviceName $action"
-            textSize = 12f
+            text = "$role • $deviceName $action"            textSize = 12f
             setTextColor(Color.WHITE)
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -7697,8 +7687,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         tryJoin(ssid, pass, ip, attempts, 0)
     }
 
-    // Satu pintu cleanup untuk semua resource mode pengirim sebelum mode penerima dimulai.
-    private fun releaseSenderResources() {
+    // Satu pintu cleanup untuk semua resource mode pengirim sebelum mode penerima dimulai.    private fun releaseSenderResources() {
         try { senderSocket?.close() } catch (_: Exception) {}
         senderSocket = null
         sharingSession?.disconnect()
