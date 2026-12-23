@@ -6689,28 +6689,34 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         Thread {
             var error: Exception? = null
             try {
-                val parameters = net.lingala.zip4j.model.ZipParameters().apply {
-                    compressionMethod = if (level == 0)
-                        net.lingala.zip4j.model.enums.CompressionMethod.STORE
-                    else net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
-                    compressionLevel = when (level) {
-                        1 -> net.lingala.zip4j.model.enums.CompressionLevel.FAST
-                        2 -> net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
-                        else -> net.lingala.zip4j.model.enums.CompressionLevel.MAXIMUM
-                    }
-                    if (password.isNotEmpty()) {
-                        isEncryptFiles = true
-                        encryptionMethod = net.lingala.zip4j.model.enums.EncryptionMethod.AES
-                        aesKeyStrength = net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256
-                    }
-                }
                 val zip = if (password.isNotEmpty())
                     net.lingala.zip4j.ZipFile(archive, password.toCharArray())
                 else net.lingala.zip4j.ZipFile(archive)
+                if (items.isEmpty()) throw IOException("Tidak ada item untuk dikompres.")
                 items.forEach { source ->
-                    if (source.canonicalFile == archive.canonicalFile ||
-                        archive.canonicalPath.startsWith(source.canonicalPath + File.separator)) {
+                    if (!source.exists() || !source.canRead()) throw IOException("Sumber tidak bisa dibaca: ${source.name}")
+                    val sourcePath = source.canonicalPath
+                    val archivePath = archive.canonicalPath
+                    if (sourcePath == archivePath ||
+                        archivePath.startsWith(sourcePath + File.separator)) {
                         throw IOException("Arsip tidak boleh dibuat di dalam sumber yang sedang dikompres.")
+                    }
+                    // Parameter baru untuk setiap item agar nama/opsi satu entri
+                    // tidak bocor ke entri berikutnya.
+                    val parameters = net.lingala.zip4j.model.ZipParameters().apply {
+                        compressionMethod = if (level == 0)
+                            net.lingala.zip4j.model.enums.CompressionMethod.STORE
+                        else net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
+                        compressionLevel = when (level) {
+                            1 -> net.lingala.zip4j.model.enums.CompressionLevel.FAST
+                            2 -> net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
+                            else -> net.lingala.zip4j.model.enums.CompressionLevel.MAXIMUM
+                        }
+                        if (password.isNotEmpty()) {
+                            isEncryptFiles = true
+                            encryptionMethod = net.lingala.zip4j.model.enums.EncryptionMethod.AES
+                            aesKeyStrength = net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256
+                        }
                     }
                     if (source.isDirectory) zip.addFolder(source, parameters)
                     else {
@@ -6781,16 +6787,28 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             archives.forEach { archive ->
                 val folderName = archive.nameWithoutExtension.ifBlank { "Hasil Ekstrak" }
                 var destination = File(managerDirectory, folderName)
-                if (destination.exists()) destination = File(managerDirectory, "$folderName-${System.currentTimeMillis()}")
                 try {
-                    if (!destination.mkdirs()) throw IOException("Folder tujuan gagal dibuat.")
+                    var suffix = 1
+                    while (managerPathExists(destination) && suffix < 10000) {
+                        destination = File(managerDirectory, "$folderName ($suffix)")
+                        suffix++
+                    }
+                    if (managerPathExists(destination) || !destination.mkdir())
+                        throw IOException("Folder tujuan gagal dibuat atau nama sudah digunakan.")
                     val zip = if (password.isNotEmpty())
                         net.lingala.zip4j.ZipFile(archive, password.toCharArray())
                     else net.lingala.zip4j.ZipFile(archive)
                     val rootPath = destination.canonicalPath + File.separator
                     zip.fileHeaders.forEach { header ->
-                        val output = File(destination, header.fileName)
-                        if (!output.canonicalPath.startsWith(rootPath))
+                        val entryName = header.fileName
+                        if (entryName.isBlank() || entryName.startsWith("/") ||
+                            entryName.contains('\\') ||
+                            entryName.split('/').any { it == ".." }) {
+                            throw IOException("Arsip berisi jalur file yang tidak aman.")
+                        }
+                        val output = File(destination, entryName)
+                        val outputPath = output.canonicalPath
+                        if (!outputPath.startsWith(rootPath))
                             throw IOException("Arsip berisi jalur file yang tidak aman.")
                     }
                     zip.extractAll(destination.absolutePath)
