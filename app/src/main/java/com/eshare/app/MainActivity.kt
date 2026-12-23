@@ -3290,15 +3290,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 bottomMargin = eshareDp(10)
             }
         }
-        val closeSelection = eshareUiLabel("×", 25f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            background = eshareRounded(Color.parseColor("#121A16"), 24, Color.parseColor("#405247"))
-            layoutParams = LinearLayout.LayoutParams(eshareDp(40), eshareDp(40)).apply {
-                marginEnd = eshareDp(10)
-            }
+        val closeSelection = FrameLayout(this).apply {
+            background = eshareRounded(Color.parseColor("#080D0B"), 28, Color.parseColor("#17231D"))
+            layoutParams = LinearLayout.LayoutParams(eshareDp(40), eshareDp(40)).apply { marginEnd = eshareDp(10) }
             contentDescription = "Keluar mode pilih"
             isClickable = true
             isFocusable = true
+            addView(createSelectionIcon("close", Color.WHITE, 20), FrameLayout.LayoutParams(-1, -1))
             setOnClickListener {
                 selectedManagerFiles.clear()
                 sendSelectionMode = false
@@ -3597,13 +3595,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 isFocusable = true
                 setOnClickListener { handleManagerSelectionAction("Kirim") }
             }
-            sendButton.addView(ImageView(this).apply {
-                setImageResource(android.R.drawable.ic_menu_send)
-                setColorFilter(Color.parseColor("#06251B"))
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                layoutParams = LinearLayout.LayoutParams(eshareDp(19), eshareDp(19)).apply {
-                    marginEnd = eshareDp(9)
-                }
+            sendButton.addView(createSelectionIcon("send", Color.WHITE, 23).apply {
+                layoutParams = LinearLayout.LayoutParams(eshareDp(23), eshareDp(23)).apply { marginEnd = eshareDp(9) }
             })
             bottomSendLabel = eshareUiLabel("Kirim", 13f, Color.parseColor("#06251B"), true)
             sendButton.addView(bottomSendLabel)
@@ -3615,13 +3608,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
             }
             val actionItems = listOf(
-                Triple("Bagikan", android.R.drawable.ic_menu_share, Color.parseColor("#E7F0EA")),
-                Triple("Salin", R.drawable.eshare_editor_copy, Color.parseColor("#E7F0EA")),
-                Triple("Pindah", android.R.drawable.ic_menu_directions, Color.parseColor("#E7F0EA")),
-                Triple("Detail", android.R.drawable.ic_menu_info_details, Color.parseColor("#E7F0EA")),
-                Triple("Hapus", android.R.drawable.ic_menu_delete, Color.parseColor("#FDA4AF"))
+                Triple("Bagikan", "share", Color.parseColor("#E7F0EA")),
+                Triple("Salin", "copy", Color.parseColor("#E7F0EA")),
+                Triple("Pindah", "move", Color.parseColor("#E7F0EA")),
+                Triple("Detail", "info", Color.parseColor("#E7F0EA")),
+                Triple("Hapus", "delete", Color.parseColor("#FDA4AF"))
             )
-            actionItems.forEach { (label, iconRes, tint) ->
+            actionItems.forEach { (label, iconName, tint) ->
                 val actionButton = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
@@ -3634,12 +3627,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     setOnClickListener { handleManagerSelectionAction(label) }
                 }
-                actionButton.addView(ImageView(this).apply {
-                    setImageResource(iconRes)
-                    setColorFilter(tint)
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(18), eshareDp(18))
-                })
+                actionButton.addView(createSelectionIcon(iconName, tint, 20))
                 actionButton.addView(eshareUiLabel(label, 8.5f, tint, true).apply {
                     gravity = Gravity.CENTER
                     maxLines = 1
@@ -4213,18 +4201,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     tileFrame.addView(tile)
                     if (isManagerSelectionMode() && selected) {
-                        val check = TextView(this@MainActivity).apply {
-                            text = "✓"
-                            textSize = 11f
-                            gravity = Gravity.CENTER
-                            setTextColor(Color.parseColor("#06251B"))
-                            typeface = Typeface.DEFAULT_BOLD
+                        val check = FrameLayout(this@MainActivity).apply {
                             background = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL
                                 setColor(accent)
                             }
                             contentDescription = "Dipilih"
                             elevation = eshareDp(3).toFloat()
+                            addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
                         }
                         tileFrame.addView(check, FrameLayout.LayoutParams(
                             eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
@@ -4450,6 +4434,61 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         } catch (_: Exception) {
             null
         }
+    }
+
+
+    // Ikon outline khusus mode seleksi, digambar dari path agar konsisten di semua versi Android.
+    private fun createSelectionIcon(name: String, tint: Int, sizeDp: Int): ImageView {
+        val icon = ImageView(this)
+        icon.setImageDrawable(object : android.graphics.drawable.Drawable() {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = tint
+                style = Paint.Style.STROKE
+                strokeWidth = 2.1f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            override fun draw(canvas: Canvas) {
+                val save = canvas.save()
+                val b = bounds
+                val scale = minOf(b.width(), b.height()) / 24f
+                canvas.translate(b.left + (b.width() - 24f * scale) / 2f, b.top + (b.height() - 24f * scale) / 2f)
+                canvas.scale(scale, scale)
+                val p = Path()
+                fun line(x1: Float, y1: Float, x2: Float, y2: Float) { canvas.drawLine(x1, y1, x2, y2, paint) }
+                fun circle(x: Float, y: Float, r: Float) { canvas.drawCircle(x, y, r, paint) }
+                when (name) {
+                    "close" -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
+                    "send" -> {
+                        p.moveTo(21f, 3f); p.lineTo(3f, 10.5f); p.lineTo(10f, 13.5f)
+                        p.lineTo(13f, 21f); p.close(); canvas.drawPath(p, paint); line(10f, 13.5f, 21f, 3f)
+                    }
+                    "share" -> { line(7f, 12f, 17f, 6f); line(7f, 12f, 17f, 18f); circle(5f, 12f, 2.3f); circle(19f, 5f, 2.3f); circle(19f, 19f, 2.3f) }
+                    "copy" -> { canvas.drawRoundRect(RectF(8f, 4f, 20f, 17f), 1.5f, 1.5f, paint); canvas.drawRoundRect(RectF(4f, 8f, 16f, 21f), 1.5f, 1.5f, paint) }
+                    "move" -> {
+                        line(12f, 3f, 12f, 21f); line(3f, 12f, 21f, 12f)
+                        line(12f, 3f, 9f, 6f); line(12f, 3f, 15f, 6f); line(12f, 21f, 9f, 18f); line(12f, 21f, 15f, 18f)
+                        line(3f, 12f, 6f, 9f); line(3f, 12f, 6f, 15f); line(21f, 12f, 18f, 9f); line(21f, 12f, 18f, 15f)
+                    }
+                    "info" -> { circle(12f, 12f, 9.5f); circle(12f, 7.5f, 0.7f); line(12f, 11f, 12f, 17f) }
+                    "delete" -> {
+                        line(4f, 6f, 20f, 6f); line(9f, 3.5f, 15f, 3.5f)
+                        p.moveTo(6f, 7f); p.lineTo(7.2f, 21f); p.lineTo(16.8f, 21f); p.lineTo(18f, 7f); canvas.drawPath(p, paint)
+                        line(10f, 10f, 10.5f, 18f); line(14f, 10f, 13.5f, 18f)
+                    }
+                    "check" -> { line(5f, 12.5f, 10f, 17f); line(10f, 17f, 20f, 6.5f) }
+                }
+                canvas.restoreToCount(save)
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        })
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        icon.layoutParams = LinearLayout.LayoutParams(eshareDp(sizeDp), eshareDp(sizeDp))
+        icon.contentDescription = name
+        return icon
     }
 
     // Folder icon matches the supplied HTML: amber filled tab/body with a soft amber tile.
