@@ -308,6 +308,8 @@ class MainActivity : ComponentActivity() {
     // Pemilihan berkas untuk fitur Kirim dilakukan di browser internal eShare.
     // Tidak membuka pemilih dokumen bawaan Android.
     private var sendSelectionMode = false
+    // Menandai pilihan File Manager yang menunggu Sharing Area dibuat/dimasuki.
+    private var pendingManagerSendReturn = false
 
     private fun startSendFileSelection() {
         if (!hasAnyTransferPeer()) {
@@ -358,15 +360,18 @@ class MainActivity : ComponentActivity() {
         fun continueWithUris(uris: List<Uri>) {
             selectedUris.clear()
             selectedUris.addAll(uris)
-            selectedManagerFiles.clear()
-            managerRangeAnchorIndex = -1
-            sendSelectionMode = false
             updateFileText()
             if (hasAnyTransferPeer()) {
+                pendingManagerSendReturn = false
+                selectedManagerFiles.clear()
+                managerRangeAnchorIndex = -1
+                sendSelectionMode = false
                 chooseTransferRecipient()
             } else {
-                selectedUris.clear()
-                setStatus("Bergabung ke Sharing Area terlebih dahulu sebelum memilih item untuk dikirim.")
+                // Simpan pilihan dan URI selama pengguna membuat atau bergabung ke area.
+                pendingManagerSendReturn = true
+                sendSelectionMode = true
+                setStatus("Pilihan file disimpan. Buat atau gabung Sharing Area untuk melanjutkan.")
                 showDashboard()
             }
         }
@@ -763,6 +768,54 @@ class MainActivity : ComponentActivity() {
         })
         hero.addView(connectionLine)
         content.addView(hero)
+
+        // Pilihan dari File Manager tetap tersimpan saat pengguna membuat / bergabung ke area.
+        if (pendingManagerSendReturn && selectedUris.isNotEmpty()) {
+            val pendingCard = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(13), eshareDp(11), eshareDp(13), eshareDp(11))
+                background = eshareRounded(Color.parseColor("#101F18"), 14, Color.parseColor("#315B48"))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(12) }
+            }
+            val pendingCopy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            pendingCopy.addView(TextView(this).apply {
+                text = "${selectedManagerFiles.count { it.exists() }} item dipilih"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+            })
+            pendingCopy.addView(TextView(this).apply {
+                text = "Pilihan tersimpan • lanjutkan setelah area siap"
+                textSize = 10f
+                setTextColor(Color.parseColor("#93A89E"))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(3) }
+            })
+            pendingCard.addView(pendingCopy)
+            val cancelPending = TextView(this).apply {
+                text = "BATAL"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#FCA5A5"))
+                typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+                setPadding(eshareDp(13), eshareDp(9), eshareDp(13), eshareDp(9))
+                background = eshareRounded(Color.parseColor("#20F87171"), 20, Color.parseColor("#55F87171"))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selectedUris.clear()
+                    pendingManagerSendReturn = false
+                    sendSelectionMode = true
+                    setStatus("Kembali ke pilihan file.")
+                    showFileManager()
+                }
+            }
+            pendingCard.addView(cancelPending)
+            content.addView(pendingCard)
+        }
 
 // Home saat sesi aktif: komposisi mengikuti Mockup 08.
         if (areaActive) {
