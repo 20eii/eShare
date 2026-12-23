@@ -3310,7 +3310,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setOnClickListener {
                 val current = managerVisibleEntries
                 if (current.isNotEmpty() && current.all { selectedManagerFiles.contains(it) }) {
-                    current.forEach { selectedManagerFiles.remove(it) }
+                    selectedManagerFiles.clear()
+                    sendSelectionMode = false
+                    managerRangeAnchorIndex = -1
                 } else {
                     current.forEach { selectedManagerFiles.add(it) }
                 }
@@ -3639,7 +3641,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (it.isDirectory) (EShareFolderStats.cached(it.absolutePath)?.first ?: 0)
                 else 1
             }
-            bottomSummaryTitle?.text = "${selected.size} item dipilih"
+            val folderCount = selected.count { it.isDirectory }
+            bottomSummaryTitle?.text = if (folderCount == selected.size && folderCount > 0)
+                "$folderCount folder dipilih" else "${selected.size} item dipilih"
             bottomSummaryMeta?.text = if (selected.isEmpty()) "Tap baris untuk memilih"
                 else "${String.format(Locale.US, "%,d", entries).replace(',', '.')} item • ${eshareFormatBytes(bytes)}"
         }
@@ -3768,8 +3772,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 row.setOnClickListener {
                     if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
-                        renderList()
-                        updateBottomBar()
+                        if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
+                        else { renderList(); updateBottomBar() }
                     } else if (file.isDirectory) {
                         navigateTo(file)
                     } else {
@@ -3886,8 +3890,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                         setOnClickListener {
                             toggleManagerFileSelection(file)
-                            renderList()
-                            updateBottomBar()
+                            if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
+                            else { renderList(); updateBottomBar() }
                         }
                     })
                 } else {
@@ -4190,8 +4194,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     tile.setOnClickListener {
                         if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
-                            renderList()
-                            updateBottomBar()
+                            if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
+                            else { renderList(); updateBottomBar() }
                         } else if (file.isDirectory) {
                             navigateTo(file)
                         } else {
@@ -6070,6 +6074,116 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     else setStatus("Folder tidak dapat dibuat.")
                 }
             }.show()
+    }
+
+    private fun handleManagerSelectionAction(action: String) {
+        val selected = selectedManagerFiles.filter { it.exists() && it.canRead() }
+        if (selected.isEmpty()) {
+            selectedManagerFiles.clear()
+            sendSelectionMode = false
+            showFileManager()
+            return
+        }
+        when (action) {
+            "Kirim" -> {
+                sendSelectionMode = true
+                finishSendFileSelection()
+            }
+            "Bagikan" -> shareManagerSelection(selected)
+            "Salin", "Pindah" -> {
+                managerClipboard = selected
+                managerClipboardMove = action == "Pindah"
+                selectedManagerFiles.clear()
+                sendSelectionMode = false
+                managerRangeAnchorIndex = -1
+                setStatus(if (action == "Salin")
+                    "${selected.size} item siap disalin. Buka folder tujuan lalu pilih Tempel Salinan."
+                else "${selected.size} item siap dipindahkan. Buka folder tujuan lalu pilih Tempel Potong.")
+                showFileManager()
+            }
+            "Ganti nama" -> {
+                val item = selected.singleOrNull()
+                if (item == null) setStatus("Ganti nama hanya tersedia untuk satu item.")
+                else showRenameDialog(item)
+            }
+            "Hapus" -> confirmDeleteManagerItems(selected)
+            "Detail" -> showManagerProperties(selected)
+            else -> setStatus("Aksi tidak dikenal: $action")
+        }
+    }
+
+    private fun shareManagerSelection(items: List<File>) {
+        val files = items.filter { it.isFile }
+        val folders = items.filter { it.isDirectory }
+        if (folders.isEmpty()) {
+            openManagerShareSheet(files)
+            return
+        }
+        val progress = ProgressDialog(this).apply {
+            setTitle("Menyiapkan folder")
+            setMessage("Mengemas folder ke ZIP sementara…")
+            setProgressStyle(ProgressDialog.STYLE_SPINNER)
+            setCancelable(false)
+            show()
+        }
+        Thread {
+            var archive: File? = null
+            var failure: Exception? = null
+            try {
+                val tempDirectory = File(cacheDir, "manager-share").apply { mkdirs() }
+                archive = File(tempDirectory, "eShare-share-${System.currentTimeMillis()}.zip")
+                val zip = net.lingala.zip4j.ZipFile(archive)
+                val parameters = net.lingala.zip4j.model.ZipParameters().apply {
+                    compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
+                    compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
+                }
+                folders.forEach { zip.addFolder(it, parameters) }
+                files.forEach {
+                    parameters.fileNameInZip = it.name
+                    zip.addFile(it, parameters)
+                }
+            } catch (error: Exception) {
+                failure = error
+                archive?.delete()
+            }
+            runOnUiThread {
+                progress.dismiss()
+                if (failure != null || archive?.isFile != true) {
+                    setStatus("Gagal menyiapkan folder untuk dibagikan: ${failure?.message ?: "ZIP tidak terbentuk"}")
+                } else {
+                    openManagerShareSheet(files + archive!!)
+                }
+            }
+        }.start()
+    }
+
+    private fun openManagerShareSheet(files: List<File>) {
+        if (files.isEmpty()) {
+            setStatus("Tidak ada file yang bisa dibagikan.")
+            return
+        }
+        try {
+            val uris = ArrayList<Uri>()
+            files.forEach { file ->
+                uris.add(androidx.core.content.FileProvider.getUriForFile(
+                    this, "$packageName.fileprovider", file
+                ))
+            }
+            val intent = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_STREAM, uris.first())
+                }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                }
+            }.apply { addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            startActivity(Intent.createChooser(intent, "Bagikan item"))
+        } catch (error: Exception) {
+            setStatus("Tidak bisa membuka menu berbagi: ${error.message}")
+        }
     }
 
     private fun showManagerSelectionActions() {
