@@ -259,9 +259,13 @@ object EShareFileCatalog {
             else -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         }
         val projection = arrayOf(MediaStore.MediaColumns.DATA)
-        val selection = if (android.os.Build.VERSION.SDK_INT >= 29) {
-            "${MediaStore.MediaColumns.IS_PENDING}=0 AND ${MediaStore.MediaColumns.IS_TRASHED}=0"
-        } else null
+        val selection = when {
+            android.os.Build.VERSION.SDK_INT >= 30 ->
+                "${MediaStore.MediaColumns.IS_PENDING}=0 AND ${MediaStore.MediaColumns.IS_TRASHED}=0"
+            android.os.Build.VERSION.SDK_INT >= 29 ->
+                "${MediaStore.MediaColumns.IS_PENDING}=0"
+            else -> null
+        }
         val files = ArrayList<File>()
         try {
             resolver.query(
