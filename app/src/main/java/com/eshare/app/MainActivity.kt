@@ -3199,124 +3199,110 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         root.addView(searchWrap)
 
-        // Expanding control pills: one active control occupies the full row.
+        // Toolbar ringkas mengikuti acuan File Manager: jumlah item, sortir, dan buat.
+        managerExpandedPill = null
         val sectionHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = eshareDp(9)
+            }
         }
-        val sectionCountText = eshareUiLabel("", 11f, muted, true).apply {
+        val sectionCountText = eshareUiLabel("", 10.5f, muted, true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            visibility = if (managerExpandedPill == null) View.VISIBLE else View.GONE
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         sectionHeader.addView(sectionCountText)
-        fun makeControlPill(label: String, tint: Int = Color.WHITE): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(eshareDp(12), eshareDp(8), eshareDp(12), eshareDp(8))
-            background = eshareRounded(Color.parseColor("#16211C"), 20, Color.parseColor("#2A3B33"))
-            isClickable = true
-            isFocusable = true
-            addView(eshareUiLabel(label, 11f, tint, true))
-        }
-        if (managerExpandedPill == null || managerExpandedPill == "view") {
-            val p = makeControlPill(if (managerExpandedPill == "view") "Tampilan" else "Urut")
-            if (managerExpandedPill == "view") {
-                p.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-                listOf(
-                    Triple("List", 0, R.drawable.eshare_ic_list_view),
-                    Triple("Grid 2", 2, R.drawable.eshare_ic_grid_2),
-                    Triple("Grid 4", 1, R.drawable.eshare_ic_grid_4)
-                ).forEach { option ->
-                    val selectedMode = managerDisplayMode == option.second
-                    val choice = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER
-                        setPadding(eshareDp(10), eshareDp(7), eshareDp(11), eshareDp(7))
-                        background = eshareRounded(
-                            if (selectedMode) Color.parseColor("#5FE3B8") else Color.parseColor("#22332B"),
-                            16
-                        )
-                        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = eshareDp(6) }
-                    }
-                    val iconBox = FrameLayout(this@MainActivity).apply {
-                        background = eshareRounded(
-                            if (selectedMode) Color.parseColor("#BFFFFFFF") else Color.parseColor("#33463B"), 7
-                        )
-                        layoutParams = LinearLayout.LayoutParams(eshareDp(25), eshareDp(25)).apply {
-                            marginEnd = eshareDp(6)
-                        }
-                        addView(ImageView(this@MainActivity).apply {
-                            setImageResource(option.third)
-                            imageTintList = ColorStateList.valueOf(
-                                if (selectedMode) Color.parseColor("#073326") else Color.parseColor("#D5E8DE")
-                            )
-                            scaleType = ImageView.ScaleType.CENTER_INSIDE
-                            setPadding(eshareDp(4), eshareDp(4), eshareDp(4), eshareDp(4))
-                        }, FrameLayout.LayoutParams(-1, -1))
-                    }
-                    choice.addView(iconBox)
-                    choice.addView(eshareUiLabel(
-                        option.first, 10.5f,
-                        if (selectedMode) Color.parseColor("#06251B") else Color.WHITE, true
-                    ))
-                    choice.setOnClickListener {
-                        managerDisplayMode = option.second
-                        getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
-                            .edit().putInt("display_mode", option.second).apply()
-                        managerExpandedPill = null
-                        showFileManager()
-                    }
-                    p.addView(choice)
+
+        fun makeToolbarButton(label: String, tint: Int = Color.WHITE): TextView =
+            eshareUiLabel(label, 11f, tint, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(eshareDp(12), eshareDp(8), eshareDp(12), eshareDp(8))
+                background = eshareRounded(
+                    Color.parseColor("#121A16"), 20,
+                    Color.parseColor("#2A3B33")
+                )
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                    marginStart = eshareDp(6)
                 }
-                p.setOnClickListener { managerExpandedPill = null; showFileManager() }
-            } else p.setOnClickListener { managerExpandedPill = "view"; showFileManager() }
-            p.layoutParams = LinearLayout.LayoutParams(if (managerExpandedPill == "view") -1 else -2, -2).apply { if (managerExpandedPill == null) marginEnd = eshareDp(6) }
-            sectionHeader.addView(p)
-        }
-        if (managerExpandedPill == null || managerExpandedPill == "sort") {
-            val p = makeControlPill(if (managerExpandedPill == "sort") "Sortir" else "Menyortir")
-            if (managerExpandedPill == "sort") {
-                p.orientation = LinearLayout.VERTICAL
-                val opts = listOf(Triple("Nama", "A–Z", 0), Triple("Tanggal", "Terbaru dahulu", 1), Triple("Berdasarkan ukuran", "Terbesar dahulu", 2), Triple("Menurut jenis", "Kelompok ekstensi", 3))
-                opts.chunked(2).forEach { pair ->
-                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                    pair.forEach { opt ->
-                        row.addView(eshareUiLabel(opt.first + "\n" + opt.second, 10.5f, if (managerSortMode == opt.third) Color.parseColor("#5FE3B8") else Color.WHITE, true).apply {
-                            gravity = Gravity.CENTER
-                            setPadding(eshareDp(10), eshareDp(9), eshareDp(10), eshareDp(9))
-                            background = eshareRounded(Color.parseColor(if (managerSortMode == opt.third) "#1A2D24" else "#141D18"), 13, Color.parseColor("#2A3A32"))
-                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = eshareDp(5); topMargin = eshareDp(6) }
-                            setOnClickListener { managerSortMode = opt.third; managerExpandedPill = null; showFileManager() }
-                        })
-                    }
-                    p.addView(row)
-                }
-                p.setOnClickListener { managerExpandedPill = null; showFileManager() }
-            } else p.setOnClickListener { managerExpandedPill = "sort"; showFileManager() }
-            p.layoutParams = LinearLayout.LayoutParams(if (managerExpandedPill == "sort") -1 else -2, -2).apply { if (managerExpandedPill == null) marginEnd = eshareDp(6) }
-            sectionHeader.addView(p)
-        }
-        if (managerExpandedPill == null || managerExpandedPill == "create") {
-            val p = makeControlPill(if (managerExpandedPill == "create") "Buat" else "+ Buat", Color.parseColor("#5FE3B8"))
-            if (managerExpandedPill == "create") {
-                p.orientation = LinearLayout.VERTICAL
-                listOf("Buat file baru", "Buat folder baru").forEachIndexed { i, label ->
-                    p.addView(eshareUiLabel(label, 11f, Color.WHITE, true).apply {
-                        gravity = Gravity.CENTER
-                        setPadding(eshareDp(12), eshareDp(9), eshareDp(12), eshareDp(9))
-                        background = eshareRounded(Color.parseColor("#141D18"), 13, Color.parseColor("#2A3A32"))
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(6) }
-                        setOnClickListener { managerExpandedPill = null; showFileManager(); if (i == 0) showCreateFileDialog() else showCreateFolderDialog() }
-                    })
-                }
-                p.setOnClickListener { managerExpandedPill = null; showFileManager() }
-            } else p.setOnClickListener { managerExpandedPill = "create"; showFileManager() }
-            p.layoutParams = LinearLayout.LayoutParams(if (managerExpandedPill == "create") -1 else -2, -2)
-            sectionHeader.addView(p)
-        }
-        pillHeaderForTouch = sectionHeader
+            }
+
+        sectionHeader.addView(makeToolbarButton("Sortir").apply {
+            setOnClickListener { showManagerSortDialog() }
+        })
+        sectionHeader.addView(makeToolbarButton("+ Buat", Color.parseColor("#5FE3B8")).apply {
+            background = eshareRounded(
+                Color.parseColor("#101D17"), 20,
+                Color.parseColor("#397A5F")
+            )
+            setOnClickListener { showCreateMenu() }
+        })
+        pillHeaderForTouch = null
         root.addView(sectionHeader)
+
+        // Segmented control selalu terlihat; pergantian mode hanya mengubah presentasi.
+        val viewSegment = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(eshareDp(3), eshareDp(3), eshareDp(3), eshareDp(3))
+            background = eshareRounded(Color.parseColor("#101713"), 14, Color.parseColor("#202D26"))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = eshareDp(10)
+            }
+        }
+        listOf(
+            Triple("List", 0, R.drawable.eshare_ic_list_view),
+            Triple("Grid 2", 2, R.drawable.eshare_ic_grid_2),
+            Triple("Grid 4", 1, R.drawable.eshare_ic_grid_4)
+        ).forEach { option ->
+            val selectedMode = managerDisplayMode == option.second
+            val choice = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(eshareDp(5), eshareDp(8), eshareDp(5), eshareDp(8))
+                background = if (selectedMode) {
+                    GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(Color.parseColor("#27E2A8"), Color.parseColor("#12B98A"))
+                    ).apply { cornerRadius = eshareDp(10).toFloat() }
+                } else {
+                    eshareRounded(Color.TRANSPARENT, 10)
+                }
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginStart = eshareDp(2)
+                    marginEnd = eshareDp(2)
+                }
+                isClickable = true
+                isFocusable = true
+            }
+            choice.addView(ImageView(this).apply {
+                setImageResource(option.third)
+                imageTintList = ColorStateList.valueOf(
+                    if (selectedMode) Color.parseColor("#041A11") else muted
+                )
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = LinearLayout.LayoutParams(eshareDp(15), eshareDp(15)).apply {
+                    marginEnd = eshareDp(5)
+                }
+            })
+            choice.addView(eshareUiLabel(
+                option.first, 11f,
+                if (selectedMode) Color.parseColor("#041A11") else muted, true
+            ))
+            choice.setOnClickListener {
+                if (managerDisplayMode != option.second) {
+                    managerDisplayMode = option.second
+                    getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
+                        .edit().putInt("display_mode", option.second).apply()
+                    showFileManager()
+                }
+            }
+            viewSegment.addView(choice)
+        }
+        root.addView(viewSegment)
 
         if (managerClipboard.isNotEmpty()) {
             val clipboardRow = LinearLayout(this).apply {
