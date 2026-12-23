@@ -6977,11 +6977,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     return@forEach
                 }
                 try {
-                    val target = File(managerDirectory, source.name)
-                    if (target.exists() || target.canonicalPath == source.canonicalPath ||
-                        target.canonicalPath.startsWith(source.canonicalPath + File.separator)) {
+                    val originalTarget = File(managerDirectory, source.name)
+                    if (originalTarget.canonicalPath == source.canonicalPath ||
+                        originalTarget.canonicalPath.startsWith(source.canonicalPath + File.separator)) {
                         failed++
                         return@forEach
+                    }
+                    var target = originalTarget
+                    if (target.exists()) {
+                        val extension = if (source.isFile) source.extension else ""
+                        val baseName = if (extension.isNotEmpty()) source.name.substringBeforeLast('.') else source.name
+                        var suffix = 1
+                        do {
+                            val candidateName = if (extension.isNotEmpty()) "$baseName ($suffix).$extension" else "$baseName ($suffix)"
+                            target = File(managerDirectory, candidateName)
+                            suffix++
+                        } while (target.exists() && suffix < 10000)
+                        if (target.exists()) { failed++; return@forEach }
                     }
                     val progressCallback: (Long) -> Unit = { delta ->
                         copiedBytes = (copiedBytes + delta).coerceAtMost(totalBytes)
