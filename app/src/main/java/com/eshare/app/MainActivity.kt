@@ -2902,7 +2902,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             orientation = LinearLayout.VERTICAL
             tag = "eshare-file-manager"
             clipToPadding = false
-            setPadding(eshareDp(14), eshareDp(10), eshareDp(14), eshareDp(4))
+            setPadding(eshareDp(16), eshareDp(10), eshareDp(16), eshareDp(4))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.parseColor("#0A100D"), Color.parseColor("#070B0A"))
@@ -3712,7 +3712,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             managerVisibleEntries = visibleEntries
             val selectionMode = isManagerSelectionMode()
             selectionHeader.visibility = if (selectionMode) View.VISIBLE else View.GONE
-            selectionHint.visibility = if (selectionMode) View.VISIBLE else View.GONE
+            selectionHint.visibility = View.GONE
             sectionHeader.visibility = View.VISIBLE
             viewSegment.visibility = View.VISIBLE
             val selectedItems = selectedManagerFiles.filter { it.exists() }
@@ -3726,7 +3726,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             selectionTitle.text = "${selectedItems.size} dipilih"
             selectionSubtitle.text = if (selectedItems.isEmpty()) "Pilih file atau folder"
-                else "${String.format(Locale.US, "%,d", selectedEntries).replace(',', '.')} item • ${eshareFormatBytes(selectedBytes)}"
+                else if (selectedItems.size == 1 && selectedItems[0].isDirectory) {
+                    val only = selectedItems[0]
+                    val stats = EShareFolderStats.cached(only.absolutePath)
+                    "${only.name} • ${stats?.first ?: selectedEntries} item"
+                } else "${String.format(Locale.US, "%,d", selectedEntries).replace(',', '.')} item • ${eshareFormatBytes(selectedBytes)}"
             selectAllButton.text = if (visibleEntries.isNotEmpty() && visibleEntries.all { selectedManagerFiles.contains(it) })
                 "Batal semua" else "Pilih semua"
             val activeCategoryLabel = when (managerQuickFilter) {
@@ -4087,16 +4091,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             } else {
                 val columns = if (managerDisplayMode == 2) 2 else 4
-                val requestedThumbnailPx = eshareDp(if (columns == 2) 132 else 62).coerceIn(96, 512)
-                val imageHeightDp = if (columns == 2) 132 else 62
-                val tileHeightDp = if (columns == 2) 206 else 126
+                val requestedThumbnailPx = eshareDp(if (columns == 2) 54 else 46).coerceIn(46, 512)
+                val imageHeightDp = if (columns == 2) 54 else 46
+                val tileHeightDp = if (columns == 2) 128 else 112
 
                 fun createGridTile(file: File, dimmed: Boolean): View {
                     val selected = selectedManagerFiles.contains(file)
                     val tile = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        setPadding(eshareDp(5), eshareDp(7), eshareDp(5), eshareDp(7))
+                        setPadding(eshareDp(5), eshareDp(5), eshareDp(5), eshareDp(5))
                         alpha = if (dimmed) 0.55f else 1f
                         background = eshareRounded(
                             if (selected) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
@@ -4105,14 +4109,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         isClickable = true
                         isFocusable = true
                         layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
-                            setMargins(eshareDp(3), eshareDp(2), eshareDp(3), eshareDp(2))
+                            setMargins(eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5))
                         }
                     }
                     val visual = FrameLayout(this@MainActivity).apply {
                         background = eshareRounded(Color.parseColor("#17251E"), 11)
                         clipToOutline = true
-                        layoutParams = LinearLayout.LayoutParams(-1, eshareDp(imageHeightDp)).apply {
-                            bottomMargin = eshareDp(7)
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(imageHeightDp), eshareDp(imageHeightDp)).apply {
+                            gravity = Gravity.CENTER_HORIZONTAL
+                            bottomMargin = eshareDp(if (columns == 2) 5 else 4)
                         }
                     }
                     if (isManagerMediaFile(file)) {
@@ -4127,14 +4132,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (isManagerVideoFile(file)) {
                             val play = TextView(this@MainActivity).apply {
                                 text = "▶"
-                                textSize = if (columns == 2) 19f else 12f
+                                textSize = if (columns == 2) 13f else 11f
                                 gravity = Gravity.CENTER
                                 setTextColor(Color.WHITE)
                                 background = eshareRounded(Color.parseColor("#99000000"), 30)
                             }
                             visual.addView(play, FrameLayout.LayoutParams(
-                                eshareDp(if (columns == 2) 38 else 25),
-                                eshareDp(if (columns == 2) 38 else 25),
+                                eshareDp(if (columns == 2) 28 else 24),
+                                eshareDp(if (columns == 2) 28 else 24),
                                 Gravity.CENTER
                             ))
                             val durationLabel = eshareUiLabel("", 8.5f, Color.WHITE, true).apply {
@@ -4149,7 +4154,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             loadManagerVideoDuration(file, durationLabel)
                         }
                     } else {
-                        val iconSize = if (columns == 2) 72 else 48
+                        val iconSize = if (columns == 2) 30 else 26
                         visual.addView(createManagerFileIcon(file, iconSize), FrameLayout.LayoutParams(
                             eshareDp(iconSize), eshareDp(iconSize), Gravity.CENTER
                         ))
@@ -4178,7 +4183,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             Color.parseColor("#1F352B"), 13, Color.parseColor("#1ED39A")
                         )
                     }
-                    if (file.isDirectory) {
+                    if (file.isDirectory && isManagerSelectionMode()) {
                         val openFolder = TextView(this@MainActivity).apply {
                             text = "›"
                             textSize = 22f
@@ -4195,12 +4200,35 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         ).apply { setMargins(0, 0, eshareDp(5), eshareDp(5)) })
                     }
                     tile.addView(visual)
-                    tile.addView(eshareUiLabel(file.name, if (columns == 2) 11f else 9.5f, Color.WHITE, true).apply {
+                    tile.addView(eshareUiLabel(file.name, if (columns == 2) 10.5f else 9f, Color.WHITE, true).apply {
                         gravity = Gravity.CENTER
-                        maxLines = 2
+                        maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
-                        maxWidth = if (columns == 2) eshareDp(150) else eshareDp(76)
+                        maxWidth = if (columns == 2) eshareDp(150) else eshareDp(90)
                     })
+                    if (file.isDirectory) {
+                        val stats = EShareFolderStats.cached(file.absolutePath)
+                        if (stats == null) requestFolderStats(file)
+                        val metaText = when {
+                            stats == null -> "Menghitung…"
+                            columns == 2 -> "${stats.first} item • ${eshareFormatBytes(stats.second)}"
+                            else -> "${stats.first} item\\n${eshareFormatBytes(stats.second)}"
+                        }
+                        tile.addView(eshareUiLabel(metaText, if (columns == 2) 8.2f else 8f, muted).apply {
+                            gravity = Gravity.CENTER
+                            maxLines = if (columns == 2) 1 else 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            tag = "folder-stats-${file.absolutePath}"
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                                topMargin = eshareDp(2)
+                            }
+                        })
+                    } else {
+                        tile.addView(eshareUiLabel(eshareFormatBytes(file.length()), 8f, muted).apply {
+                            gravity = Gravity.CENTER
+                            maxLines = 1
+                        })
+                    }
                     tile.setOnClickListener {
                         if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
