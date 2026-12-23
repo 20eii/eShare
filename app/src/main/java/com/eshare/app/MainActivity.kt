@@ -249,7 +249,8 @@ class MainActivity : ComponentActivity() {
     private var orbitHeroBackdropView: EShareOrbitHeroBackdropView? = null
     private var sharingSpeedText: TextView? = null
     private var managerOperationAnimator: ValueAnimator? = null
-    private val sharingOrbitAnimators = mutableListOf<ValueAnimator>()
+    private var orbitBeamAnimator: ValueAnimator? = null
+    private var orbitAnimationRequested = false
     private val transferIdCounter = java.util.concurrent.atomic.AtomicLong(1L)
     private var pendingFileManagerPermission = false
     private var pendingSendFileSelection = false
@@ -626,6 +627,18 @@ class MainActivity : ComponentActivity() {
             setStatus("Wi-Fi aktif. Melanjutkan koneksi Sharing Area...")
             Handler(Looper.getMainLooper()).post { connectToSharingArea() }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        startSharingOrbitAnimationIfNeeded()
+    }
+
+    override fun onStop() {
+        // Pause visual work while the Activity is not visible; retain the request
+        // so the beam can resume when the user returns to the Sharing Area.
+        stopSharingOrbitAnimation(clearRequest = false)
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -1764,11 +1777,26 @@ class MainActivity : ComponentActivity() {
 
     private var orbitProgressAnimator: ValueAnimator? = null
 
-    private fun stopSharingOrbitAnimation() {
+    private fun startSharingOrbitAnimationIfNeeded() {
+        val backdrop = orbitHeroBackdropView ?: return
+        if (!orbitAnimationRequested || isFinishing || isDestroyed || !backdrop.isAttachedToWindow) return
+        if (orbitBeamAnimator?.isRunning == true) return
+        orbitBeamAnimator?.cancel()
+        orbitBeamAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2200L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener { animation -> backdrop.beamProgress = animation.animatedValue as Float }
+            start()
+        }
+    }
+
+    private fun stopSharingOrbitAnimation(clearRequest: Boolean = true) {
+        if (clearRequest) orbitAnimationRequested = false
         orbitProgressAnimator?.cancel()
         orbitProgressAnimator = null
-        sharingOrbitAnimators.forEach { it.cancel() }
-        sharingOrbitAnimators.clear()
+        orbitBeamAnimator?.cancel()
+        orbitBeamAnimator = null
     }
 
     private fun updateTransferTile(item: EShareReceivedFile) {
@@ -2280,16 +2308,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val orbitBackdrop = EShareOrbitHeroBackdropView(this)
             orbitHero.addView(orbitBackdrop, FrameLayout.LayoutParams(-1, -1))
             orbitHeroBackdropView = orbitBackdrop
-            if (activeItems.isNotEmpty()) {
-                ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 2200L
-                    repeatCount = ValueAnimator.INFINITE
-                    interpolator = LinearInterpolator()
-                    addUpdateListener { orbitBackdrop.beamProgress = it.animatedValue as Float }
-                    sharingOrbitAnimators.add(this)
-                    start()
-                }
-            }
+            orbitAnimationRequested = activeItems.isNotEmpty()
+            if (orbitAnimationRequested) startSharingOrbitAnimationIfNeeded()
 
             val transferChip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -7302,7 +7322,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             orbitPercentText?.text = "${targetPercent}%"
             orbitSpeedText?.text = if (currentTransferSpeed > 0.0) String.format(Locale.US, "%.2f MB/s", currentTransferSpeed / (1024.0 * 1024.0)).replace('.', ',') else "0,00 MB/s"
-            orbitHeroBackdropView?.beamProgress = ((System.currentTimeMillis() % 2200L).toFloat() / 2200f)
             if (message.isBlank()) sharingSpeedText?.text = "0,0 MB/s"
         }
     }
