@@ -3901,9 +3901,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
                 row.setOnLongClickListener {
-                    if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
                     row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    showFileManager()
+                    if (file.isFile && file.extension.lowercase(Locale.US) in setOf("apk", "zip")) {
+                        selectedManagerFiles.clear()
+                        selectedManagerFiles.add(file)
+                        showFileManager()
+                        showManagerSelectionActions()
+                    } else {
+                        if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
+                        showFileManager()
+                    }
                     true
                 }
                 var downX = 0f
@@ -4371,9 +4378,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                     }
                     tile.setOnLongClickListener {
-                        if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
                         tile.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        showFileManager()
+                        if (file.isFile && file.extension.lowercase(Locale.US) in setOf("apk", "zip")) {
+                            selectedManagerFiles.clear()
+                            selectedManagerFiles.add(file)
+                            showFileManager()
+                            showManagerSelectionActions()
+                        } else {
+                            if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
+                            showFileManager()
+                        }
                         true
                     }
                     return tileFrame
