@@ -46,6 +46,8 @@ object EShareFolderStats {
     private val cache = ConcurrentHashMap<String, Pair<Int, Long>>()
     private val loading: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val callbacks = ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<(Pair<Int, Long>) -> Unit>>()
+    private val generation = AtomicLong(0L)
     private val executor = Executors.newFixedThreadPool(2)
 
     fun cached(path: String): Pair<Int, Long>? = cache[path]
@@ -64,26 +66,44 @@ object EShareFolderStats {
             onReady(it)
             return
         }
+        callbacks.computeIfAbsent(key) { java.util.concurrent.CopyOnWriteArrayList() }.add(onReady)
         if (!loading.add(key)) return
+        val requestGeneration = generation.get()
         executor.execute {
             val stats = compute(file)
-            cache[key] = stats
+            val listeners = if (generation.get() == requestGeneration) {
+                cache[key] = stats
+                callbacks.remove(key).orEmpty()
+            } else {
+                callbacks.remove(key)
+                emptyList()
+            }
             loading.remove(key)
-            onReady(stats)
+            listeners.forEach { callback -> try { callback(stats) } catch (_: Exception) {} }
         }
     }
 
     fun invalidate(path: String? = null) {
-        if (path == null) cache.clear() else cache.remove(path)
+        generation.incrementAndGet()
+        if (path == null) {
+            cache.clear()
+            callbacks.clear()
+        } else {
+            cache.remove(path)
+            callbacks.remove(path)
+        }
     }
 
     private fun compute(folder: File): Pair<Int, Long> {
         var count = 0
         var total = 0L
         val stack = ArrayDeque<File>()
+        val visited = HashSet<String>()
         stack.addLast(folder)
         while (stack.isNotEmpty() && count < 30000 && !Thread.currentThread().isInterrupted) {
             val current = stack.removeLast()
+            val canonical = try { current.canonicalPath } catch (_: Exception) { current.absolutePath }
+            if (!visited.add(canonical)) continue
             val children = try { current.listFiles() } catch (_: Exception) { null } ?: continue
             for (child in children) {
                 if (count >= 30000 || Thread.currentThread().isInterrupted) break
