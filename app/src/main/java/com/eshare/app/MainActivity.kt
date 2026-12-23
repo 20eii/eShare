@@ -249,6 +249,8 @@ class MainActivity : ComponentActivity() {
     private var orbitHeroBackdropView: EShareOrbitHeroBackdropView? = null
     private var sharingSpeedText: TextView? = null
     private var managerOperationAnimator: ValueAnimator? = null
+    private var managerOrbitAnimator: ValueAnimator? = null
+    private var activeManagerProgressUi: ManagerProgressUi? = null
     private var orbitBeamAnimator: ValueAnimator? = null
     private var orbitAnimationRequested = false
     private var orbitActivityStarted = false
@@ -634,6 +636,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         orbitActivityStarted = true
         startSharingOrbitAnimationIfNeeded()
+        activeManagerProgressUi?.let { startManagerOrbitAnimation(it) }
     }
 
     override fun onStop() {
@@ -641,6 +644,10 @@ class MainActivity : ComponentActivity() {
         // so the beam can resume when the user returns to the Sharing Area.
         orbitActivityStarted = false
         stopSharingOrbitAnimation(clearRequest = false)
+        managerOrbitAnimator?.cancel()
+        managerOrbitAnimator = null
+        managerOperationAnimator?.cancel()
+        managerOperationAnimator = null
         super.onStop()
     }
 
@@ -6701,13 +6708,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun runArchiveCompression(items: List<File>, archive: File, password: String, level: Int) {
-        val progress = ProgressDialog(this).apply {
-            setTitle("Mengompres file")
-            setMessage("Menyiapkan arsip ZIP…")
-            setProgressStyle(ProgressDialog.STYLE_SPINNER)
-            setCancelable(false)
-            show()
-        }
+        val progress = showManagerOperationProgress("Mengompres file", "Menyiapkan arsip ZIP…")
         Thread {
             var error: Exception? = null
             try {
@@ -6751,7 +6752,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 archive.delete()
             }
             runOnUiThread {
-                progress.dismiss()
+                finishManagerOperationProgress(progress, error == null)
                 if (error == null) {
                     selectedManagerFiles.clear()
                     managerRangeAnchorIndex = -1
@@ -6795,13 +6796,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun runArchiveExtraction(archives: List<File>, password: String) {
-        val progress = ProgressDialog(this).apply {
-            setTitle("Mengekstrak arsip")
-            setMessage("Memeriksa dan mengekstrak file…")
-            setProgressStyle(ProgressDialog.STYLE_SPINNER)
-            setCancelable(false)
-            show()
-        }
+        val progress = showManagerOperationProgress("Mengekstrak arsip", "Memeriksa dan mengekstrak file…")
         Thread {
             var extracted = 0
             var failed = 0
@@ -6843,7 +6838,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
             runOnUiThread {
-                progress.dismiss()
+                finishManagerOperationProgress(progress, failed == 0)
                 selectedManagerFiles.clear()
                 managerRangeAnchorIndex = -1
                 val summary = if (failed == 0) "$extracted arsip berhasil diekstrak."
@@ -6886,44 +6881,37 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private data class ManagerProgressUi(
-        val dialog: AlertDialog,
-        val ring: EShareOrbitRingView,
-        val percent: TextView,
-        val detail: TextView
+        val dialog: AlertDialog, val ring: EShareOrbitRingView,
+        val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView
     )
 
     private fun showManagerOperationProgress(title: String, detailText: String): ManagerProgressUi {
+        val backdrop = EShareOrbitHeroBackdropView(this)
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(eshareDp(20), eshareDp(18), eshareDp(20), eshareDp(18))
-            background = eshareRounded(Color.parseColor("#111A16"), 22, Color.parseColor("#2A4036"))
+            background = eshareRounded(Color.argb(224, 17, 26, 22), 22, Color.parseColor("#2A6652"))
         }
         val ringFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(eshareDp(68), eshareDp(68)).apply { marginEnd = eshareDp(15) }
         }
         val ring = EShareOrbitRingView(this).apply {
-            ringColor = Color.parseColor("#1ED39A")
-            strokeWidthDp = 4.5f
-            progressValue = 0
-            contentDescription = "Progres operasi file"
+            ringColor = Color.parseColor("#1ED39A"); strokeWidthDp = 4.5f
+            progressValue = 0; contentDescription = "Progres operasi file"
         }
         ringFrame.addView(ring, FrameLayout.LayoutParams(-1, -1))
         val percent = eshareUiLabel("0%", 14f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            tag = "eshare_mono"
+            gravity = Gravity.CENTER; tag = "eshare_mono"
             typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
         }
         ringFrame.addView(percent, FrameLayout.LayoutParams(-1, -1))
         panel.addView(ringFrame)
         val details = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         details.addView(eshareUiLabel(title, 13f, Color.WHITE, true))
         val detail = eshareUiLabel(detailText, 10.5f, Color.parseColor("#A6B5AC")).apply {
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
         }
         details.addView(detail)
@@ -6932,27 +6920,63 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
         })
         panel.addView(details)
-        val dialog = AlertDialog.Builder(this).setView(panel).setCancelable(false).create()
+        val root = FrameLayout(this).apply {
+            background = eshareRounded(Color.parseColor("#111A16"), 22, Color.parseColor("#2A6652"))
+            addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+            addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        }
+        val dialog = AlertDialog.Builder(this).setView(root).setCancelable(false).create()
+        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop)
+        activeManagerProgressUi = ui
+        dialog.setOnDismissListener {
+            if (activeManagerProgressUi === ui) activeManagerProgressUi = null
+            managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
+            managerOperationAnimator?.cancel(); managerOperationAnimator = null
+        }
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        return ManagerProgressUi(dialog, ring, percent, detail)
+        startManagerOrbitAnimation(ui)
+        return ui
+    }
+
+    private fun startManagerOrbitAnimation(ui: ManagerProgressUi) {
+        if (!orbitActivityStarted || !ui.dialog.isShowing || activeManagerProgressUi !== ui) return
+        if (managerOrbitAnimator?.isRunning == true) return
+        managerOrbitAnimator?.cancel()
+        managerOrbitAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2200L; repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener { animation ->
+                if (activeManagerProgressUi === ui && ui.dialog.isShowing)
+                    ui.backdrop.beamProgress = animation.animatedValue as Float
+            }
+            start()
+        }
     }
 
     private fun updateManagerOperationProgress(ui: ManagerProgressUi, percentValue: Int, message: String) {
         val safePercent = percentValue.coerceIn(0, 100)
         runOnUiThread {
+            if (!ui.dialog.isShowing) return@runOnUiThread
             ui.detail.text = message
             managerOperationAnimator?.cancel()
             managerOperationAnimator = ValueAnimator.ofInt(ui.ring.progressValue, safePercent).apply {
-                duration = 180L
-                interpolator = DecelerateInterpolator()
+                duration = 180L; interpolator = DecelerateInterpolator()
                 addUpdateListener { animation ->
                     val value = animation.animatedValue as Int
-                    ui.ring.progressValue = value
-                    ui.percent.text = "$value%"
+                    ui.ring.progressValue = value; ui.percent.text = "$value%"
                 }
                 start()
             }
+        }
+    }
+
+    private fun finishManagerOperationProgress(ui: ManagerProgressUi, success: Boolean) {
+        runOnUiThread {
+            if (success) { ui.ring.progressValue = 100; ui.percent.text = "100%" }
+            managerOperationAnimator?.cancel(); managerOperationAnimator = null
+            managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
+            ui.dialog.dismiss()
         }
     }
 
@@ -7002,10 +7026,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (!success) failed++
             }
             runOnUiThread {
-                managerOperationAnimator?.cancel()
-                ui.ring.progressValue = 100
-                ui.percent.text = "100%"
-                ui.dialog.dismiss()
+                finishManagerOperationProgress(ui, failed == 0)
                 invalidateManagerIndexes()
                 if (onComplete != null) {
                     if (failed == 0) onComplete() else setStatus("$failed item gagal dihapus. Periksa izin penyimpanan.")
@@ -7125,10 +7146,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
             runOnUiThread {
-                managerOperationAnimator?.cancel()
-                ui.ring.progressValue = 100
-                ui.percent.text = "100%"
-                ui.dialog.dismiss()
+                finishManagerOperationProgress(ui, failed == 0)
                 managerClipboard = emptyList()
                 managerClipboardMove = false
                 selectedManagerFiles.clear()
