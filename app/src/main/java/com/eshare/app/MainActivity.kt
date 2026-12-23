@@ -1197,7 +1197,7 @@ class MainActivity : ComponentActivity() {
         }
         diagnosticsCard.addView(TextView(this).apply {
             text = "Log Diagnostik"
-            textSize = 13f
+            setTextSize(13f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
         })
@@ -3494,7 +3494,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     row.refreshDrawableState()
                     row.postDelayed({
                         if (row.isAttachedToWindow) {
-                            showFileManager()                            showManagerSelectionActions()
+                            showFileManager()
+                            showManagerSelectionActions()
                         }
                     }, 110L)
                     true
