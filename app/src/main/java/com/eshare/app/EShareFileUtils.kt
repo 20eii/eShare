@@ -208,11 +208,13 @@ object EShareFileCatalog {
                     mediaPending[mediaKey] = mutableListOf(onReady)
                     mediaExecutor.execute {
                         val result = queryMedia(resolver, category)
-                        if (generation.get() == requestGeneration) {
-                            cache.getOrPut(key) { ConcurrentHashMap() }[category] = result
-                            val ready = synchronized(pendingLock) { mediaPending.remove(mediaKey).orEmpty() }
-                            ready.forEach { callback -> try { callback() } catch (_: Exception) {} }
+                        val ready = synchronized(pendingLock) {
+                            if (generation.get() == requestGeneration) {
+                                cache.getOrPut(key) { ConcurrentHashMap() }[category] = result
+                                mediaPending.remove(mediaKey).orEmpty()
+                            } else emptyList()
                         }
+                        ready.forEach { callback -> try { callback() } catch (_: Exception) {} }
                     }
                 }
             }
@@ -236,11 +238,13 @@ object EShareFileCatalog {
 
         val task = FutureTask<Unit>({
             val result = scanNonMedia(root)
-            if (!Thread.currentThread().isInterrupted && generation.get() == requestGeneration) {
-                cache.getOrPut(key) { ConcurrentHashMap() }.putAll(result)
-                val callbacks = synchronized(pendingLock) { pending.remove(key).orEmpty() }
-                callbacks.forEach { callback -> try { callback() } catch (_: Exception) {} }
+            val callbacks = synchronized(pendingLock) {
+                if (!Thread.currentThread().isInterrupted && generation.get() == requestGeneration) {
+                    cache.getOrPut(key) { ConcurrentHashMap() }.putAll(result)
+                    pending.remove(key).orEmpty()
+                } else emptyList()
             }
+            callbacks.forEach { callback -> try { callback() } catch (_: Exception) {} }
             indexJobs.remove(key)
             Unit
         })
@@ -281,14 +285,14 @@ object EShareFileCatalog {
     }
 
     fun invalidate() {
-        generation.incrementAndGet()
-        indexJobs.values.forEach { it.cancel(true) }
-        indexJobs.clear()
         synchronized(pendingLock) {
+            generation.incrementAndGet()
             pending.clear()
             mediaPending.clear()
+            cache.clear()
         }
-        cache.clear()
+        indexJobs.values.forEach { it.cancel(true) }
+        indexJobs.clear()
     }
 
     private fun scanNonMedia(root: File): Map<String, List<File>> {
