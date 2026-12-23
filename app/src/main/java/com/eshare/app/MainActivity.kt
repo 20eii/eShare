@@ -4117,7 +4117,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         )
                         isClickable = true
                         isFocusable = true
-                        layoutParams = FrameLayout.LayoutParams(-1, -1).apply {
+                        layoutParams = FrameLayout.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
                             setMargins(eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin))
                         }
                     }
