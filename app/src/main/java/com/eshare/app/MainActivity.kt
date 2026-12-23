@@ -3592,6 +3592,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
                     val frame = holder.itemView as FrameLayout
+                    frame.tag = renderItems.getOrNull(position)?.first?.toString()
                     frame.animate().cancel()
                     frame.clearAnimation()
                     frame.removeAllViews()
@@ -3649,23 +3650,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val navigationBottom = windowInsets.getInsets(
                     WindowInsetsCompat.Type.navigationBars()
                 ).bottom
-                view.setPadding(
-                    view.paddingLeft,
-                    view.paddingTop,
-                    view.paddingRight,
-                    navigationBottom
-                )
+                val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime())
+                if (!isManagerSelectionMode()) view.visibility = if (imeVisible) View.GONE else View.VISIBLE
+                view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight,
+                    if (imeVisible) 0 else navigationBottom)
                 windowInsets
             }
             ViewCompat.requestApplyInsets(this)
         }
         root.addView(bottomWrap)
-        bottomWrap.post {
-            list.setPadding(
-                0, eshareDp(6), 0,
-                bottomWrap.height + eshareDp(16)
-            )
+        fun updateManagerListBottomInset() {
+            val bottomSpace = if (bottomWrap.visibility == View.VISIBLE) bottomWrap.height else 0
+            list.setPadding(0, eshareDp(6), 0, bottomSpace + eshareDp(16))
         }
+        bottomWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateManagerListBottomInset() }
+        bottomWrap.post { updateManagerListBottomInset() }
         var bottomSendLabel: TextView? = null
         if (isManagerSelectionMode()) {
             val bottomBar = LinearLayout(this).apply {
@@ -3749,8 +3748,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             renderItems.clear()
             list.setBackgroundColor(Color.parseColor("#0D1512"))
             fun appendRenderItem(key: String, fullSpan: Boolean = false, create: () -> View) {
+                val stableKey = key.removePrefix("list:").removePrefix("grid:")
                 var stableId = 1125899906842597L
-                key.forEach { stableId = stableId * 31L + it.code.toLong() }
+                stableKey.forEach { stableId = stableId * 31L + it.code.toLong() }
                 renderItems.add(Triple(stableId, fullSpan, create))
             }
             val categoryFilter = managerQuickFilter
@@ -4554,9 +4554,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         if (position == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return
         managerScrollPosition = position.coerceAtLeast(0)
         managerScrollOffset = manager.findViewByPosition(position)?.top ?: managerScrollOffset
-        managerScrollAnchorKey = currentList.adapter?.getItemId(position)
-            ?.takeIf { it != androidx.recyclerview.widget.RecyclerView.NO_ID }
-            ?.toString()
+        managerScrollAnchorKey = manager.findViewByPosition(position)?.tag as? String
             ?: managerScrollAnchorKey
     }
 
