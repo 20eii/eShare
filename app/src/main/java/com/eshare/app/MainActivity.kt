@@ -2117,7 +2117,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 layoutParams = LinearLayout.LayoutParams(-1, eshareDp(154))
                 background = android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.parseColor("#14202A"), Color.parseColor("#0D1210"), Color.parseColor("#10251D"))
+                    intArrayOf(Color.parseColor("#0B161D"), Color.parseColor("#0D1210"), Color.parseColor("#091D18"))
                 ).apply {
                     cornerRadius = eshareDp(24).toFloat()
                     setStroke(eshareDp(1), Color.parseColor("#263A35"))
@@ -2138,16 +2138,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
 
-            val transferChip = TextView(this).apply {
-                text = "●  TERHUBUNG • TRANSFER AKTIF"
-                textSize = 9f
-                letterSpacing = .04f
-                setTextColor(Color.parseColor("#A7B5AE"))
-                typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+            val transferChip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(eshareDp(9), eshareDp(5), eshareDp(9), eshareDp(5))
-                background = eshareRounded(Color.argb(175, 5, 8, 7), 30, Color.parseColor("#263A35"))
+                background = eshareRounded(Color.argb(140, 5, 8, 7), 30, Color.parseColor("#263A35"))
             }
+            transferChip.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#1ED39A"))
+                    setSize(eshareDp(6), eshareDp(6))
+                }
+                elevation = eshareDp(4).toFloat()
+                layoutParams = LinearLayout.LayoutParams(eshareDp(6), eshareDp(6)).apply { marginEnd = eshareDp(5) }
+            })
+            transferChip.addView(eshareUiLabel(
+                "Terhubung • Lokal", 9.5f, Color.parseColor("#A7B5AE"), true
+            ))
             orbitHero.addView(transferChip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
                 topMargin = eshareDp(9)
             })
@@ -2161,23 +2169,41 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     background = eshareRounded(Color.parseColor("#18221F"), 15, Color.parseColor("#33433D"))
                     layoutParams = LinearLayout.LayoutParams(eshareDp(48), eshareDp(48))
                 }
-                iconBox.addView(TextView(this).apply {
-                    text = "▯"
-                    textSize = 28f
-                    gravity = Gravity.CENTER
-                    setTextColor(tint)
-                    typeface = Typeface.DEFAULT
+                iconBox.addView(object : View(this@MainActivity) {
+                    private val phonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = eshareDp(2).toFloat()
+                        color = tint
+                    }
+                    private val homePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.FILL
+                        color = tint
+                    }
+                    override fun onDraw(canvas: Canvas) {
+                        super.onDraw(canvas)
+                        val density = resources.displayMetrics.density
+                        val phone = android.graphics.RectF(
+                            width / 2f - 8.5f * density, height / 2f - 14.5f * density,
+                            width / 2f + 8.5f * density, height / 2f + 14.5f * density
+                        )
+                        canvas.drawRoundRect(phone, 5f * density, 5f * density, phonePaint)
+                        canvas.drawCircle(width / 2f, height / 2f + 9.5f * density, 1.8f * density, homePaint)
+                    }
                 }, FrameLayout.LayoutParams(-1, -1))
                 node.addView(iconBox)
-                node.addView(eshareUiLabel(deviceName.take(11), 10.5f, Color.WHITE, true).apply {
+                node.addView(eshareUiLabel(deviceName.take(11), 12f, Color.WHITE, true).apply {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(74), -2).apply { topMargin = eshareDp(4) }
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(74), -2).apply { topMargin = eshareDp(7) }
                 })
-                node.addView(eshareUiLabel(role.uppercase(Locale.ROOT), 8f, tint, true).apply {
+                node.addView(eshareUiLabel(role.uppercase(Locale.ROOT), 8.5f, tint, true).apply {
                     gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(2) }
+                    letterSpacing = .08f
+                    setPadding(eshareDp(6), eshareDp(3), eshareDp(6), eshareDp(3))
+                    background = eshareRounded(Color.argb(14, Color.red(tint), Color.green(tint), Color.blue(tint)), 30,
+                        Color.argb(42, 255, 255, 255))
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(3) }
                 })
                 return node
             }
@@ -2206,6 +2232,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 progressValue = currentTransferPercent.coerceIn(0, 100)
                 ringColor = if (activeItems.firstOrNull()?.outgoing == true) Color.parseColor("#1ED39A") else Color.parseColor("#38BDF8")
                 strokeWidthDp = 4.5f
+                centerFillColor = Color.parseColor("#0B100E")
                 contentDescription = "Progres transfer"
             }
             orbitFrame.addView(orbitRingView, FrameLayout.LayoutParams(-1, -1))
