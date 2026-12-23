@@ -3495,10 +3495,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         fun renderList() {
             // Rebuild satu-satunya container daftar secara sinkron; jangan biarkan
             // child lama atau transition tertinggal saat filter/pencarian berubah.
-            list.layoutTransition = null
-            list.removeAllViews()
+            renderItems.clear()
             list.setBackgroundColor(Color.parseColor("#0D1512"))
-            list.gravity = Gravity.TOP
+            fun appendRenderItem(key: String, fullSpan: Boolean = false, create: () -> View) {
+                var stableId = 1125899906842597L
+                key.forEach { stableId = stableId * 31L + it.code.toLong() }
+                renderItems.add(Triple(stableId, fullSpan, create))
+            }
             val categoryFilter = managerQuickFilter
             val isGlobalCategory = isManagerRoot() && categoryFilter in
                 setOf("AUDIO", "PHOTO", "VIDEO", "APK", "ARCHIVE", "DOCS", "FILE", "OTHER")
@@ -3559,7 +3562,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (activeCategoryLabel.isNotBlank()) " • $activeCategoryLabel" else ""
             }
 
-            fun addRow(file: File, index: Int, dimmed: Boolean) {
+            fun createRow(file: File, index: Int, dimmed: Boolean): View {
                 val isSelected = selectedManagerFiles.contains(file)
                 val rowBackground = android.graphics.drawable.StateListDrawable().apply {
                     addState(
@@ -3786,17 +3789,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         contentDescription = null
                     })
                 }
-                list.addView(row)
-                list.addView(View(this).apply {
-                    setBackgroundColor(Color.parseColor("#1E2B25"))
-                }, LinearLayout.LayoutParams(-1, eshareDp(1)).apply {
-                    marginStart = eshareDp(72)
-                    marginEnd = eshareDp(8)
-                })
+                val rowContainer = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(row)
+                    addView(View(this@MainActivity).apply {
+                        setBackgroundColor(Color.parseColor("#1E2B25"))
+                    }, LinearLayout.LayoutParams(-1, eshareDp(1)).apply {
+                        marginStart = eshareDp(72)
+                        marginEnd = eshareDp(8)
+                    })
+                }
+                return rowContainer
             }
 
             if (filtered.isEmpty()) {
-                list.gravity = Gravity.CENTER
                 val filterTitle = when (managerQuickFilter) {
                     "AUDIO" -> "Audio"
                     "PHOTO" -> "Photo"
@@ -3877,9 +3883,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                     })
                 }
-                list.addView(emptyState)
+                appendRenderItem("empty-state:${managerQuickFilter.orEmpty()}:${managerSearchQuery}", true) { emptyState }
             } else if (managerDisplayMode == 0) {
-                normalEntries.forEachIndexed { index, file -> addRow(file, index, dimmed = false) }
+                normalEntries.forEachIndexed { index, file ->
+                    appendRenderItem("list:${file.absolutePath}") { createRow(file, index, dimmed = false) }
+                }
                 if (hiddenEntries.isNotEmpty()) {
                     val hiddenHeader = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -3901,149 +3909,136 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     hiddenHeader.addView(eshareUiLabel(
                         if (managerHiddenExpanded) "⌃" else "⌄", 15f, muted, true
                     ))
-                    list.addView(hiddenHeader)
+                    appendRenderItem("hidden-header", true) { hiddenHeader }
                     if (managerHiddenExpanded) {
                         hiddenEntries.forEachIndexed { hiddenIndex, file ->
-                            addRow(file, normalEntries.size + hiddenIndex, dimmed = true)
+                            appendRenderItem("hidden-list:${file.absolutePath}") {
+                                createRow(file, normalEntries.size + hiddenIndex, dimmed = true)
+                            }
                         }
                     }
                 }
             } else {
-                // Semua item, termasuk folder di root penyimpanan, mengikuti mode tampilan aktif.
-                fun renderFileGrid(files: List<File>, dimmed: Boolean) {
-                    val columns = if (managerDisplayMode == 2) 2 else 4
-                    val requestedThumbnailPx = if (columns == 2) 512 else 256
-                    val imageHeightDp = if (columns == 2) 132 else 62
-                    val tileHeightDp = if (columns == 2) 206 else 126
-                    var currentGridRow: LinearLayout? = null
+                val columns = if (managerDisplayMode == 2) 2 else 4
+                val requestedThumbnailPx = if (columns == 2) 512 else 256
+                val imageHeightDp = if (columns == 2) 132 else 62
+                val tileHeightDp = if (columns == 2) 206 else 126
 
-                    files.forEachIndexed { index, file ->
-                        if (index % columns == 0) {
-                            currentGridRow = LinearLayout(this@MainActivity).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.TOP
-                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                                    bottomMargin = eshareDp(7)
-                                }
-                            }
-                            list.addView(currentGridRow)
+                fun createGridTile(file: File, dimmed: Boolean): View {
+                    val selected = selectedManagerFiles.contains(file)
+                    val tile = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(eshareDp(5), eshareDp(7), eshareDp(5), eshareDp(7))
+                        alpha = if (dimmed) 0.55f else 1f
+                        background = eshareRounded(
+                            if (selected) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
+                            13, if (selected) accent else Color.parseColor("#26382F")
+                        )
+                        isClickable = true
+                        isFocusable = true
+                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
+                            setMargins(eshareDp(3), eshareDp(2), eshareDp(3), eshareDp(2))
                         }
-                        val selected = selectedManagerFiles.contains(file)
-                        val tile = LinearLayout(this@MainActivity).apply {
-                            orientation = LinearLayout.VERTICAL
-                            gravity = Gravity.CENTER
-                            setPadding(eshareDp(5), eshareDp(7), eshareDp(5), eshareDp(7))
-                            alpha = if (dimmed) 0.55f else 1f
-                            background = eshareRounded(
-                                if (selected) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
-                                13, if (selected) accent else Color.parseColor("#26382F")
-                            )
-                            isClickable = true
-                            isFocusable = true
-                            layoutParams = LinearLayout.LayoutParams(0, eshareDp(tileHeightDp), 1f).apply {
-                                setMargins(eshareDp(3), eshareDp(2), eshareDp(3), eshareDp(2))
-                            }
+                    }
+                    val visual = FrameLayout(this@MainActivity).apply {
+                        background = eshareRounded(Color.parseColor("#17251E"), 11)
+                        clipToOutline = true
+                        layoutParams = LinearLayout.LayoutParams(-1, eshareDp(imageHeightDp)).apply {
+                            bottomMargin = eshareDp(7)
                         }
-                        val visual = FrameLayout(this@MainActivity).apply {
-                            background = eshareRounded(Color.parseColor("#17251E"), 11)
-                            clipToOutline = true
-                            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(imageHeightDp)).apply {
-                                bottomMargin = eshareDp(7)
-                            }
+                    }
+                    if (isManagerMediaFile(file)) {
+                        val thumbnail = ImageView(this@MainActivity).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            contentDescription = "Pratinjau ${file.name}"
+                            tag = null
+                            setBackgroundColor(Color.parseColor("#17251E"))
                         }
-                        if (isManagerMediaFile(file)) {
-                            val thumbnail = ImageView(this@MainActivity).apply {
-                                scaleType = ImageView.ScaleType.CENTER_CROP
-                                contentDescription = "Pratinjau ${file.name}"
-                                tag = null
-                            }
-                            visual.addView(thumbnail, FrameLayout.LayoutParams(-1, -1))
-                            loadManagerMediaThumbnail(file, thumbnail, requestedThumbnailPx)
-                            if (isManagerVideoFile(file)) {
-                                val play = TextView(this@MainActivity).apply {
-                                    text = "▶"
-                                    textSize = if (columns == 2) 19f else 12f
-                                    gravity = Gravity.CENTER
-                                    setTextColor(Color.WHITE)
-                                    background = eshareRounded(Color.parseColor("#99000000"), 30)
-                                }
-                                visual.addView(play, FrameLayout.LayoutParams(
-                                    eshareDp(if (columns == 2) 38 else 25),
-                                    eshareDp(if (columns == 2) 38 else 25),
-                                    Gravity.CENTER
-                                ))
-                                val duration = managerVideoDuration(file)
-                                if (duration.isNotBlank()) {
-                                    visual.addView(eshareUiLabel(duration, 8.5f, Color.WHITE, true).apply {
-                                        gravity = Gravity.CENTER
-                                        setPadding(eshareDp(5), eshareDp(2), eshareDp(5), eshareDp(2))
-                                        background = eshareRounded(Color.parseColor("#CC000000"), 6)
-                                    }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-                                        setMargins(0, 0, eshareDp(5), eshareDp(5))
-                                    })
-                                }
-                            }
-                        } else {
-                            val iconSize = if (columns == 2) 72 else 48
-                            visual.addView(createManagerFileIcon(file, iconSize), FrameLayout.LayoutParams(
-                                eshareDp(iconSize), eshareDp(iconSize), Gravity.CENTER
-                            ))
-                        }
-                        if (selected) {
-                            visual.foreground = eshareRounded(Color.TRANSPARENT, 11, accent)
-                            val check = TextView(this@MainActivity).apply {
-                                text = "✓"
-                                textSize = 11f
+                        visual.addView(thumbnail, FrameLayout.LayoutParams(-1, -1))
+                        loadManagerMediaThumbnail(file, thumbnail, requestedThumbnailPx)
+                        if (isManagerVideoFile(file)) {
+                            val play = TextView(this@MainActivity).apply {
+                                text = "▶"
+                                textSize = if (columns == 2) 19f else 12f
                                 gravity = Gravity.CENTER
-                                setTextColor(Color.parseColor("#06251B"))
-                                typeface = Typeface.DEFAULT_BOLD
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(accent)
-                                }
+                                setTextColor(Color.WHITE)
+                                background = eshareRounded(Color.parseColor("#99000000"), 30)
                             }
-                            visual.addView(check, FrameLayout.LayoutParams(
-                                eshareDp(22), eshareDp(22), Gravity.TOP or Gravity.END
-                            ).apply { setMargins(0, eshareDp(5), eshareDp(5), 0) })
+                            visual.addView(play, FrameLayout.LayoutParams(
+                                eshareDp(if (columns == 2) 38 else 25),
+                                eshareDp(if (columns == 2) 38 else 25),
+                                Gravity.CENTER
+                            ))
+                            val duration = managerVideoDuration(file)
+                            if (duration.isNotBlank()) {
+                                visual.addView(eshareUiLabel(duration, 8.5f, Color.WHITE, true).apply {
+                                    gravity = Gravity.CENTER
+                                    setPadding(eshareDp(5), eshareDp(2), eshareDp(5), eshareDp(2))
+                                    background = eshareRounded(Color.parseColor("#CC000000"), 6)
+                                }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                                    setMargins(0, 0, eshareDp(5), eshareDp(5))
+                                })
+                            }
                         }
-                        tile.addView(visual)
-                        tile.addView(eshareUiLabel(file.name, if (columns == 2) 11f else 9.5f, Color.WHITE, true).apply {
+                    } else {
+                        val iconSize = if (columns == 2) 72 else 48
+                        visual.addView(createManagerFileIcon(file, iconSize), FrameLayout.LayoutParams(
+                            eshareDp(iconSize), eshareDp(iconSize), Gravity.CENTER
+                        ))
+                    }
+                    if (selected) {
+                        visual.foreground = eshareRounded(Color.TRANSPARENT, 11, accent)
+                        val check = TextView(this@MainActivity).apply {
+                            text = "✓"
+                            textSize = 11f
                             gravity = Gravity.CENTER
-                            maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            maxWidth = if (columns == 2) eshareDp(150) else eshareDp(76)
-                        })
-                        tile.setOnClickListener {
-                            if (sendSelectionMode || selectedManagerFiles.isNotEmpty()) {
-                                toggleManagerFileSelection(file)
-                                renderList()
-                                updateBottomBar()
-                            } else openManagerFile(file)
-                        }
-                        tile.setOnLongClickListener {
-                            if (sendSelectionMode) {
-                                toggleManagerFileSelection(file)
-                                renderList()
-                                updateBottomBar()
-                            } else {
-                                if (!selectedManagerFiles.contains(file)) {
-                                    selectedManagerFiles.clear()
-                                    selectedManagerFiles.add(file)
-                                }
-                                showFileManager()
-                                showManagerSelectionActions()
+                            setTextColor(Color.parseColor("#06251B"))
+                            typeface = Typeface.DEFAULT_BOLD
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(accent)
                             }
-                            true
                         }
-                        currentGridRow?.addView(tile)
+                        visual.addView(check, FrameLayout.LayoutParams(
+                            eshareDp(22), eshareDp(22), Gravity.TOP or Gravity.END
+                        ).apply { setMargins(0, eshareDp(5), eshareDp(5), 0) })
                     }
-                    val remainder = files.size % columns
-                    if (remainder != 0) repeat(columns - remainder) {
-                        currentGridRow?.addView(View(this@MainActivity), LinearLayout.LayoutParams(0, eshareDp(1), 1f))
+                    tile.addView(visual)
+                    tile.addView(eshareUiLabel(file.name, if (columns == 2) 11f else 9.5f, Color.WHITE, true).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        maxWidth = if (columns == 2) eshareDp(150) else eshareDp(76)
+                    })
+                    tile.setOnClickListener {
+                        if (sendSelectionMode || selectedManagerFiles.isNotEmpty()) {
+                            toggleManagerFileSelection(file)
+                            renderList()
+                            updateBottomBar()
+                        } else openManagerFile(file)
                     }
+                    tile.setOnLongClickListener {
+                        if (sendSelectionMode) {
+                            toggleManagerFileSelection(file)
+                            renderList()
+                            updateBottomBar()
+                        } else {
+                            if (!selectedManagerFiles.contains(file)) {
+                                selectedManagerFiles.clear()
+                                selectedManagerFiles.add(file)
+                            }
+                            showFileManager()
+                            showManagerSelectionActions()
+                        }
+                        true
+                    }
+                    return tile
                 }
 
-                renderFileGrid(normalEntries, dimmed = false)
+                normalEntries.forEach { file ->
+                    appendRenderItem("grid:${file.absolutePath}") { createGridTile(file, dimmed = false) }
+                }
                 if (hiddenEntries.isNotEmpty()) {
                     val hiddenHeader = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -4063,13 +4058,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     hiddenHeader.addView(eshareUiLabel(
                         if (managerHiddenExpanded) "⌃" else "⌄", 15f, muted, true
                     ))
-                    list.addView(hiddenHeader)
+                    appendRenderItem("hidden-grid-header", true) { hiddenHeader }
                     if (managerHiddenExpanded) {
-                        renderFileGrid(hiddenEntries, dimmed = true)
+                        hiddenEntries.forEach { file ->
+                            appendRenderItem("hidden-grid:${file.absolutePath}") {
+                                createGridTile(file, dimmed = true)
+                            }
+                        }
                     }
                 }
             }
-        }
+            list.adapter?.notifyDataSetChanged()
+            if (managerScrollPosition > 0) {
+                list.post {
+                    if (managerScrollPosition < renderItems.size) list.scrollToPosition(managerScrollPosition)
+                }
+            }
 
         // Search bar memfilter list langsung saat mengetik, tanpa rebuild halaman.
         val searchRow = LinearLayout(this).apply {
