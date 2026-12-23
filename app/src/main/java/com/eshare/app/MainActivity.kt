@@ -4269,7 +4269,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val tileFrame = FrameLayout(this@MainActivity).apply {
                         clipChildren = false
                         clipToPadding = false
-                        minimumHeight = eshareDp(tileHeightDp + tileMargin * 2)
+                        // Ukuran holder grid dibuat eksplisit agar hitbox antarbaris stabil.
+                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(
+                            -1, eshareDp(tileHeightDp + tileMargin * 2)
+                        )
+                        isClickable = true
+                        isFocusable = true
                     }
                     val tile = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
@@ -4280,8 +4285,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             if (selected) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
                             13, if (selected) accent else Color.parseColor("#26382F")
                         )
-                        isClickable = true
-                        isFocusable = true
+                        // Hit testing ditangani satu kali oleh tileFrame (parent).
+                        isClickable = false
+                        isFocusable = false
                         layoutParams = FrameLayout.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
                             setMargins(eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin))
                         }
@@ -4395,27 +4401,32 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             marginEnd = 0
                         })
                     }
-                    tile.setOnClickListener {
+                    tileFrame.setOnClickListener {
                         if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
-                            if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
-                            else { renderList(); updateBottomBar() }
+                            // Jangan rebuild/rebind RecyclerView di tengah dispatch tap.
+                            tileFrame.post {
+                                if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
+                                else { renderList(); updateBottomBar() }
+                            }
                         } else if (file.isDirectory) {
                             navigateTo(file)
                         } else {
                             openManagerFile(file)
                         }
                     }
-                    tile.setOnLongClickListener {
-                        tile.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    tileFrame.setOnLongClickListener {
+                        tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                         if (file.isFile && file.extension.lowercase(Locale.US) in setOf("apk", "zip")) {
                             selectedManagerFiles.clear()
                             selectedManagerFiles.add(file)
-                            showFileManager()
-                            showManagerSelectionActions()
+                            tileFrame.post {
+                                showFileManager()
+                                showManagerSelectionActions()
+                            }
                         } else {
                             if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
-                            showFileManager()
+                            tileFrame.post { showFileManager() }
                         }
                         true
                     }
