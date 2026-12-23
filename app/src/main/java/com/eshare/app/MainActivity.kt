@@ -194,6 +194,11 @@ class MainActivity : ComponentActivity() {
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
     // Simpan instance halaman File Manager saat berpindah ke halaman lain.
     // View ini dipasang kembali saat dikunjungi, bukan dibangun ulang.
+    private val managerMediaUriCache = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+    private val managerMediaUriMisses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val managerVideoDurationCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val storageCategoryStatsLock = Any()
+    @Volatile private var storageCategoryStatsCache: Pair<String, Map<String, Long>>? = null
     private var cachedFileManagerRoot: LinearLayout? = null
     private var cachedFileManagerDirectoryPath: String? = null
     private var managerSearchQuery: String = ""
@@ -1766,6 +1771,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun invalidateManagerIndexes() {
         EShareFileCatalog.invalidate()
         EShareFolderStats.invalidate()
+        EShareDirectoryCache.invalidate()
+        managerMediaUriCache.clear()
+        managerMediaUriMisses.clear()
+        managerVideoDurationCache.clear()
+        synchronized(storageCategoryStatsLock) { storageCategoryStatsCache = null }
     }
 
     private fun requestFolderStats(file: File) {
@@ -2620,6 +2630,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
 
     private fun calculateStorageCategoryStats(root: File): Map<String, Long> {
+        synchronized(storageCategoryStatsLock) {
+            val key = root.absolutePath
+            storageCategoryStatsCache?.takeIf { it.first == key }?.let { return it.second }
+            val calculated = calculateStorageCategoryStatsUncached(root)
+            storageCategoryStatsCache = key to calculated
+            return calculated
+        }
+    }
+
+    private fun calculateStorageCategoryStatsUncached(root: File): Map<String, Long> {
         val totals = mutableMapOf(
             "ARCHIVE" to 0L, "APK" to 0L, "PHOTO" to 0L, "VIDEO" to 0L,
             "AUDIO" to 0L, "DOCS" to 0L, "OTHER" to 0L
@@ -3468,11 +3488,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val allEntries = if (isGlobalCategory) {
                 catalogEntries ?: emptyList()
             } else {
-                try {
-                    managerDirectory.listFiles()?.filter { it.canRead() } ?: emptyList()
-                } catch (_: SecurityException) {
-                    emptyList()
-                }
+                EShareDirectoryCache.list(managerDirectory)
             }
             val filtered = allEntries.filter { file ->
                 val matchesQuick = when (managerQuickFilter) {
@@ -4221,9 +4237,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         isManagerVideoFile(file) || isManagerImageFile(file)
 
     private fun managerMediaStoreUri(file: File, video: Boolean): Uri? {
+        val cacheKey = "${if (video) "video" else "image"}:${file.absolutePath}:${file.lastModified()}"
+        managerMediaUriCache[cacheKey]?.let { return it }
+        if (managerMediaUriMisses.contains(cacheKey)) return null
         val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        return try {
+        val uri = try {
             contentResolver.query(
                 collection,
                 arrayOf(MediaStore.MediaColumns._ID),
@@ -4232,14 +4251,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 null
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    android.content.ContentUris.withAppendedId(
-                        collection, cursor.getLong(0)
-                    )
+                    android.content.ContentUris.withAppendedId(collection, cursor.getLong(0))
                 } else null
             }
         } catch (_: Exception) {
             null
         }
+        if (uri != null) managerMediaUriCache[cacheKey] = uri
+        else managerMediaUriMisses.add(cacheKey)
+        return uri
     }
 
     private fun loadManagerMediaThumbnail(file: File, target: ImageView, requestedSizePx: Int) {
@@ -4276,16 +4296,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }    }
 
     private fun managerVideoDuration(file: File): String {
+        val cacheKey = "${file.absolutePath}:${file.lastModified()}"
+        managerVideoDurationCache[cacheKey]?.let { return it }
         val uri = managerMediaStoreUri(file, true) ?: return ""
-        return try {
+        val duration = try {
             contentResolver.query(uri, arrayOf(MediaStore.Video.Media.DURATION), null, null, null)?.use { cursor ->
-                if (!cursor.moveToFirst()) return ""
-                val seconds = (cursor.getLong(0) / 1000L).coerceAtLeast(0L)
-                String.format(Locale.US, "%d:%02d", seconds / 60L, seconds % 60L)
+                if (!cursor.moveToFirst()) ""
+                else {
+                    val seconds = (cursor.getLong(0) / 1000L).coerceAtLeast(0L)
+                    String.format(Locale.US, "%d:%02d", seconds / 60L, seconds % 60L)
+                }
             }.orEmpty()
         } catch (_: Exception) {
             ""
         }
+        managerVideoDurationCache[cacheKey] = duration
+        return duration
     }
 
     private fun showExtendedTextViewer(file: File, content: String) {
