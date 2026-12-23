@@ -4657,6 +4657,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         line(3f, 12f, 6f, 9f); line(3f, 12f, 6f, 15f); line(21f, 12f, 18f, 9f); line(21f, 12f, 18f, 15f)
                     }
                     "info" -> { circle(12f, 12f, 9.5f); circle(12f, 7.5f, 0.7f); line(12f, 11f, 12f, 17f) }
+                    "archive" -> {
+                        canvas.drawRoundRect(android.graphics.RectF(3f, 6f, 21f, 20f), 2f, 2f, paint)
+                        line(3f, 10f, 21f, 10f); line(9f, 6f, 9f, 10f); line(15f, 6f, 15f, 10f)
+                        line(10f, 14f, 14f, 14f)
+                    }
                     "delete" -> {
                         line(4f, 6f, 20f, 6f); line(9f, 3.5f, 15f, 3.5f)
                         p.moveTo(6f, 7f); p.lineTo(7.2f, 21f); p.lineTo(16.8f, 21f); p.lineTo(18f, 7f); canvas.drawPath(p, paint)
@@ -5495,6 +5500,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                     }.setNegativeButton("Tutup", null)
                 if (folder.isNotEmpty()) builder.setNeutralButton("Ke root") { _, _ -> openFolder("") }
+                builder.setPositiveButton("Ekstrak") { _, _ -> extractManagerArchives(listOf(file)) }
                 builder.show()
             }
             if (headers.isEmpty()) setStatus("Arsip ZIP kosong.") else openFolder("")
@@ -6453,8 +6459,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val isExtractable = selected.any { it.isFile && it.extension.lowercase(Locale.US) in setOf("zip", "apk") }
         val actions = mutableListOf<Triple<String, Int, () -> Unit>>()
         actions += Triple("Kirim", android.R.drawable.ic_menu_send) {
-            val sendable = selected.filter { it.isFile && it.canRead() }
-            if (sendable.isEmpty()) setStatus("Pilih file yang dapat dikirim.")
+            val sendable = selected.filter { it.exists() && it.canRead() }
+            if (sendable.isEmpty()) setStatus("Pilih file atau folder yang dapat dikirim.")
             else {
                 selectedManagerFiles.clear()
                 selectedManagerFiles.addAll(sendable)
@@ -7011,7 +7017,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             copied && deleteManagerFile(source)
                         }
                     } else copyManagerFile(source, target, progressCallback)
-                    if (!success) failed++
+                    if (!success) {
+                        failed++
+                        if (target.exists()) deleteManagerFile(target)
+                    }
                 } catch (_: Exception) {
                     failed++
                 }
