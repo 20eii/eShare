@@ -1,10 +1,13 @@
 package com.eshare.app
 
+import android.content.ContentResolver
+import android.provider.MediaStore
 import java.io.File
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 fun eshareIsHiddenEntry(file: File): Boolean {
     if (file.name.startsWith(".")) return true
@@ -14,12 +17,12 @@ fun eshareIsHiddenEntry(file: File): Boolean {
     return uuidPattern.matches(file.name)
 }
 
-// Statistik folder: jumlah file + total ukuran, dihitung di background dan di-cache.
+// Statistik folder dihitung di background, dibatasi per folder, dan disimpan sampai ada invalidasi.
 object EShareFolderStats {
     private val cache = ConcurrentHashMap<String, Pair<Int, Long>>()
     private val loading: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newFixedThreadPool(2)
 
     fun cached(path: String): Pair<Int, Long>? = cache[path]
 
@@ -46,25 +49,25 @@ object EShareFolderStats {
         }
     }
 
+    fun invalidate(path: String? = null) {
+        if (path == null) cache.clear() else cache.remove(path)
+    }
+
     private fun compute(folder: File): Pair<Int, Long> {
         var count = 0
         var total = 0L
-        val stack = mutableListOf(folder)
-        while (stack.isNotEmpty() && count < 30000) {
-            val current = stack.removeAt(stack.lastIndex)
-            val children = try {
-                current.listFiles()
-            } catch (_: Exception) {
-                null
-            } ?: continue
+        val stack = ArrayDeque<File>()
+        stack.addLast(folder)
+        while (stack.isNotEmpty() && count < 30000 && !Thread.currentThread().isInterrupted) {
+            val current = stack.removeLast()
+            val children = try { current.listFiles() } catch (_: Exception) { null } ?: continue
             for (child in children) {
-                if (count >= 30000) break
+                if (count >= 30000 || Thread.currentThread().isInterrupted) break
                 try {
-                    if (child.isDirectory) {
-                        stack.add(child)
-                    } else if (child.isFile) {
+                    if (child.isDirectory) stack.addLast(child)
+                    else if (child.isFile) {
                         count++
-                        total += child.length()
+                        total += child.length().coerceAtLeast(0L)
                     }
                 } catch (_: Exception) {
                 }
@@ -97,22 +100,18 @@ fun eshareManagerSortName(sortMode: Int): String = when (sortMode) {
     else -> "Nama"
 }
 
-
 /**
- * Katalog file untuk chip kategori di root File Manager.
- * Pemindaian dilakukan di background, mencakup seluruh penyimpanan bersama,
- * dan melewati Android/data serta Android/obb yang dibatasi Android.
+ * Katalog kategori File Manager.
+ * Audio/Photo/Video memakai MediaStore; kategori non-media memakai satu index
+ * rekursif bersama yang dibangun sekali di background dan dipakai lintas kategori.
  */
 object EShareFileCatalog {
-    private data class CachedCatalog(
-        val createdAt: Long,
-        val categories: Map<String, List<File>>
-    )
-    private val cache = ConcurrentHashMap<String, CachedCatalog>()
-    private val pending = HashMap<String, MutableList<() -> Unit>>()
+    private val cache = ConcurrentHashMap<String, ConcurrentHashMap<String, List<File>>>()
+    private val indexExecutor = Executors.newSingleThreadExecutor()
+    private val mediaExecutor = Executors.newFixedThreadPool(2)
     private val pendingLock = Any()
-    private val executor = Executors.newSingleThreadExecutor()
-    private const val CACHE_TTL_MS = 20_000L
+    private val pending = HashMap<String, MutableList<() -> Unit>>()
+    private val indexJobs = ConcurrentHashMap<String, Future<*>>()
 
     private val audio = setOf(
         "mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus",
@@ -179,62 +178,104 @@ object EShareFileCatalog {
         }
     }
 
-    private fun key(root: File) = root.absolutePath
+    private fun rootKey(root: File) = root.absolutePath
 
-    fun cached(root: File, category: String): List<File>? {
-        val entry = cache[key(root)] ?: return null
-        if (System.currentTimeMillis() - entry.createdAt > CACHE_TTL_MS) return null
-        return entry.categories[category] ?: emptyList()
-    }
+    fun cached(root: File, category: String): List<File>? =
+        cache[rootKey(root)]?.get(category)
 
-    /**
-     * Satu traversal untuk seluruh kategori. Permintaan kategori lain saat scan
-     * berjalan ikut menunggu hasil yang sama, bukan memulai traversal kedua.
-     */
-    fun request(root: File, category: String, onReady: () -> Unit) {
+    fun request(root: File, category: String, resolver: ContentResolver, onReady: () -> Unit) {
+        val key = rootKey(root)
         cached(root, category)?.let {
             onReady()
             return
         }
-        val rootKey = key(root)
-        var shouldStart = false
+
+        if (category == "AUDIO" || category == "PHOTO" || category == "VIDEO") {
+            mediaExecutor.execute {
+                val result = queryMedia(resolver, category)
+                cache.getOrPut(key) { ConcurrentHashMap() }[category] = result
+                onReady()
+            }
+            return
+        }
+
+        var startIndex = false
         synchronized(pendingLock) {
-            val callbacks = pending[rootKey]
-            if (callbacks != null) {
-                callbacks.add(onReady)
-            } else {
-                pending[rootKey] = mutableListOf(onReady)
-                shouldStart = true
+            if (cached(root, category) != null) {
+                onReady()
+                return
+            }
+            val callbacks = pending[key]
+            if (callbacks != null) callbacks.add(onReady)
+            else {
+                pending[key] = mutableListOf(onReady)
+                startIndex = true
             }
         }
-        if (!shouldStart) return
-        executor.execute {
-            val result = scanAll(root)
-            cache[rootKey] = CachedCatalog(System.currentTimeMillis(), result)
-            val callbacks = synchronized(pendingLock) { pending.remove(rootKey).orEmpty() }
+        if (!startIndex) return
+
+        val job = indexExecutor.submit {
+            val result = scanNonMedia(root)
+            cache.getOrPut(key) { ConcurrentHashMap() }.putAll(result)
+            val callbacks = synchronized(pendingLock) { pending.remove(key).orEmpty() }
+            indexJobs.remove(key)
             callbacks.forEach { callback -> try { callback() } catch (_: Exception) {} }
         }
+        indexJobs[key] = job
+    }
+
+    private fun queryMedia(resolver: ContentResolver, category: String): List<File> {
+        val collection = when (category) {
+            "AUDIO" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            "PHOTO" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            else -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        }
+        val projection = arrayOf(MediaStore.MediaColumns.DATA)
+        val selection = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            "${MediaStore.MediaColumns.IS_PENDING}=0 AND ${MediaStore.MediaColumns.IS_TRASHED}=0"
+        } else null
+        val files = ArrayList<File>()
+        try {
+            resolver.query(
+                collection,
+                projection,
+                selection,
+                null,
+                "${MediaStore.MediaColumns.DISPLAY_NAME} COLLATE NOCASE ASC"
+            )?.use { cursor ->
+                val pathIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                if (pathIndex >= 0) {
+                    while (cursor.moveToNext() && !Thread.currentThread().isInterrupted) {
+                        val path = cursor.getString(pathIndex) ?: continue
+                        if (path.isNotBlank()) files.add(File(path))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return files
     }
 
     fun invalidate() {
+        indexJobs.values.forEach { it.cancel(true) }
+        indexJobs.clear()
+        synchronized(pendingLock) { pending.clear() }
         cache.clear()
     }
 
-    private fun scanAll(root: File): Map<String, List<File>> {
+    private fun scanNonMedia(root: File): Map<String, List<File>> {
         val results = mutableMapOf<String, MutableList<File>>()
         val stack = ArrayDeque<File>()
         val visited = HashSet<String>()
         stack.addLast(root)
 
-        while (stack.isNotEmpty()) {
+        while (stack.isNotEmpty() && !Thread.currentThread().isInterrupted) {
             val directory = stack.removeLast()
-            val canonical = try { directory.canonicalPath } catch (_: Exception) {
-                directory.absolutePath
-            }
+            val canonical = try { directory.canonicalPath } catch (_: Exception) { directory.absolutePath }
             if (!visited.add(canonical)) continue
-            val children = try { directory.listFiles() } catch (_: SecurityException) { null }
-                ?: continue
+            val children = try { directory.listFiles() } catch (_: SecurityException) { null } ?: continue
             for (child in children) {
+                if (Thread.currentThread().isInterrupted) break
                 try {
                     val name = child.name
                     if (directory.absolutePath == File(root, "Android").absolutePath &&
@@ -242,36 +283,25 @@ object EShareFileCatalog {
                     if (child.isDirectory) {
                         if (child.canRead()) stack.addLast(child)
                     } else if (child.isFile && child.canRead()) {
-                        categoryOf(child)?.let { category ->
-                            results.getOrPut(category) { mutableListOf() }.add(child)
+                        val category = categoryOf(child)
+                        if (category != "AUDIO" && category != "PHOTO" && category != "VIDEO") {
+                            if (category != null) results.getOrPut(category) { mutableListOf() }.add(child)
                         }
-                        // TXT tetap dokumen, tetapi juga tersedia di kategori File
-                        // agar bisa dibuka cepat saat mengedit kode/konfigurasi.
                         if (child.extension.equals("txt", true)) {
                             results.getOrPut("FILE") { mutableListOf() }.add(child)
                         }
                     }
-                } catch (_: SecurityException) {
                 } catch (_: Exception) {
                 }
             }
         }
 
         val comparator = compareBy<File>({ it.name.lowercase(Locale.US) })
-        val docs = results["DOCS"].orEmpty()
-        val docRank = mapOf(
-            "pdf" to 0, "doc" to 1, "docx" to 1,
-            "xls" to 2, "xlsx" to 2, "csv" to 2,
-            "ppt" to 3, "pptx" to 3
-        )
-        results["DOCS"] = docs.sortedWith(
-            compareBy<File>({ docRank[it.extension.lowercase(Locale.US)] ?: 4 })
-                .then(comparator)
+        val docRank = mapOf("pdf" to 0, "doc" to 1, "docx" to 1, "xls" to 2, "xlsx" to 2, "csv" to 2, "ppt" to 3, "pptx" to 3)
+        results["DOCS"] = results["DOCS"].orEmpty().sortedWith(
+            compareBy<File>({ docRank[it.extension.lowercase(Locale.US)] ?: 4 }).then(comparator)
         ).toMutableList()
-        val archiveRank = listOf(
-            ".zip", ".rar", ".7z", ".tar", ".tar.gz", ".tgz",
-            ".tar.bz2", ".tar.xz", ".gz", ".iso"
-        )
+        val archiveRank = listOf(".zip", ".rar", ".7z", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".gz", ".iso")
         results["ARCHIVE"] = results["ARCHIVE"].orEmpty().sortedWith(
             compareBy<File>({ file ->
                 val lower = file.name.lowercase(Locale.US)
