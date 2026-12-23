@@ -4100,12 +4100,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
                 fun createGridTile(file: File, dimmed: Boolean): View {
                     val selected = selectedManagerFiles.contains(file)
+                    val tileMargin = if (columns == 2) 6 else 5
                     val tileFrame = FrameLayout(this@MainActivity).apply {
                         clipChildren = false
                         clipToPadding = false
-                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
-                            setMargins(eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5))
-                        }
+                        minimumHeight = eshareDp(tileHeightDp + tileMargin * 2)
                     }
                     val tile = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
@@ -4118,7 +4117,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         )
                         isClickable = true
                         isFocusable = true
-                        layoutParams = FrameLayout.LayoutParams(-1, -1)
+                        layoutParams = FrameLayout.LayoutParams(-1, -1).apply {
+                            setMargins(eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin))
+                        }
                     }
                     val visual = FrameLayout(this@MainActivity).apply {
                         background = eshareRounded(Color.parseColor("#17251E"), 11)
@@ -4237,8 +4238,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         tileFrame.addView(check, FrameLayout.LayoutParams(
                             eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
                         ).apply {
-                            topMargin = eshareDp(-7)
-                            marginEnd = eshareDp(-7)
+                            topMargin = 0
+                            marginEnd = 0
                         })
                     }
                     tile.setOnClickListener {
