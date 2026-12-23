@@ -8,6 +8,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 
 fun eshareIsHiddenEntry(file: File): Boolean {
     if (file.name.startsWith(".")) return true
@@ -111,6 +112,7 @@ object EShareFileCatalog {
     private val mediaExecutor = Executors.newFixedThreadPool(2)
     private val pendingLock = Any()
     private val pending = HashMap<String, MutableList<() -> Unit>>()
+    private val mediaPending = HashMap<String, MutableList<() -> Unit>>()
     private val indexJobs = ConcurrentHashMap<String, Future<*>>()
 
     private val audio = setOf(
@@ -191,10 +193,23 @@ object EShareFileCatalog {
         }
 
         if (category == "AUDIO" || category == "PHOTO" || category == "VIDEO") {
-            mediaExecutor.execute {
-                val result = queryMedia(resolver, category)
-                cache.getOrPut(key) { ConcurrentHashMap() }[category] = result
-                onReady()
+            val mediaKey = "$key|$category"
+            synchronized(pendingLock) {
+                if (cached(root, category) != null) {
+                    onReady()
+                    return
+                }
+                val callbacks = mediaPending[mediaKey]
+                if (callbacks != null) callbacks.add(onReady)
+                else {
+                    mediaPending[mediaKey] = mutableListOf(onReady)
+                    mediaExecutor.execute {
+                        val result = queryMedia(resolver, category)
+                        cache.getOrPut(key) { ConcurrentHashMap() }[category] = result
+                        val ready = synchronized(pendingLock) { mediaPending.remove(mediaKey).orEmpty() }
+                        ready.forEach { callback -> try { callback() } catch (_: Exception) {} }
+                    }
+                }
             }
             return
         }
@@ -214,14 +229,18 @@ object EShareFileCatalog {
         }
         if (!startIndex) return
 
-        val job = indexExecutor.submit {
+        val task = FutureTask<Unit>({
             val result = scanNonMedia(root)
-            cache.getOrPut(key) { ConcurrentHashMap() }.putAll(result)
-            val callbacks = synchronized(pendingLock) { pending.remove(key).orEmpty() }
+            if (!Thread.currentThread().isInterrupted) {
+                cache.getOrPut(key) { ConcurrentHashMap() }.putAll(result)
+                val callbacks = synchronized(pendingLock) { pending.remove(key).orEmpty() }
+                callbacks.forEach { callback -> try { callback() } catch (_: Exception) {} }
+            }
             indexJobs.remove(key)
-            callbacks.forEach { callback -> try { callback() } catch (_: Exception) {} }
-        }
-        indexJobs[key] = job
+            Unit
+        })
+        indexJobs[key] = task
+        indexExecutor.execute(task)
     }
 
     private fun queryMedia(resolver: ContentResolver, category: String): List<File> {
@@ -259,7 +278,10 @@ object EShareFileCatalog {
     fun invalidate() {
         indexJobs.values.forEach { it.cancel(true) }
         indexJobs.clear()
-        synchronized(pendingLock) { pending.clear() }
+        synchronized(pendingLock) {
+            pending.clear()
+            mediaPending.clear()
+        }
         cache.clear()
     }
 
