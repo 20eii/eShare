@@ -1763,6 +1763,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     // ---------- File Manager helpers ----------
 
+    private fun invalidateManagerIndexes() {
+        EShareFileCatalog.invalidate()
+        EShareFolderStats.invalidate()
+    }
+
     private fun requestFolderStats(file: File) {
         EShareFolderStats.request(file) { stats ->
             runOnUiThread {
@@ -4995,7 +5000,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (file.exists()) setStatus("Nama file sudah digunakan.")
                     else {
                         try {
-                            if (file.createNewFile()) showTextFileEditor(file, "")
+                            if (file.createNewFile()) { invalidateManagerIndexes(); showTextFileEditor(file, "") }
                             else setStatus("File tidak dapat dibuat.")
                         } catch (e: Exception) {
                             setStatus("Gagal membuat file: ${e.message}")
@@ -5758,7 +5763,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 } else {
                     val folder = File(managerDirectory, name)
                     if (folder.exists()) setStatus("Nama folder sudah digunakan.")
-                    else if (folder.mkdir()) showFileManager()
+                    else if (folder.mkdir()) { invalidateManagerIndexes(); showFileManager() }
                     else setStatus("Folder tidak dapat dibuat.")
                 }
             }.show()
@@ -6134,6 +6139,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val target = File(file.parentFile, name)
                     if (target.exists()) setStatus("Nama tersebut sudah digunakan.")
                     else if (file.renameTo(target)) {
+                        invalidateManagerIndexes()
                         selectedManagerFiles.remove(file)
                         showFileManager()
                     } else setStatus("Gagal mengganti nama. Periksa izin penyimpanan.")
@@ -6241,6 +6247,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 ui.ring.progressValue = 100
                 ui.percent.text = "100%"
                 ui.dialog.dismiss()
+                invalidateManagerIndexes()
                 if (onComplete != null) {
                     if (failed == 0) onComplete() else setStatus("$failed item gagal dihapus. Periksa izin penyimpanan.")
                 } else {
@@ -6327,6 +6334,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 managerClipboard = emptyList()
                 managerClipboardMove = false
                 selectedManagerFiles.clear()
+                invalidateManagerIndexes()
                 setStatus(if (failed == 0) "Operasi file selesai." else "$failed item gagal diproses.")
                 showFileManager()
             }
