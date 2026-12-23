@@ -3019,6 +3019,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 managerSearchVisible = !managerSearchVisible
                 if (!managerSearchVisible) managerSearchQuery = ""
                 showFileManager()
+                if (managerSearchVisible) {
+                    searchInput.requestFocus()
+                    ViewCompat.getWindowInsetsController(searchInput)?.show(WindowInsetsCompat.Type.ime())
+                }
             }
         })
         root.addView(header)
@@ -6450,7 +6454,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         if (selected.isEmpty()) return
         val single = selected.singleOrNull()
         val isApk = single?.isFile == true && single.extension.equals("apk", true)
-        val isZip = selected.any { it.isFile && it.extension.equals("zip", true) }
+        val isExtractable = selected.any { it.isFile && it.extension.lowercase(Locale.US) in setOf("zip", "apk") }
         val actions = mutableListOf<Triple<String, Int, () -> Unit>>()
         actions += Triple("Kirim", android.R.drawable.ic_menu_send) {
             val sendable = selected.filter { it.isFile && it.canRead() }
@@ -6467,26 +6471,28 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (isApk) showApkContents(single) else openManagerFile(single)
             }
             if (isApk) actions += Triple("Install", android.R.drawable.ic_menu_upload) { installManagerApk(single) }
-            if (isApk || isZip) actions += Triple("Ekstrak", android.R.drawable.ic_menu_sort_by_size) {
-                extractManagerArchives(selected)
+            if (isExtractable) actions += Triple("Ekstrak", android.R.drawable.ic_menu_sort_by_size) {
+                extractManagerArchives(selected.filter { it.isFile && it.extension.lowercase(Locale.US) in setOf("zip", "apk") })
             }
             if (isManagerTextFile(single)) actions += Triple("Edit teks", android.R.drawable.ic_menu_edit) {
                 showTextFileViewer(single)
             }
-        } else if (isZip) {
-            actions += Triple("Ekstrak", android.R.drawable.ic_menu_sort_by_size) { extractManagerArchives(selected) }
+        } else if (isExtractable) {
+            actions += Triple("Ekstrak", android.R.drawable.ic_menu_sort_by_size) {
+                extractManagerArchives(selected.filter { it.isFile && it.extension.lowercase(Locale.US) in setOf("zip", "apk") })
+            }
         }
         actions += Triple("Kompres", android.R.drawable.ic_menu_save) { compressManagerItems(selected) }
         actions += Triple("Salin", R.drawable.eshare_editor_copy) {
             managerClipboard = selected
             managerClipboardMove = false
-            setStatus("${selected.size} item siap disalin. Buka folder tujuan lalu pilih Tempel Salinan.")
+            setStatus("${selected.size} item siap disalin. Buka folder tujuan lalu pilih Tempel.")
             showFileManager()
         }
         actions += Triple("Potong", android.R.drawable.ic_menu_crop) {
             managerClipboard = selected
             managerClipboardMove = true
-            setStatus("${selected.size} item siap dipindahkan. Buka folder tujuan lalu pilih Tempel Potong.")
+            setStatus("${selected.size} item siap dipindahkan. Buka folder tujuan lalu pilih Tempel.")
             showFileManager()
         }
         if (single != null) actions += Triple("Ganti nama", android.R.drawable.ic_menu_edit) { showRenameDialog(single) }
