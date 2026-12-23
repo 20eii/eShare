@@ -3616,7 +3616,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             val actionItems = listOf(
                 Triple("Bagikan", android.R.drawable.ic_menu_share, Color.parseColor("#E7F0EA")),
-                Triple("Salin", android.R.drawable.ic_menu_copy, Color.parseColor("#E7F0EA")),
+                Triple("Salin", R.drawable.eshare_editor_copy, Color.parseColor("#E7F0EA")),
                 Triple("Pindah", android.R.drawable.ic_menu_directions, Color.parseColor("#E7F0EA")),
                 Triple("Detail", android.R.drawable.ic_menu_info_details, Color.parseColor("#E7F0EA")),
                 Triple("Hapus", android.R.drawable.ic_menu_delete, Color.parseColor("#FDA4AF"))
