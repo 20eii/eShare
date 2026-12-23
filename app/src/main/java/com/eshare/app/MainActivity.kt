@@ -6916,15 +6916,36 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
+    private fun managerPathExists(file: File): Boolean =
+        try { java.nio.file.Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }
+        catch (_: Exception) { file.exists() }
+
     private fun managerTreeBytes(file: File): Long {
-        if (!file.exists()) return 0L
-        if (file.isFile) return file.length().coerceAtLeast(0L)
-        return file.listFiles()?.sumOf { managerTreeBytes(it) } ?: 0L
+        val visited = HashSet<String>()
+        fun measure(node: File): Long {
+            if (!managerPathExists(node)) return 0L
+            if (java.nio.file.Files.isSymbolicLink(node.toPath())) return 0L
+            val canonical = try { node.canonicalPath } catch (_: Exception) { node.absolutePath }
+            if (!visited.add(canonical)) return 0L
+            if (!node.isDirectory) return if (node.isFile) node.length().coerceAtLeast(0L) else 0L
+            val children = try { node.listFiles() } catch (_: Exception) { null } ?: return 0L
+            return children.sumOf { measure(it) }
+        }
+        return measure(file)
     }
 
     private fun managerTreeEntryCount(file: File): Int {
-        if (!file.exists()) return 0
-        return 1 + if (file.isDirectory) file.listFiles()?.sumOf { managerTreeEntryCount(it) } ?: 0 else 0
+        val visited = HashSet<String>()
+        fun count(node: File): Int {
+            if (!managerPathExists(node)) return 0
+            if (java.nio.file.Files.isSymbolicLink(node.toPath())) return 1
+            val canonical = try { node.canonicalPath } catch (_: Exception) { node.absolutePath }
+            if (!visited.add(canonical)) return 0
+            if (!node.isDirectory) return 1
+            val children = try { node.listFiles() } catch (_: Exception) { null } ?: return 1
+            return 1 + children.sumOf { count(it) }
+        }
+        return count(file)
     }
 
     private fun startManagerDelete(items: List<File>, onComplete: (() -> Unit)? = null) {
@@ -6967,13 +6988,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun deleteManagerFile(file: File, onDeleted: (() -> Unit)? = null): Boolean {
-        if (file.isDirectory) {
-            val children = file.listFiles() ?: return false
-            for (child in children) if (!deleteManagerFile(child, onDeleted)) return false
+        return try {
+            val path = file.toPath()
+            // Jangan mengikuti symbolic link: hapus link-nya saja, bukan targetnya.
+            if (!java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true
+            if (!java.nio.file.Files.isSymbolicLink(path) && file.isDirectory) {
+                val children = file.listFiles() ?: return false
+                for (child in children) if (!deleteManagerFile(child, onDeleted)) return false
+            }
+            val deleted = java.nio.file.Files.deleteIfExists(path)
+            if (deleted) onDeleted?.invoke()
+            deleted || !java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        } catch (_: Exception) {
+            false
         }
-        val deleted = file.delete()
-        if (deleted) onDeleted?.invoke()
-        return deleted
     }
 
     private fun cancelManagerClipboard() {
@@ -6988,55 +7016,72 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val sources = managerClipboard.toList()
         val moveItems = managerClipboardMove
         if (sources.isEmpty()) return
+        val destination = managerDirectory
         val ui = showManagerOperationProgress(if (moveItems) "Memindahkan file" else "Menyalin file", "Memeriksa ${sources.size} item…")
         Thread {
             val totalBytes = sources.sumOf { managerTreeBytes(it) }.coerceAtLeast(1L)
             var copiedBytes = 0L
             var failed = 0
+            var preservedCopies = 0
             sources.forEach { source ->
-                if (!source.exists()) {
+                if (!managerPathExists(source)) {
                     failed++
                     return@forEach
                 }
+                var target: File? = null
+                var keepTargetOnFailure = false
                 try {
-                    val originalTarget = File(managerDirectory, source.name)
-                    if (originalTarget.canonicalPath == source.canonicalPath ||
-                        originalTarget.canonicalPath.startsWith(source.canonicalPath + File.separator)) {
+                    val sourceCanonical = source.canonicalFile
+                    val destinationCanonical = destination.canonicalFile
+                    if (destinationCanonical.path == sourceCanonical.path ||
+                        destinationCanonical.path.startsWith(sourceCanonical.path + File.separator)) {
                         failed++
                         return@forEach
                     }
-                    var target = originalTarget
-                    if (target.exists()) {
+                    val originalTarget = File(destination, source.name)
+                    var candidate = originalTarget
+                    if (managerPathExists(candidate)) {
                         val extension = if (source.isFile) source.extension else ""
                         val baseName = if (extension.isNotEmpty()) source.name.substringBeforeLast('.') else source.name
                         var suffix = 1
                         do {
                             val candidateName = if (extension.isNotEmpty()) "$baseName ($suffix).$extension" else "$baseName ($suffix)"
-                            target = File(managerDirectory, candidateName)
+                            candidate = File(destination, candidateName)
                             suffix++
-                        } while (target.exists() && suffix < 10000)
-                        if (target.exists()) { failed++; return@forEach }
+                        } while (managerPathExists(candidate) && suffix < 10000)
+                        if (managerPathExists(candidate)) { failed++; return@forEach }
                     }
+                    target = candidate
                     val progressCallback: (Long) -> Unit = { delta ->
                         copiedBytes = (copiedBytes + delta).coerceAtMost(totalBytes)
                         updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt(), "Memproses ${source.name}")
                     }
                     val success = if (moveItems) {
-                        if (source.renameTo(target)) {
-                            copiedBytes = (copiedBytes + managerTreeBytes(target)).coerceAtMost(totalBytes)
+                        if (source.renameTo(candidate)) {
+                            copiedBytes = (copiedBytes + managerTreeBytes(candidate)).coerceAtMost(totalBytes)
                             updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt(), "Memindahkan ${source.name}")
                             true
                         } else {
-                            val copied = copyManagerFile(source, target, progressCallback)
-                            copied && deleteManagerFile(source)
+                            val copied = copyManagerFile(source, candidate, progressCallback)
+                            if (!copied) false
+                            else if (deleteManagerFile(source)) true
+                            else {
+                                // Penghapusan sumber bisa parsial. Pertahankan salinan lengkap
+                                // agar data yang tersisa tidak ikut hilang.
+                                keepTargetOnFailure = true
+                                preservedCopies++
+                                false
+                            }
                         }
-                    } else copyManagerFile(source, target, progressCallback)
+                    } else copyManagerFile(source, candidate, progressCallback)
                     if (!success) {
                         failed++
-                        if (target.exists()) deleteManagerFile(target)
+                        if (!keepTargetOnFailure && managerPathExists(candidate)) deleteManagerFile(candidate)
                     }
                 } catch (_: Exception) {
                     failed++
+                    val cleanup = target
+                    if (!keepTargetOnFailure && cleanup != null && managerPathExists(cleanup)) deleteManagerFile(cleanup)
                 }
             }
             runOnUiThread {
@@ -7048,35 +7093,60 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 managerClipboardMove = false
                 selectedManagerFiles.clear()
                 invalidateManagerIndexes()
-                setStatus(if (failed == 0) "Operasi file selesai." else "$failed item gagal diproses.")
+                val message = when {
+                    failed == 0 -> "Operasi file selesai."
+                    preservedCopies > 0 -> "$failed item gagal dipindahkan; salinan cadangan dipertahankan di tujuan ($preservedCopies item). Periksa sumber dan tujuan."
+                    else -> "$failed item gagal diproses."
+                }
+                setStatus(message)
                 showFileManager()
             }
         }.start()
     }
 
-    private fun copyManagerFile(source: File, target: File, onBytesCopied: ((Long) -> Unit)? = null): Boolean {
-        return try {
-            if (source.isDirectory) {
-                if (!target.mkdir()) return false
-                val children = source.listFiles() ?: return false
-                children.all { copyManagerFile(it, File(target, it.name), onBytesCopied) }
-            } else {
-                source.inputStream().buffered().use { input ->
-                    target.outputStream().buffered().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            onBytesCopied?.invoke(read.toLong())
+    private fun copyManagerFile(
+        source: File,
+        target: File,
+        onBytesCopied: ((Long) -> Unit)? = null
+    ): Boolean {
+        val visited = HashSet<String>()
+        fun copyNode(from: File, to: File): Boolean {
+            return try {
+                val fromPath = from.toPath()
+                if (!java.nio.file.Files.exists(fromPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false
+                // Menolak symlink secara eksplisit untuk mencegah traversal di luar sumber.
+                if (java.nio.file.Files.isSymbolicLink(fromPath)) return false
+                val canonical = from.canonicalPath
+                if (!visited.add(canonical)) return false
+                if (from.isDirectory) {
+                    if (!to.mkdir()) return false
+                    val children = from.listFiles() ?: return false
+                    for (child in children) {
+                        if (!copyNode(child, File(to, child.name))) return false
+                    }
+                    true
+                } else if (from.isFile) {
+                    from.inputStream().buffered().use { input ->
+                        to.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                output.write(buffer, 0, read)
+                                onBytesCopied?.invoke(read.toLong())
+                            }
+                            output.flush()
                         }
                     }
-                }
-                true
+                    to.isFile && to.length() == from.length()
+                } else false
+            } catch (_: Exception) {
+                false
             }
-        } catch (_: Exception) {
-            false
         }
+        val copied = copyNode(source, target)
+        if (!copied && managerPathExists(target)) deleteManagerFile(target)
+        return copied
     }
 
     private fun pruneSharingHistory() {
