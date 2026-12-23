@@ -2889,6 +2889,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun showFileManager() {
+        captureManagerScrollState()
         stopSharingOrbitAnimation()
         val muted = Color.parseColor("#8FA69B")
         val accent = Color.parseColor("#1ED39A")
@@ -3548,6 +3549,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
         val renderItems = mutableListOf<Triple<Long, Boolean, () -> View>>()
         val list = androidx.recyclerview.widget.RecyclerView(this).apply {
+            tag = "eshare-manager-list"
             layoutManager = if (managerDisplayMode == 0) {
                 androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity)
             } else {
@@ -3567,10 +3569,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             clipToPadding = false
             setPadding(0, eshareDp(6), 0, eshareDp(10))
             setBackgroundColor(Color.parseColor("#0D1512"))
+            setItemViewCacheSize(0)
+            recycledViewPool.setMaxRecycledViews(0, 0)
+            recycledViewPool.setMaxRecycledViews(1, 0)
+            itemAnimator = null
             adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
-                init { setHasStableIds(true) }
+                init { setHasStableIds(false) }
                 override fun getItemCount(): Int = renderItems.size
-                override fun getItemId(position: Int): Long = renderItems[position].first
                 override fun getItemViewType(position: Int): Int =
                     if (renderItems[position].second) 1 else 0
                 override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder {
@@ -3582,8 +3587,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
                     val frame = holder.itemView as FrameLayout
+                    frame.animate().cancel()
+                    frame.clearAnimation()
                     frame.removeAllViews()
-                    frame.addView(renderItems[position].third(), FrameLayout.LayoutParams(-1, -2))
+                    val content = renderItems[position].third()
+                    disableManagerItemTransitions(content)
+                    frame.addView(content, FrameLayout.LayoutParams(-1, -2))
+                    disableManagerItemTransitions(frame)
+                }
+
+                override fun onViewRecycled(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder) {
+                    holder.itemView.animate().cancel()
+                    holder.itemView.clearAnimation()
+                    (holder.itemView as? ViewGroup)?.removeAllViews()
+                    super.onViewRecycled(holder)
                 }
             }
             addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
@@ -4379,7 +4396,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
             }
+            list.stopScroll()
+            list.itemAnimator = null
+            list.recycledViewPool.clear()
             list.adapter?.notifyDataSetChanged()
+            list.requestLayout()
             if (managerScrollPosition > 0 || managerScrollAnchorKey != null) {
                 list.post {
                     val anchorIndex = managerScrollAnchorKey?.toLongOrNull()?.let { id ->
@@ -4388,6 +4409,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (anchorIndex in renderItems.indices) {
                         (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
                             ?.scrollToPositionWithOffset(anchorIndex, managerScrollOffset)
+                        list.post {
+                            (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
+                                ?.scrollToPositionWithOffset(anchorIndex, managerScrollOffset)
+                        }
                     }
                 }
             }
@@ -4457,6 +4482,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }
         disableTransitions(root)
+        list.itemAnimator = null
         screenHost.removeAllViews()
         applyAppTypography(root)
         root.alpha = 1f
@@ -4495,7 +4521,39 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun isManagerSelectionMode(): Boolean =
-        sendSelectionMode || selectedPaths.isNotEmpty()
+        sendSelectionMode || selectedPaths.isNotEmpty() || selectedManagerFiles.isNotEmpty()
+
+    private fun disableManagerItemTransitions(view: View) {
+        view.animate().cancel()
+        view.clearAnimation()
+        view.alpha = 1f
+        view.translationX = 0f
+        view.translationY = 0f
+        view.setHasTransientState(false)
+        if (view is ViewGroup) {
+            view.layoutTransition = null
+            for (index in 0 until view.childCount) {
+                disableManagerItemTransitions(view.getChildAt(index))
+            }
+        }
+    }
+
+    private fun captureManagerScrollState() {
+        if (!::screenHost.isInitialized) return
+        val currentRoot = screenHost.getChildAt(0) as? ViewGroup ?: return
+        val currentList = currentRoot.findViewWithTag<androidx.recyclerview.widget.RecyclerView>(
+            "eshare-manager-list"
+        ) ?: return
+        val manager = currentList.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return
+        val position = manager.findFirstVisibleItemPosition()
+        if (position == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return
+        managerScrollPosition = position.coerceAtLeast(0)
+        managerScrollOffset = manager.findViewByPosition(position)?.top ?: managerScrollOffset
+        managerScrollAnchorKey = currentList.adapter?.getItemId(position)
+            ?.takeIf { it != androidx.recyclerview.widget.RecyclerView.NO_ID }
+            ?.toString()
+            ?: managerScrollAnchorKey
+    }
 
     private fun toggleManagerFileSelection(file: File) {
         if (selectedManagerFiles.contains(file)) selectedManagerFiles.remove(file)
