@@ -5182,11 +5182,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteManagerFile(file: File): Boolean {
-        if (file.isDirectory) {
-            val children = file.listFiles() ?: return false
-            for (child in children) if (!deleteManagerFile(child)) return false
+        return try {
+            val path = file.toPath()
+            if (!java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true
+
+            // Jangan pernah mengikuti symbolic link saat menghapus folder.
+            if (!java.nio.file.Files.isSymbolicLink(path) &&
+                java.nio.file.Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            ) {
+                val children = file.listFiles() ?: return false
+                for (child in children) {
+                    if (!deleteManagerFile(child)) return false
+                }
+            }
+            java.nio.file.Files.deleteIfExists(path) ||
+                !java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        } catch (_: Exception) {
+            false
         }
-        return file.delete()
     }
 
     private fun cancelManagerClipboard() {
@@ -5222,18 +5235,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun copyManagerFile(source: File, target: File): Boolean {
+        val sourcePath = source.toPath()
+        val targetPath = target.toPath()
         return try {
-            if (source.isDirectory) {
+            // Tolak symbolic link agar operasi tidak keluar dari pohon sumber.
+            if (!java.nio.file.Files.exists(sourcePath, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                java.nio.file.Files.isSymbolicLink(sourcePath)
+            ) return false
+
+            val copied = if (java.nio.file.Files.isDirectory(
+                    sourcePath, java.nio.file.LinkOption.NOFOLLOW_LINKS
+                )
+            ) {
                 if (!target.mkdir()) return false
                 val children = source.listFiles() ?: return false
-                children.all { copyManagerFile(it, File(target, it.name)) }
-            } else {
+                children.all { child -> copyManagerFile(child, File(target, child.name)) }
+            } else if (java.nio.file.Files.isRegularFile(
+                    sourcePath, java.nio.file.LinkOption.NOFOLLOW_LINKS
+                )
+            ) {
                 source.inputStream().buffered().use { input ->
-                    target.outputStream().buffered().use { output -> input.copyTo(output) }
+                    java.nio.file.Files.newOutputStream(
+                        targetPath,
+                        java.nio.file.StandardOpenOption.CREATE_NEW,
+                        java.nio.file.StandardOpenOption.WRITE
+                    ).buffered().use { output -> input.copyTo(output) }
                 }
-                true
-            }
+                target.isFile && target.length() == source.length()
+            } else false
+
+            if (!copied && java.nio.file.Files.exists(
+                    targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS
+                )
+            ) deleteManagerFile(target)
+            copied
         } catch (_: Exception) {
+            try {
+                if (java.nio.file.Files.exists(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    deleteManagerFile(target)
+                }
+            } catch (_: Exception) {}
             false
         }
     }

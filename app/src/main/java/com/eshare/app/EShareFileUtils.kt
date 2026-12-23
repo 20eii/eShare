@@ -50,24 +50,30 @@ object EShareFolderStats {
         var count = 0
         var total = 0L
         val stack = mutableListOf(folder)
+        val visited = HashSet<String>()
         while (stack.isNotEmpty() && count < 30000) {
             val current = stack.removeAt(stack.lastIndex)
-            val children = try {
-                current.listFiles()
-            } catch (_: Exception) {
-                null
-            } ?: continue
-            for (child in children) {
-                if (count >= 30000) break
-                try {
-                    if (child.isDirectory) {
-                        stack.add(child)
-                    } else if (child.isFile) {
-                        count++
-                        total += child.length()
+            try {
+                val currentPath = current.toPath()
+                if (java.nio.file.Files.isSymbolicLink(currentPath)) continue
+                val canonical = current.canonicalPath
+                if (!visited.add(canonical)) continue
+                val children = current.listFiles() ?: continue
+                for (child in children) {
+                    if (count >= 30000) break
+                    try {
+                        val childPath = child.toPath()
+                        if (java.nio.file.Files.isSymbolicLink(childPath)) continue
+                        if (java.nio.file.Files.isDirectory(childPath)) {
+                            stack.add(child)
+                        } else if (java.nio.file.Files.isRegularFile(childPath)) {
+                            count++
+                            total += child.length().coerceAtLeast(0L)
+                        }
+                    } catch (_: Exception) {
                     }
-                } catch (_: Exception) {
                 }
+            } catch (_: Exception) {
             }
         }
         return Pair(count, total)
