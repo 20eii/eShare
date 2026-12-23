@@ -3009,6 +3009,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         })
         root.addView(header)
+        val normalHeaderCollapseViews = mutableListOf<View>(header)
 
         // Breadcrumb: Penyimpanan › Download › ...
         val breadcrumbScroll = HorizontalScrollView(this).apply {
@@ -3116,6 +3117,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             root.addView(quickAccessLabel)
             selectionHiddenViews.add(quickAccessLabel)
+            normalHeaderCollapseViews.add(quickAccessLabel)
             val categoryChipsScroll = makeChipScroll()
             val categoryChips = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -3146,6 +3148,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             categoryChipsScroll.addView(categoryChips)
             root.addView(categoryChipsScroll)
             selectionHiddenViews.add(categoryChipsScroll)
+            normalHeaderCollapseViews.add(categoryChipsScroll)
             revealActiveChip(categoryChipsScroll, categoryChips)
 
             // Ringkasan kapasitas penyimpanan internal, selalu dihitung dari volume perangkat.
@@ -3325,6 +3328,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             root.addView(storageInfo)
             selectionHiddenViews.add(storageInfo)
+            normalHeaderCollapseViews.add(storageInfo)
         }
 
         // Search bar, diisi setelah renderList terdefinisi.
@@ -3448,6 +3452,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         sectionHeader.addView(createToolbarButton)
         pillHeaderForTouch = null
         root.addView(sectionHeader)
+        normalHeaderCollapseViews.add(sectionHeader)
 
         // Segmented control selalu terlihat; pergantian mode hanya mengubah presentasi.
         val viewSegment = LinearLayout(this).apply {
@@ -3590,6 +3595,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         // Stable key is encoded in the item ID; preserve the visible entry
                         // when selection headers or grid column count changes adapter positions.
                         item.first.toString()
+                    }
+                    if (!isManagerSelectionMode()) {
+                        val collapse = dy > 0 && managerScrollPosition > 0
+                        normalHeaderCollapseViews.forEach { view ->
+                            val target = if (collapse) View.GONE else View.VISIBLE
+                            if (view.visibility != target) view.visibility = target
+                        }
                     }
                 }
             })
@@ -3798,11 +3810,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 else -> ""
             }
             val folderCount = filtered.count { it.isDirectory }
+            val fileCount = filtered.count { it.isFile }
             sectionCountText.visibility = if (managerExpandedPill == null) View.VISIBLE else View.GONE
             sectionCountText.text = when {
                 categoryScanPending -> "Memindai seluruh penyimpanan…"
-                else -> "${folderCount} folder • Menyortir: ${eshareManagerSortName(managerSortMode)}" +
-                    if (activeCategoryLabel.isNotBlank()) " • $activeCategoryLabel" else ""
+                else -> buildString {
+                    if (folderCount > 0) append("$folderCount folder")
+                    if (fileCount > 0) {
+                        if (isNotEmpty()) append(" • ")
+                        append("$fileCount file")
+                    }
+                    if (isEmpty()) append("Kosong")
+                    if (activeCategoryLabel.isNotBlank()) append(" • $activeCategoryLabel")
+                    append(" • Menyortir: ${eshareManagerSortName(managerSortMode)}")
+                }
             }
 
             fun createRow(file: File, index: Int, dimmed: Boolean): View {
@@ -3960,14 +3981,46 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         marginEnd = eshareDp(10)
                     })
                 }
-                val fileIconView: View = if (file.isDirectory) {
-                    createManagerFolderIcon(40)
+                if (isManagerMediaFile(file)) {
+                    val mediaVisual = FrameLayout(this).apply {
+                        background = eshareRounded(Color.parseColor("#17251E"), 9)
+                        clipToOutline = true
+                    }
+                    val mediaThumbnail = ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        contentDescription = "Pratinjau ${file.name}"
+                        setBackgroundColor(Color.parseColor("#17251E"))
+                    }
+                    mediaVisual.addView(mediaThumbnail, FrameLayout.LayoutParams(-1, -1))
+                    loadManagerMediaThumbnail(file, mediaThumbnail, eshareDp(96))
+                    if (isManagerVideoFile(file)) {
+                        val play = eshareUiLabel("▶", 10f, Color.WHITE, true).apply {
+                            gravity = Gravity.CENTER
+                            background = eshareRounded(Color.parseColor("#99000000"), 20)
+                            setPadding(eshareDp(4), eshareDp(2), eshareDp(4), eshareDp(2))
+                        }
+                        mediaVisual.addView(play, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                        val duration = eshareUiLabel("", 8f, Color.WHITE, true).apply {
+                            gravity = Gravity.CENTER
+                            visibility = View.GONE
+                            setPadding(eshareDp(4), eshareDp(1), eshareDp(4), eshareDp(1))
+                            background = eshareRounded(Color.parseColor("#CC000000"), 5)
+                        }
+                        mediaVisual.addView(duration, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                            setMargins(0, 0, eshareDp(3), eshareDp(3))
+                        })
+                        loadManagerVideoDuration(file, duration)
+                    }
+                    row.addView(mediaVisual, LinearLayout.LayoutParams(eshareDp(48), eshareDp(48)).apply {
+                        marginEnd = eshareDp(10)
+                    })
                 } else {
-                    createManagerFileIcon(file, 40)
+                    val fileIconView = if (file.isDirectory) createManagerFolderIcon(40)
+                        else createManagerFileIcon(file, 40)
+                    row.addView(fileIconView, LinearLayout.LayoutParams(eshareDp(40), eshareDp(40)).apply {
+                        marginEnd = eshareDp(10)
+                    })
                 }
-                row.addView(fileIconView, LinearLayout.LayoutParams(eshareDp(40), eshareDp(40)).apply {
-                    marginEnd = eshareDp(10)
-                })
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(eshareUiLabel(file.name, 12.5f, Color.WHITE, true).apply {
                     maxLines = 1
@@ -4168,9 +4221,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val visual = FrameLayout(this@MainActivity).apply {
                         background = eshareRounded(Color.parseColor("#17251E"), 11)
                         clipToOutline = true
-                        layoutParams = LinearLayout.LayoutParams(eshareDp(imageHeightDp), eshareDp(imageHeightDp)).apply {
-                            gravity = Gravity.CENTER_HORIZONTAL
-                            bottomMargin = eshareDp(if (columns == 2) 4 else 4)
+                        layoutParams = if (columns == 2 && isManagerMediaFile(file)) {
+                            LinearLayout.LayoutParams(-1, eshareDp(76)).apply { bottomMargin = eshareDp(4) }
+                        } else {
+                            LinearLayout.LayoutParams(eshareDp(imageHeightDp), eshareDp(imageHeightDp)).apply {
+                                gravity = Gravity.CENTER_HORIZONTAL
+                                bottomMargin = eshareDp(4)
+                            }
                         }
                     }
                     if (isManagerMediaFile(file)) {
