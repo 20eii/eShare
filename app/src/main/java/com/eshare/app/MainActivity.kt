@@ -3874,28 +3874,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
 
                 if (isManagerSelectionMode()) {
-                    row.addView(TextView(this).apply {
-                        text = if (isSelected) "✓" else ""
-                        gravity = Gravity.CENTER
-                        textSize = 12f
-                        setTextColor(Color.parseColor("#04241A"))
-                        typeface = Typeface.DEFAULT_BOLD
+                    row.addView(FrameLayout(this).apply {
                         background = GradientDrawable().apply {
                             shape = GradientDrawable.OVAL
-                            if (isSelected) {
-                                setColor(accent)
-                            } else {
+                            if (isSelected) setColor(accent)
+                            else {
                                 setColor(Color.TRANSPARENT)
                                 setStroke(eshareDp(1), Color.parseColor("#3D5247"))
                             }
                         }
                         isClickable = true
                         isFocusable = true
-                        contentDescription = if (isSelected) "Batalkan pilihan ${file.name}"
-                        else "Pilih ${file.name}"
-                        layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)).apply {
+                        contentDescription = if (isSelected) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(23), eshareDp(23)).apply {
                             marginEnd = eshareDp(10)
                         }
+                        if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
                         setOnClickListener {
                             toggleManagerFileSelection(file)
                             if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
