@@ -3451,7 +3451,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val categoryScanPending = isGlobalCategory && catalogEntries == null
             if (categoryScanPending) {
                 val requestedCategory = categoryFilter!!
-                EShareFileCatalog.request(storageRoot, requestedCategory) {
+                EShareFileCatalog.request(storageRoot, requestedCategory, contentResolver) {
                     runOnUiThread {
                         if (managerQuickFilter == requestedCategory && isManagerRoot() &&
                             ::screenHost.isInitialized &&
