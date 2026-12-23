@@ -697,7 +697,8 @@ class MainActivity : ComponentActivity() {
                 ).apply {
                     cornerRadius = eshareDp(20).toFloat()
                     setStroke(eshareDp(1), Color.parseColor("#5A6EF0B5"))
-                }                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = eshareDp(12)
                 }
                 isClickable = true
@@ -6988,7 +6989,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         if (!::screenHost.isInitialized || isFinishing || isDestroyed) return
         val deviceName = displaySharingDeviceName(rawName)
         val pill = TextView(this).apply {
-            text = "$role • $deviceName $action"            textSize = 12f
+            text = "$role • $deviceName $action"
+            textSize = 12f
             setTextColor(Color.WHITE)
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -7687,7 +7689,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         tryJoin(ssid, pass, ip, attempts, 0)
     }
 
-    // Satu pintu cleanup untuk semua resource mode pengirim sebelum mode penerima dimulai.    private fun releaseSenderResources() {
+    // Satu pintu cleanup untuk semua resource mode pengirim sebelum mode penerima dimulai.
+    private fun releaseSenderResources() {
         try { senderSocket?.close() } catch (_: Exception) {}
         senderSocket = null
         sharingSession?.disconnect()
