@@ -3638,7 +3638,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     frame.removeAllViews()
                     val content = renderItems[position].third()
                     disableManagerItemTransitions(content)
-                    frame.addView(content, FrameLayout.LayoutParams(-1, -2))
+                    // Pertahankan LayoutParams yang dibuat oleh item (mis. tinggi cell grid).
+                    // Semua konten renderItems adalah child langsung FrameLayout holder.
+                    val contentParams = content.layoutParams as? FrameLayout.LayoutParams
+                        ?: FrameLayout.LayoutParams(-1, -2)
+                    frame.addView(content, contentParams)
                     disableManagerItemTransitions(frame)
                 }
 
@@ -4274,14 +4278,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val tileFrame = FrameLayout(this@MainActivity).apply {
                         clipChildren = false
                         clipToPadding = false
-                        // Satu batas ukuran untuk visual dan hitbox. Jangan bergantung
-                        // pada RecyclerView.LayoutParams di dalam FrameLayout holder.
+                        // tileFrame adalah child langsung FrameLayout itemView holder,
+                        // jadi FrameLayout.LayoutParams memang tepat di level ini.
                         val cellHeight = eshareDp(tileHeightDp + tileMargin * 2)
                         layoutParams = FrameLayout.LayoutParams(-1, cellHeight)
-                        minimumHeight = cellHeight
                         isClickable = true
-                        isFocusable = true
-                        descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                        // Listener klik dan long-press dipasang pada tileFrame di bawah,
+                        // sehingga seluruh area cell termasuk margin punya aksi yang sama.
                     }
                     val tile = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
