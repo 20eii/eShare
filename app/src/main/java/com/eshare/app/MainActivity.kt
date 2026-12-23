@@ -1381,6 +1381,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun addSimpleBottomNav(root: LinearLayout, selected: String) {
+        // File Manager selalu berada di bawah tab Beranda, meskipun dibuka dari
+        // halaman lain atau halaman cache dipasang kembali.
+        val effectiveSelected = if ((root.parent as? View)?.tag == "eshare-file-manager") {
+            "home"
+        } else selected
         val nav = LinearLayout(this).apply {
             tag = "eshare-bottom-nav"
             orientation = LinearLayout.HORIZONTAL
@@ -1393,7 +1398,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         fun item(iconRes: Int, title: String, key: String, click: () -> Unit) {
-            val active = selected == key
+            val active = effectiveSelected == key
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
