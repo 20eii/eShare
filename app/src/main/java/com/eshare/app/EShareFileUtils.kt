@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
+import java.util.concurrent.atomic.AtomicLong
 
 fun eshareIsHiddenEntry(file: File): Boolean {
     if (file.name.startsWith(".")) return true
@@ -114,6 +115,7 @@ object EShareFileCatalog {
     private val pending = HashMap<String, MutableList<() -> Unit>>()
     private val mediaPending = HashMap<String, MutableList<() -> Unit>>()
     private val indexJobs = ConcurrentHashMap<String, Future<*>>()
+    private val generation = AtomicLong(0L)
 
     private val audio = setOf(
         "mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus",
@@ -187,6 +189,7 @@ object EShareFileCatalog {
 
     fun request(root: File, category: String, resolver: ContentResolver, onReady: () -> Unit) {
         val key = rootKey(root)
+        val requestGeneration = generation.get()
         cached(root, category)?.let {
             onReady()
             return
@@ -205,9 +208,11 @@ object EShareFileCatalog {
                     mediaPending[mediaKey] = mutableListOf(onReady)
                     mediaExecutor.execute {
                         val result = queryMedia(resolver, category)
-                        cache.getOrPut(key) { ConcurrentHashMap() }[category] = result
-                        val ready = synchronized(pendingLock) { mediaPending.remove(mediaKey).orEmpty() }
-                        ready.forEach { callback -> try { callback() } catch (_: Exception) {} }
+                        if (generation.get() == requestGeneration) {
+                            cache.getOrPut(key) { ConcurrentHashMap() }[category] = result
+                            val ready = synchronized(pendingLock) { mediaPending.remove(mediaKey).orEmpty() }
+                            ready.forEach { callback -> try { callback() } catch (_: Exception) {} }
+                        }
                     }
                 }
             }
@@ -231,7 +236,7 @@ object EShareFileCatalog {
 
         val task = FutureTask<Unit>({
             val result = scanNonMedia(root)
-            if (!Thread.currentThread().isInterrupted) {
+            if (!Thread.currentThread().isInterrupted && generation.get() == requestGeneration) {
                 cache.getOrPut(key) { ConcurrentHashMap() }.putAll(result)
                 val callbacks = synchronized(pendingLock) { pending.remove(key).orEmpty() }
                 callbacks.forEach { callback -> try { callback() } catch (_: Exception) {} }
@@ -276,6 +281,7 @@ object EShareFileCatalog {
     }
 
     fun invalidate() {
+        generation.incrementAndGet()
         indexJobs.values.forEach { it.cancel(true) }
         indexJobs.clear()
         synchronized(pendingLock) {
@@ -330,6 +336,10 @@ object EShareFileCatalog {
                 archiveRank.indexOfFirst { lower.endsWith(it) }.let { if (it < 0) archiveRank.size else it }
             }).then(comparator)
         ).toMutableList()
+        val allNonMediaCategories = listOf("APK", "ARCHIVE", "DOCS", "FILE", "OTHER")
+        allNonMediaCategories.forEach { category ->
+            if (category !in results) results[category] = mutableListOf()
+        }
         return results.mapValues { it.value.toList() }
     }
 }
