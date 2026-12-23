@@ -3350,7 +3350,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 bottomMargin = eshareDp(9)
             }
         }
-        root.addView(selectionHint)
+        // Hint dipasang setelah segmented control agar posisinya tepat di bawahnya.
 
         // Toolbar ringkas mengikuti acuan File Manager: jumlah item, sortir, dan buat.
         managerExpandedPill = null
@@ -3457,6 +3457,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             viewSegment.addView(choice)
         }
         root.addView(viewSegment)
+        root.addView(selectionHint)
 
         if (managerClipboard.isNotEmpty()) {
             val clipboardRow = LinearLayout(this).apply {
@@ -3615,7 +3616,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             val actionItems = listOf(
                 Triple("Bagikan", android.R.drawable.ic_menu_share, Color.parseColor("#E7F0EA")),
-                Triple("Salin", android.R.drawable.ic_menu_set_as, Color.parseColor("#E7F0EA")),
+                Triple("Salin", android.R.drawable.ic_menu_copy, Color.parseColor("#E7F0EA")),
                 Triple("Pindah", android.R.drawable.ic_menu_directions, Color.parseColor("#E7F0EA")),
                 Triple("Detail", android.R.drawable.ic_menu_info_details, Color.parseColor("#E7F0EA")),
                 Triple("Hapus", android.R.drawable.ic_menu_delete, Color.parseColor("#FDA4AF"))
@@ -3721,7 +3722,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 else if (managerSearchVisible || managerSearchQuery.isNotBlank()) View.VISIBLE else View.GONE
             selectionHint.visibility = if (selectionMode && managerDisplayMode != 0) View.VISIBLE else View.GONE
             sectionHeader.visibility = View.VISIBLE
-            sectionCountText.visibility = if (selectionMode) View.GONE else View.VISIBLE
+            sectionCountText.visibility = if (selectionMode) View.INVISIBLE else View.VISIBLE
             createToolbarButton.visibility = if (selectionMode) View.GONE else View.VISIBLE
             viewSegment.visibility = View.VISIBLE
             val selectedItems = selectedManagerFiles.filter { it.exists() }
