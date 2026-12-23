@@ -3650,35 +3650,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
                 row.setOnClickListener {
-                    if (file.isDirectory) {
-                        navigateTo(file)
-                    } else if (sendSelectionMode || selectedManagerFiles.isNotEmpty()) {
+                    if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
                         renderList()
                         updateBottomBar()
+                    } else if (file.isDirectory) {
+                        navigateTo(file)
                     } else {
                         openManagerFile(file)
                     }
                 }
                 row.setOnLongClickListener {
-                    if (sendSelectionMode) {
-                        toggleManagerFileSelection(file)
-                        renderList()
-                        updateBottomBar()
-                        return@setOnLongClickListener true
-                    }
-                    if (!selectedManagerFiles.contains(file)) {
-                        selectedManagerFiles.clear()
-                        selectedManagerFiles.add(file)
-                    }
-                    row.isSelected = true
-                    row.refreshDrawableState()
-                    row.postDelayed({
-                        if (row.isAttachedToWindow) {
-                            showFileManager()
-                            showManagerSelectionActions()
-                        }
-                    }, 110L)
+                    if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
+                    row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    showFileManager()
                     true
                 }
                 var downX = 0f
@@ -3760,7 +3745,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
 
-                if (file.isFile) {
+                if (isManagerSelectionMode()) {
                     row.addView(TextView(this).apply {
                         text = if (isSelected) "✓" else ""
                         gravity = Gravity.CENTER
@@ -3834,8 +3819,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         setImageResource(R.drawable.eshare_ic_chevron_right)
                         setColorFilter(muted)
                         scaleType = ImageView.ScaleType.CENTER_INSIDE
-                        layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20))
-                        contentDescription = null
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(28), eshareDp(34))
+                        contentDescription = "Buka folder ${file.name}"
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { navigateTo(file) }
                     })
                 }
                 val rowContainer = LinearLayout(this).apply {
@@ -4036,22 +4024,45 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             eshareDp(iconSize), eshareDp(iconSize), Gravity.CENTER
                         ))
                     }
-                    if (selected) {
-                        visual.foreground = eshareRounded(Color.TRANSPARENT, 11, accent)
+                    if (isManagerSelectionMode()) {
                         val check = TextView(this@MainActivity).apply {
-                            text = "✓"
+                            text = if (selected) "✓" else ""
                             textSize = 11f
                             gravity = Gravity.CENTER
                             setTextColor(Color.parseColor("#06251B"))
                             typeface = Typeface.DEFAULT_BOLD
                             background = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL
-                                setColor(accent)
+                                if (selected) setColor(accent)
+                                else {
+                                    setColor(Color.parseColor("#D9070B09"))
+                                    setStroke(eshareDp(1), Color.parseColor("#718A7D"))
+                                }
                             }
+                            contentDescription = if (selected) "Dipilih" else "Belum dipilih"
                         }
                         visual.addView(check, FrameLayout.LayoutParams(
-                            eshareDp(22), eshareDp(22), Gravity.TOP or Gravity.END
+                            eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
                         ).apply { setMargins(0, eshareDp(5), eshareDp(5), 0) })
+                        if (selected) tile.background = eshareRounded(
+                            Color.parseColor("#1F352B"), 13, Color.parseColor("#1ED39A")
+                        )
+                    }
+                    if (file.isDirectory) {
+                        val openFolder = TextView(this@MainActivity).apply {
+                            text = "›"
+                            textSize = 22f
+                            gravity = Gravity.CENTER
+                            setTextColor(Color.WHITE)
+                            background = eshareRounded(Color.parseColor("#CC0A120E"), 20, Color.parseColor("#52685C"))
+                            contentDescription = "Buka folder ${file.name}"
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { navigateTo(file) }
+                        }
+                        visual.addView(openFolder, FrameLayout.LayoutParams(
+                            eshareDp(28), eshareDp(28), Gravity.BOTTOM or Gravity.END
+                        ).apply { setMargins(0, 0, eshareDp(5), eshareDp(5)) })
                     }
                     tile.addView(visual)
                     tile.addView(eshareUiLabel(file.name, if (columns == 2) 11f else 9.5f, Color.WHITE, true).apply {
@@ -4061,29 +4072,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         maxWidth = if (columns == 2) eshareDp(150) else eshareDp(76)
                     })
                     tile.setOnClickListener {
-                        if (file.isDirectory) {
-                            navigateTo(file)
-                        } else if (sendSelectionMode || selectedManagerFiles.isNotEmpty()) {
+                        if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
                             renderList()
                             updateBottomBar()
+                        } else if (file.isDirectory) {
+                            navigateTo(file)
                         } else {
                             openManagerFile(file)
                         }
                     }
                     tile.setOnLongClickListener {
-                        if (sendSelectionMode) {
-                            toggleManagerFileSelection(file)
-                            renderList()
-                            updateBottomBar()
-                        } else {
-                            if (!selectedManagerFiles.contains(file)) {
-                                selectedManagerFiles.clear()
-                                selectedManagerFiles.add(file)
-                            }
-                            showFileManager()
-                            showManagerSelectionActions()
-                        }
+                        if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
+                        tile.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        showFileManager()
                         true
                     }
                     return tile
@@ -4230,6 +4232,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             managerRangeAnchorIndex = -1
         }
     }
+
+    private fun isManagerSelectionMode(): Boolean =
+        sendSelectionMode || selectedPaths.isNotEmpty()
 
     private fun toggleManagerFileSelection(file: File) {
         if (selectedManagerFiles.contains(file)) selectedManagerFiles.remove(file)
