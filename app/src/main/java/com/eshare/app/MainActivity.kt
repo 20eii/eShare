@@ -383,8 +383,15 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        // Protokol transfer saat ini mengirim stream file. Folder dipaketkan
-        // sebagai ZIP sementara agar struktur folder tetap utuh di perangkat tujuan.
+        AlertDialog.Builder(this)
+            .setTitle("Kirim folder sebagai ZIP?")
+            .setMessage("Folder yang dipilih akan dikemas menjadi arsip ZIP sementara sebelum dikirim. File biasa tetap dikirim apa adanya.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Lanjutkan") { _, _ -> prepareManagerFolderSend(selected, files, ::continueWithUris) }
+            .show()
+    }
+
+    private fun prepareManagerFolderSend(selected: List<File>, files: List<File>, continueWithUris: (List<Uri>) -> Unit) {
         val progress = ProgressDialog(this).apply {
             setTitle("Menyiapkan folder")
             setMessage("Mengemas isi folder ke ZIP sementara…")
