@@ -251,6 +251,7 @@ class MainActivity : ComponentActivity() {
     private var managerOperationAnimator: ValueAnimator? = null
     private var orbitBeamAnimator: ValueAnimator? = null
     private var orbitAnimationRequested = false
+    private var orbitActivityStarted = false
     private val transferIdCounter = java.util.concurrent.atomic.AtomicLong(1L)
     private var pendingFileManagerPermission = false
     private var pendingSendFileSelection = false
@@ -631,12 +632,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        orbitActivityStarted = true
         startSharingOrbitAnimationIfNeeded()
     }
 
     override fun onStop() {
         // Pause visual work while the Activity is not visible; retain the request
         // so the beam can resume when the user returns to the Sharing Area.
+        orbitActivityStarted = false
         stopSharingOrbitAnimation(clearRequest = false)
         super.onStop()
     }
@@ -675,6 +678,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showDashboard() {
+        stopSharingOrbitAnimation()
         val connected = sharingSession?.isConnected() == true
         val areaActive = isSharingAreaActive()
         stopReceiveQrAnimation()
@@ -7309,15 +7313,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             if (::progressText.isInitialized && message.isNotBlank()) progressText.text = message
             if (::progressContainer.isInitialized) progressContainer.visibility = if (sending || message.isNotBlank()) View.VISIBLE else View.GONE
             orbitProgressAnimator?.cancel()
+            orbitProgressAnimator = null
             orbitRingView?.let { ring ->
-                orbitProgressAnimator = ValueAnimator.ofInt(ring.progressValue, targetPercent).apply {
-                    duration = 240L
-                    interpolator = DecelerateInterpolator()
-                    addUpdateListener { animation ->
-                        ring.progressValue = animation.animatedValue as Int
-                        orbitPercentText?.text = "${animation.animatedValue as Int}%"
+                if (orbitActivityStarted) {
+                    orbitProgressAnimator = ValueAnimator.ofInt(ring.progressValue, targetPercent).apply {
+                        duration = 240L
+                        interpolator = DecelerateInterpolator()
+                        addUpdateListener { animation ->
+                            ring.progressValue = animation.animatedValue as Int
+                            orbitPercentText?.text = "${animation.animatedValue as Int}%"
+                        }
+                        start()
                     }
-                    start()
+                } else {
+                    ring.progressValue = targetPercent
                 }
             }
             orbitPercentText?.text = "${targetPercent}%"
