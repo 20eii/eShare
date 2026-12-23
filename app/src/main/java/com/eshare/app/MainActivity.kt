@@ -3019,10 +3019,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 managerSearchVisible = !managerSearchVisible
                 if (!managerSearchVisible) managerSearchQuery = ""
                 showFileManager()
-                if (managerSearchVisible) {
-                    searchInput.requestFocus()
-                    ViewCompat.getWindowInsetsController(searchInput)?.show(WindowInsetsCompat.Type.ime())
-                }
             }
         })
         root.addView(header)
