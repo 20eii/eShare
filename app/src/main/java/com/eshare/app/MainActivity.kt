@@ -1853,6 +1853,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (::screenHost.isInitialized) {
                     screenHost.findViewWithTag<TextView>("folder-stats-${file.absolutePath}")?.text =
                         EShareFolderStats.text(stats)
+                    if (selectedPaths.contains(file.absolutePath) &&
+                        screenHost.getChildAt(0)?.tag == "eshare-file-manager"
+                    ) showFileManager()
                 }
             }
         }
@@ -3597,7 +3600,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val actionLabels = listOf("Kirim", "Bagikan", "Salin", "Pindah", "Ganti nama", "Hapus")
+            val actionLabels = listOf("Kirim", "Bagikan", "Salin", "Pindah", "Hapus")
             actionLabels.forEach { label ->
                 val isPrimary = label == "Kirim"
                 val color = when {
@@ -3703,8 +3706,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val selectionMode = isManagerSelectionMode()
             selectionHeader.visibility = if (selectionMode) View.VISIBLE else View.GONE
             selectionHint.visibility = if (selectionMode) View.VISIBLE else View.GONE
-            sectionHeader.visibility = if (selectionMode) View.GONE else View.VISIBLE
-            viewSegment.visibility = if (selectionMode) View.GONE else View.VISIBLE
+            sectionHeader.visibility = View.VISIBLE
+            viewSegment.visibility = View.VISIBLE
             val selectedItems = selectedManagerFiles.filter { it.exists() }
             val selectedBytes = selectedItems.sumOf {
                 if (it.isDirectory) EShareFolderStats.cachedSize(it.absolutePath)
@@ -3772,7 +3775,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 row.setOnClickListener {
                     if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
-                        if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
+                        if (selectedManagerFiles.isEmpty()) { sendSelectionMode = false; showFileManager() }
                         else { renderList(); updateBottomBar() }
                     } else if (file.isDirectory) {
                         navigateTo(file)
