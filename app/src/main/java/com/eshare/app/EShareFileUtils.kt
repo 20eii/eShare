@@ -47,7 +47,8 @@ object EShareFolderStats {
     private val loading: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val callbacks = ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<(Pair<Int, Long>) -> Unit>>()
-    private val generation = AtomicLong(0L)
+    private val globalGeneration = AtomicLong(0L)
+    private val keyGenerations = ConcurrentHashMap<String, AtomicLong>()
     private val executor = Executors.newFixedThreadPool(2)
 
     fun cached(path: String): Pair<Int, Long>? = cache[path]
@@ -68,29 +69,32 @@ object EShareFolderStats {
         }
         callbacks.computeIfAbsent(key) { java.util.concurrent.CopyOnWriteArrayList() }.add(onReady)
         if (!loading.add(key)) return
-        val requestGeneration = generation.get()
+        val globalToken = globalGeneration.get()
+        val keyToken = keyGenerations.computeIfAbsent(key) { AtomicLong(0L) }.get()
         executor.execute {
             val stats = compute(file)
-            val listeners = if (generation.get() == requestGeneration) {
+            val isCurrent = globalGeneration.get() == globalToken &&
+                (keyGenerations[key]?.get() ?: 0L) == keyToken
+            val listeners = if (isCurrent) {
                 cache[key] = stats
                 callbacks.remove(key).orEmpty()
-            } else {
-                callbacks.remove(key)
-                emptyList()
-            }
-            loading.remove(key)
+            } else emptyList()
+            if (isCurrent) loading.remove(key)
             listeners.forEach { callback -> try { callback(stats) } catch (_: Exception) {} }
         }
     }
 
     fun invalidate(path: String? = null) {
-        generation.incrementAndGet()
         if (path == null) {
+            globalGeneration.incrementAndGet()
             cache.clear()
             callbacks.clear()
+            loading.clear()
         } else {
+            keyGenerations.computeIfAbsent(path) { AtomicLong(0L) }.incrementAndGet()
             cache.remove(path)
             callbacks.remove(path)
+            loading.remove(path)
         }
     }
 
@@ -102,12 +106,16 @@ object EShareFolderStats {
         stack.addLast(folder)
         while (stack.isNotEmpty() && count < 30000 && !Thread.currentThread().isInterrupted) {
             val current = stack.removeLast()
+            try {
+                if (java.nio.file.Files.isSymbolicLink(current.toPath())) continue
+            } catch (_: Exception) { continue }
             val canonical = try { current.canonicalPath } catch (_: Exception) { current.absolutePath }
             if (!visited.add(canonical)) continue
             val children = try { current.listFiles() } catch (_: Exception) { null } ?: continue
             for (child in children) {
                 if (count >= 30000 || Thread.currentThread().isInterrupted) break
                 try {
+                    if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
                     if (child.isDirectory) stack.addLast(child)
                     else if (child.isFile) {
                         count++
