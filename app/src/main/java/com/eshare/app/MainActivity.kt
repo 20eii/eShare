@@ -3772,6 +3772,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             addSimpleBottomNav(bottomWrap, "home")
         }
 
+        // Beri RecyclerView ruang scroll setelah item terakhir setinggi bottom navigation.
+        // Padding statis 16dp membuat baris grid terakhir berhenti di balik bottomWrap.
+        bottomWrap.post {
+            if (list.parent === root) {
+                val requiredBottomSpace = bottomWrap.height + eshareDp(16)
+                if (list.paddingBottom != requiredBottomSpace) {
+                    list.setPadding(
+                        list.paddingLeft, list.paddingTop, list.paddingRight,
+                        requiredBottomSpace
+                    )
+                }
+            }
+        }
+
         fun updateBottomBar() {
             if (!isManagerSelectionMode()) return
             val selected = selectedManagerFiles.filter { it.exists() }
