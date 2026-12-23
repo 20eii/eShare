@@ -4218,7 +4218,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setTextColor(Color.WHITE)
             textSize = 13f
             setPadding(eshareDp(16), eshareDp(14), eshareDp(16), eshareDp(14))
-            this.text = content
+            setText(content)
             isTextSelectable = true
         }
         val scroll = ScrollView(this).apply { addView(text); setBackgroundColor(Color.parseColor("#0D1713")) }
