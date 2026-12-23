@@ -4458,7 +4458,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         p.lineTo(13f, 21f); p.close(); canvas.drawPath(p, paint); line(10f, 13.5f, 21f, 3f)
                     }
                     "share" -> { line(7f, 12f, 17f, 6f); line(7f, 12f, 17f, 18f); circle(5f, 12f, 2.3f); circle(19f, 5f, 2.3f); circle(19f, 19f, 2.3f) }
-                    "copy" -> { canvas.drawRoundRect(RectF(8f, 4f, 20f, 17f), 1.5f, 1.5f, paint); canvas.drawRoundRect(RectF(4f, 8f, 16f, 21f), 1.5f, 1.5f, paint) }
+                    "copy" -> { canvas.drawRoundRect(android.graphics.RectF(8f, 4f, 20f, 17f), 1.5f, 1.5f, paint); canvas.drawRoundRect(android.graphics.RectF(4f, 8f, 16f, 21f), 1.5f, 1.5f, paint) }
                     "move" -> {
                         line(12f, 3f, 12f, 21f); line(3f, 12f, 21f, 12f)
                         line(12f, 3f, 9f, 6f); line(12f, 3f, 15f, 6f); line(12f, 21f, 9f, 18f); line(12f, 21f, 15f, 18f)
