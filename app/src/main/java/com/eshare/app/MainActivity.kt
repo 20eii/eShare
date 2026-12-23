@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
     private var managerClipboard: List<File> = emptyList()
     private var managerClipboardMove: Boolean = false
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
+    private var managerVisibleEntries: List<File> = emptyList()
     // Simpan instance halaman File Manager saat berpindah ke halaman lain.
     // View ini dipasang kembali saat dikunjungi, bukan dibangun ulang.
     private val managerMediaUriCache = java.util.concurrent.ConcurrentHashMap<String, Uri>()
@@ -3265,6 +3266,73 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         root.addView(searchWrap)
 
+        // Header khusus mode pilih mengikuti mockup folder terpilih.
+        val selectionHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = eshareDp(10)
+            }
+        }
+        val closeSelection = eshareUiLabel("×", 25f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = eshareRounded(Color.parseColor("#121A16"), 24, Color.parseColor("#405247"))
+            layoutParams = LinearLayout.LayoutParams(eshareDp(40), eshareDp(40)).apply {
+                marginEnd = eshareDp(10)
+            }
+            contentDescription = "Keluar mode pilih"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                selectedManagerFiles.clear()
+                sendSelectionMode = false
+                managerRangeAnchorIndex = -1
+                showFileManager()
+            }
+        }
+        selectionHeader.addView(closeSelection)
+        val selectionTitleWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val selectionTitle = eshareUiLabel("0 dipilih", 17f, Color.WHITE, true)
+        val selectionSubtitle = eshareUiLabel("Pilih file atau folder", 9.5f, Color.parseColor("#1ED39A"))
+        selectionTitleWrap.addView(selectionTitle)
+        selectionTitleWrap.addView(selectionSubtitle)
+        selectionHeader.addView(selectionTitleWrap)
+        val selectAllButton = eshareUiLabel("Pilih semua", 10.5f, Color.parseColor("#1ED39A"), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(eshareDp(11), eshareDp(9), eshareDp(11), eshareDp(9))
+            background = eshareRounded(Color.parseColor("#14251D"), 20, Color.parseColor("#3A1ED39A"))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val current = managerVisibleEntries
+                if (current.isNotEmpty() && current.all { selectedManagerFiles.contains(it) }) {
+                    current.forEach { selectedManagerFiles.remove(it) }
+                } else {
+                    current.forEach { selectedManagerFiles.add(it) }
+                }
+                showFileManager()
+            }
+        }
+        selectionHeader.addView(selectAllButton)
+        root.addView(selectionHeader)
+
+        val selectionHint = eshareUiLabel(
+            "Tap baris untuk pilih / batal • Tap › untuk buka folder",
+            10f, Color.parseColor("#91A198")
+        ).apply {
+            visibility = View.GONE
+            setPadding(eshareDp(12), eshareDp(9), eshareDp(12), eshareDp(9))
+            background = eshareRounded(Color.parseColor("#102019"), 12, Color.parseColor("#303F36"))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = eshareDp(10)
+            }
+        }
+        root.addView(selectionHint)
+
         // Toolbar ringkas mengikuti acuan File Manager: jumlah item, sortir, dan buat.
         managerExpandedPill = null
         val sectionHeader = LinearLayout(this).apply {
@@ -3599,6 +3667,26 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val hiddenEntries = filtered.filter { eshareIsHiddenEntry(it) }
             val visibleEntries = normalEntries +
                 if (managerHiddenExpanded) hiddenEntries else emptyList()
+            managerVisibleEntries = visibleEntries
+            val selectionMode = isManagerSelectionMode()
+            selectionHeader.visibility = if (selectionMode) View.VISIBLE else View.GONE
+            selectionHint.visibility = if (selectionMode) View.VISIBLE else View.GONE
+            sectionHeader.visibility = if (selectionMode) View.GONE else View.VISIBLE
+            viewSegment.visibility = if (selectionMode) View.GONE else View.VISIBLE
+            val selectedItems = selectedManagerFiles.filter { it.exists() }
+            val selectedBytes = selectedItems.sumOf {
+                if (it.isDirectory) EShareFolderStats.cachedSize(it.absolutePath)
+                else it.length().coerceAtLeast(0L)
+            }
+            val selectedEntries = selectedItems.sumOf {
+                if (it.isDirectory) (EShareFolderStats.cached(it.absolutePath)?.first ?: 0)
+                else 1
+            }
+            selectionTitle.text = "${selectedItems.size} dipilih"
+            selectionSubtitle.text = if (selectedItems.isEmpty()) "Pilih file atau folder"
+                else "${String.format(Locale.US, "%,d", selectedEntries).replace(',', '.')} item • ${eshareFormatBytes(selectedBytes)}"
+            selectAllButton.text = if (visibleEntries.isNotEmpty() && visibleEntries.all { selectedManagerFiles.contains(it) })
+                "Batal semua" else "Pilih semua"
             val activeCategoryLabel = when (managerQuickFilter) {
                 "AUDIO" -> "Audio"
                 "PHOTO" -> "Photo"
