@@ -33,7 +33,7 @@ object EShareDirectoryCache {
     }
 }
 
-fun eshareIsHiddenEntry(file: File) {
+fun eshareIsHiddenEntry(file: File): Boolean {
     if (file.name.startsWith(".")) return true
     val uuidPattern = Regex(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
