@@ -206,6 +206,7 @@ class MainActivity : ComponentActivity() {
     private var managerRangeAnchorIndex: Int = -1
     private var managerSortMode: Int = 0
     private var managerDisplayMode: Int = 0
+    private var managerScrollPosition: Int = 0
     private val managerThumbnailExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
     private val managerThumbnailCache = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 48
@@ -3342,29 +3343,60 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(clipboardRow)
         }
 
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutTransition = null
-            clipChildren = true
-            clipToPadding = true
-            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-            setPadding(eshareDp(6), eshareDp(6), eshareDp(6), eshareDp(10))
-            setBackgroundColor(Color.parseColor("#0D1512"))
-        }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
+        val renderItems = mutableListOf<Triple<Long, Boolean, () -> View>>()
+        val list = androidx.recyclerview.widget.RecyclerView(this).apply {
+            layoutManager = if (managerDisplayMode == 0) {
+                androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity)
+            } else {
+                androidx.recyclerview.widget.GridLayoutManager(
+                    this@MainActivity, if (managerDisplayMode == 2) 2 else 4
+                ).apply {
+                    spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
+                        override fun getSpanSize(position: Int): Int =
+                            if (renderItems.getOrNull(position)?.second == true) spanCount else 1
+                    }
+                }
+            }
+            itemAnimator = null
+            setHasFixedSize(false)
             isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            clipChildren = true
-            clipToPadding = true
-            isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
-            addView(list)
-            background = eshareRounded(Color.parseColor("#0D1512"), 18, Color.parseColor("#22332B"))
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            setPadding(eshareDp(6), eshareDp(6), eshareDp(6), eshareDp(10))
+            setBackgroundColor(Color.parseColor("#0D1512"))
+            adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+                init { setHasStableIds(true) }
+                override fun getItemCount(): Int = renderItems.size
+                override fun getItemId(position: Int): Long = renderItems[position].first
+                override fun getItemViewType(position: Int): Int =
+                    if (renderItems[position].second) 1 else 0
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder {
+                    return object : androidx.recyclerview.widget.RecyclerView.ViewHolder(
+                        FrameLayout(parent.context).apply {
+                            layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2)
+                        }
+                    ) {}
+                }
+                override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
+                    val frame = holder.itemView as FrameLayout
+                    frame.removeAllViews()
+                    frame.addView(renderItems[position].third(), FrameLayout.LayoutParams(-1, -2))
+                }
+            }
+            addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                    managerScrollPosition = if (managerDisplayMode == 0) {
+                        (layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
+                            ?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
+                    } else {
+                        (layoutManager as? androidx.recyclerview.widget.GridLayoutManager)
+                            ?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
+                    }
+                }
+            })
         }
-        root.addView(scroll)
+        val scroll = list
+        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // Bottom bar glass untuk mode pilih file, bottom nav untuk mode biasa.
         val bottomWrap = LinearLayout(this).apply {
