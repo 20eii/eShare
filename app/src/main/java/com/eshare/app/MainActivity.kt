@@ -3578,8 +3578,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setHasFixedSize(false)
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            clipToPadding = false
-            setPadding(0, eshareDp(6), 0, eshareDp(10))
+            // Daftar tidak menggambar item melewati area padding; bottom bar
+            // adalah sibling di bawah RecyclerView, bukan overlay di atasnya.
+            clipToPadding = true
+            setPadding(0, eshareDp(6), 0, eshareDp(16))
             setBackgroundColor(Color.parseColor("#0D1512"))
             setItemViewCacheSize(0)
             recycledViewPool.setMaxRecycledViews(0, 0)
@@ -3663,12 +3665,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             ViewCompat.requestApplyInsets(this)
         }
         root.addView(bottomWrap)
-        fun updateManagerListBottomInset() {
-            val bottomSpace = if (bottomWrap.visibility == View.VISIBLE) bottomWrap.height else 0
-            list.setPadding(0, eshareDp(6), 0, bottomSpace + eshareDp(16))
-        }
-        bottomWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateManagerListBottomInset() }
-        bottomWrap.post { updateManagerListBottomInset() }
+        // Bottom bar mengambil ruang layout-nya sendiri di bawah list.
+        // Sisakan padding kecil agar item terakhir tetap punya ruang napas.
         var bottomSendLabel: TextView? = null
         if (isManagerSelectionMode()) {
             val bottomBar = LinearLayout(this).apply {
