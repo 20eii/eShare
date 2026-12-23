@@ -3729,14 +3729,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     })
                 }
                 val fileIconView: View = if (file.isDirectory) {
-                    ImageView(this).apply {
-                        setImageResource(R.drawable.eshare_ic_folder)
-                        setColorFilter(Color.parseColor("#F2C66D"))
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        setPadding(eshareDp(8), eshareDp(8), eshareDp(8), eshareDp(8))
-                        background = eshareRounded(Color.parseColor("#1A2A22"), 11)
-                        contentDescription = "Folder ${file.name}"
-                    }
+                    createManagerFolderIcon(40)
                 } else {
                     createManagerFileIcon(file, 40)
                 }
@@ -4226,7 +4219,38 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
+    // Folder icon matches the supplied HTML: amber filled tab/body with a soft amber tile.
+    private fun createManagerFolderIcon(sizeDp: Int): FrameLayout {
+        val iconSize = when {
+            sizeDp >= 68 -> 30
+            sizeDp >= 48 -> 30
+            else -> 21
+        }
+        val radius = when {
+            sizeDp >= 68 -> 15
+            sizeDp >= 48 -> 12
+            else -> 11
+        }
+        val tile = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = eshareDp(radius).toFloat()
+                setColor(Color.argb(26, 232, 180, 90))
+                setStroke(eshareDp(1), Color.argb(41, 232, 180, 90))
+            }
+            contentDescription = "Ikon folder"
+        }
+        tile.addView(ImageView(this).apply {
+            setImageResource(R.drawable.eshare_ic_folder_manager)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = null
+        }, FrameLayout.LayoutParams(eshareDp(iconSize), eshareDp(iconSize), Gravity.CENTER))
+        tile.layoutParams = LinearLayout.LayoutParams(eshareDp(sizeDp), eshareDp(sizeDp))
+        return tile
+    }
+
     private fun createManagerFileIcon(file: File, sizeDp: Int): FrameLayout {
+        if (file.isDirectory) return createManagerFolderIcon(sizeDp)
         val (tint, glyph) = managerExtensionVisual(file)
         val alphaBackground = Color.argb(38, Color.red(tint), Color.green(tint), Color.blue(tint))
         return FrameLayout(this).apply {
