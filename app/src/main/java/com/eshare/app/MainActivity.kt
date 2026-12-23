@@ -4221,15 +4221,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     // Folder icon matches the supplied HTML: amber filled tab/body with a soft amber tile.
     private fun createManagerFolderIcon(sizeDp: Int): FrameLayout {
+        // Grid callers pass their generic icon canvas (72/48dp); map it to
+        // the HTML reference's 54/38dp folder tile. List remains 40dp.
+        val tileSize = when {
+            sizeDp >= 68 -> 54
+            sizeDp >= 48 -> 38
+            else -> sizeDp
+        }
         val iconSize = when {
             sizeDp >= 68 -> 30
-            sizeDp >= 48 -> 30
-            else -> 21
+            sizeDp >= 48 -> 21
+            else -> 23
         }
         val radius = when {
             sizeDp >= 68 -> 15
-            sizeDp >= 48 -> 12
-            else -> 11
+            sizeDp >= 48 -> 11
+            else -> 12
         }
         val tile = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -4245,7 +4252,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = null
         }, FrameLayout.LayoutParams(eshareDp(iconSize), eshareDp(iconSize), Gravity.CENTER))
-        tile.layoutParams = LinearLayout.LayoutParams(eshareDp(sizeDp), eshareDp(sizeDp))
+        tile.layoutParams = LinearLayout.LayoutParams(eshareDp(tileSize), eshareDp(tileSize))
         return tile
     }
 
