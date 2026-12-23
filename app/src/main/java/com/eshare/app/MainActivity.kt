@@ -3100,8 +3100,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val visibleLeft = scrollView.scrollX
                 val visibleRight = visibleLeft + scrollView.width - scrollView.paddingRight
                 when {
-                    left < visibleLeft -> scrollView.smoothScrollTo((left - scrollView.paddingLeft).coerceAtLeast(0), 0)
-                    right > visibleRight -> scrollView.smoothScrollTo(
+                    left < visibleLeft -> scrollView.scrollTo((left - scrollView.paddingLeft).coerceAtLeast(0), 0)
+                    right > visibleRight -> scrollView.scrollTo(
                         (right - scrollView.width + scrollView.paddingRight).coerceAtLeast(0), 0
                     )
                 }
@@ -4373,10 +4373,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         })
         searchWrap.addView(searchRow)
 
+        // File Manager harus tampil sebagai satu frame utuh. Jangan crossfade/slide
+        // seluruh halaman saat render ulang: itu membuat row lama dan baru tampak
+        // bersamaan ketika mode, kategori, atau status seleksi berubah.
         screenHost.animate().cancel()
+        screenHost.clearAnimation()
         screenHost.layoutTransition = null
-        root.layoutTransition = null
         fun disableTransitions(view: View) {
+            view.animate().cancel()
+            view.clearAnimation()
+            view.alpha = 1f
+            view.translationX = 0f
+            view.translationY = 0f
             if (view is ViewGroup) {
                 view.layoutTransition = null
                 for (index in 0 until view.childCount) disableTransitions(view.getChildAt(index))
@@ -4385,15 +4393,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         disableTransitions(root)
         screenHost.removeAllViews()
         applyAppTypography(root)
-        root.alpha = 0f
-        root.translationY = eshareDp(5).toFloat()
+        root.alpha = 1f
+        root.translationY = 0f
         screenHost.addView(root)
-        root.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(190L)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
         if (!sendSelectionMode) {
             cachedFileManagerRoot = root
             cachedFileManagerDirectoryPath = managerDirectory.absolutePath
