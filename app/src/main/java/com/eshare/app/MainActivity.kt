@@ -4191,7 +4191,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             } else {
                 val columns = if (managerDisplayMode == 2) 2 else 4
-                val requestedThumbnailPx = eshareDp(if (columns == 2) 54 else 46).coerceIn(46, 512)
+                val requestedThumbnailPx = eshareDp(if (columns == 2) 320 else 46).coerceIn(46, 512)
                 val imageHeightDp = if (columns == 2) 48 else 46
                 val tileHeightDp = if (columns == 2) 118 else 112
 
