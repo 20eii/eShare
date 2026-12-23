@@ -4016,11 +4016,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         maxWidth = if (columns == 2) eshareDp(150) else eshareDp(76)
                     })
                     tile.setOnClickListener {
-                        if (sendSelectionMode || selectedManagerFiles.isNotEmpty()) {
+                        if (file.isDirectory) {
+                            navigateTo(file)
+                        } else if (sendSelectionMode || selectedManagerFiles.isNotEmpty()) {
                             toggleManagerFileSelection(file)
                             renderList()
                             updateBottomBar()
-                        } else openManagerFile(file)
+                        } else {
+                            openManagerFile(file)
+                        }
                     }
                     tile.setOnLongClickListener {
                         if (sendSelectionMode) {
