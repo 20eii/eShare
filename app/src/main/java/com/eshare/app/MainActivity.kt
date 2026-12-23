@@ -4078,6 +4078,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
             }
+        }
 
         // Search bar memfilter list langsung saat mengetik, tanpa rebuild halaman.
         val searchRow = LinearLayout(this).apply {
