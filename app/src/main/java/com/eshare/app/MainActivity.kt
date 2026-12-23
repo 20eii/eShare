@@ -191,6 +191,10 @@ class MainActivity : ComponentActivity() {
     private var managerClipboard: List<File> = emptyList()
     private var managerClipboardMove: Boolean = false
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
+    // Simpan instance halaman File Manager saat berpindah ke halaman lain.
+    // View ini dipasang kembali saat dikunjungi, bukan dibangun ulang.
+    private var cachedFileManagerRoot: LinearLayout? = null
+    private var cachedFileManagerDirectoryPath: String? = null
     private var managerSearchQuery: String = ""
     private var managerOpenedFromProfile: Boolean = false
     private var managerRangeAnchorIndex: Int = -1
@@ -2526,6 +2530,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }.show()
             return
         }
+        // Jika halaman normal masih tersedia, pasang kembali instance yang sama.
+        // Posisi scroll, folder aktif, filter, dan state view tetap terjaga.
+        val cachedPage = cachedFileManagerRoot
+        if (!sendSelectionMode && cachedPage != null &&
+            cachedFileManagerDirectoryPath == managerDirectory.absolutePath &&
+            cachedPage.parent == null
+        ) {
+            screenHost.removeAllViews()
+            screenHost.addView(cachedPage)
+            return
+        }
+
         sendSelectionMode = false
         managerDirectory = Environment.getExternalStorageDirectory()
         managerSearchQuery = ""
@@ -4015,6 +4031,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         screenHost.removeAllViews()
         applyAppTypography(root)
         screenHost.addView(root)
+        if (!sendSelectionMode) {
+            cachedFileManagerRoot = root
+            cachedFileManagerDirectoryPath = managerDirectory.absolutePath
+        }
         renderList()
         updateBottomBar()
         applyAppTypography(root)
