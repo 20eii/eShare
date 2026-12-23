@@ -39,6 +39,7 @@ import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -2738,7 +2739,31 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }
 
-        val root = LinearLayout(this).apply {
+        var pillHeaderForTouch: View? = null
+        val root = object : LinearLayout(this) {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && managerExpandedPill != null) {
+                    val headerView = pillHeaderForTouch
+                    if (headerView != null && headerView.width > 0 && headerView.height > 0) {
+                        val location = IntArray(2)
+                        headerView.getLocationOnScreen(location)
+                        val insideHeader = event.rawX >= location[0] &&
+                            event.rawX <= location[0] + headerView.width &&
+                            event.rawY >= location[1] &&
+                            event.rawY <= location[1] + headerView.height
+                        if (!insideHeader) {
+                            postDelayed({
+                                if (managerExpandedPill != null && this.parent != null) {
+                                    managerExpandedPill = null
+                                    showFileManager()
+                                }
+                            }, 70L)
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(event)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             tag = "eshare-file-manager"
             clipToPadding = false
@@ -3232,6 +3257,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             p.layoutParams = LinearLayout.LayoutParams(if (managerExpandedPill == "create") -1 else -2, -2)
             sectionHeader.addView(p)
         }
+        pillHeaderForTouch = sectionHeader
         root.addView(sectionHeader)
 
         if (managerClipboard.isNotEmpty()) {
@@ -3803,11 +3829,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
             } else {
-                // Folder selalu memakai model list dengan statistik; file tampil dalam grid thumbnail.
-                normalEntries.filter { it.isDirectory }.forEach { folder ->
-                    addRow(folder, visibleEntries.indexOf(folder).coerceAtLeast(0), dimmed = false)
-                }
-
+                // Semua item, termasuk folder di root penyimpanan, mengikuti mode tampilan aktif.
                 fun renderFileGrid(files: List<File>, dimmed: Boolean) {
                     val columns = if (managerDisplayMode == 2) 2 else 4
                     val requestedThumbnailPx = if (columns == 2) 512 else 256
@@ -3941,7 +3963,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
 
-                renderFileGrid(normalEntries.filter { it.isFile }, dimmed = false)
+                renderFileGrid(normalEntries, dimmed = false)
                 if (hiddenEntries.isNotEmpty()) {
                     val hiddenHeader = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -3963,10 +3985,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     ))
                     list.addView(hiddenHeader)
                     if (managerHiddenExpanded) {
-                        hiddenEntries.filter { it.isDirectory }.forEach { folder ->
-                            addRow(folder, visibleEntries.indexOf(folder).coerceAtLeast(0), dimmed = true)
-                        }
-                        renderFileGrid(hiddenEntries.filter { it.isFile }, dimmed = true)
+                        renderFileGrid(hiddenEntries, dimmed = true)
                     }
                 }
             }
@@ -4030,7 +4049,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         disableTransitions(root)
         screenHost.removeAllViews()
         applyAppTypography(root)
+        root.alpha = 0f
+        root.translationY = eshareDp(5).toFloat()
         screenHost.addView(root)
+        root.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(190L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
         if (!sendSelectionMode) {
             cachedFileManagerRoot = root
             cachedFileManagerDirectoryPath = managerDirectory.absolutePath
