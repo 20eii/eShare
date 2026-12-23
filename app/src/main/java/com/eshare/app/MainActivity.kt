@@ -225,6 +225,7 @@ class MainActivity : ComponentActivity() {
     private var managerDisplayMode: Int = 0
     private var managerScrollPosition: Int = 0
     private var managerScrollOffset: Int = 0
+    private var managerScrollAnchorKey: String? = null
     private val managerThumbnailExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
     private val managerThumbnailCache = object : LinkedHashMap<String, Bitmap>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 24
@@ -3585,6 +3586,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val manager = layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
                     managerScrollPosition = manager?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
                     managerScrollOffset = manager?.findViewByPosition(managerScrollPosition)?.top ?: 0
+                    managerScrollAnchorKey = renderItems.getOrNull(managerScrollPosition)?.let { item ->
+                        // Stable key is encoded in the item ID; preserve the visible entry
+                        // when selection headers or grid column count changes adapter positions.
+                        item.first.toString()
+                    }
                 }
             })
         }
@@ -3691,7 +3697,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             bottomBar.addView(actionRow)
             bottomWrap.addView(bottomBar)
         } else {
-            addSimpleBottomNav(bottomWrap, "me")
+            addSimpleBottomNav(bottomWrap, "home")
         }
 
         fun updateBottomBar() {
@@ -4317,11 +4323,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
             list.adapter?.notifyDataSetChanged()
-            if (managerScrollPosition > 0) {
+            if (managerScrollPosition > 0 || managerScrollAnchorKey != null) {
                 list.post {
-                    if (managerScrollPosition < renderItems.size) {
+                    val anchorIndex = managerScrollAnchorKey?.toLongOrNull()?.let { id ->
+                        renderItems.indexOfFirst { it.first == id }.takeIf { it >= 0 }
+                    } ?: managerScrollPosition
+                    if (anchorIndex in renderItems.indices) {
                         (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
-                            ?.scrollToPositionWithOffset(managerScrollPosition, managerScrollOffset)
+                            ?.scrollToPositionWithOffset(anchorIndex, managerScrollOffset)
                     }
                 }
             }
