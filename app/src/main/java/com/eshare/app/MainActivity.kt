@@ -4100,6 +4100,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
                 fun createGridTile(file: File, dimmed: Boolean): View {
                     val selected = selectedManagerFiles.contains(file)
+                    val tileFrame = FrameLayout(this@MainActivity).apply {
+                        clipChildren = false
+                        clipToPadding = false
+                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
+                            setMargins(eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5))
+                        }
+                    }
                     val tile = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
@@ -4111,9 +4118,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         )
                         isClickable = true
                         isFocusable = true
-                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
-                            setMargins(eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5), eshareDp(if (columns == 2) 6 else 5))
-                        }
+                        layoutParams = FrameLayout.LayoutParams(-1, -1)
                     }
                     val visual = FrameLayout(this@MainActivity).apply {
                         background = eshareRounded(Color.parseColor("#17251E"), 11)
@@ -4158,33 +4163,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                     } else {
                         val iconSize = if (columns == 2) 30 else 26
-                        visual.addView(createManagerFileIcon(file, iconSize), FrameLayout.LayoutParams(
-                            eshareDp(iconSize), eshareDp(iconSize), Gravity.CENTER
-                        ))
-                    }
-                    if (isManagerSelectionMode()) {
-                        val check = TextView(this@MainActivity).apply {
-                            text = if (selected) "✓" else ""
-                            textSize = 11f
-                            gravity = Gravity.CENTER
-                            setTextColor(Color.parseColor("#06251B"))
-                            typeface = Typeface.DEFAULT_BOLD
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                if (selected) setColor(accent)
-                                else {
-                                    setColor(Color.parseColor("#D9070B09"))
-                                    setStroke(eshareDp(1), Color.parseColor("#718A7D"))
-                                }
-                            }
-                            contentDescription = if (selected) "Dipilih" else "Belum dipilih"
+                        val iconView = if (file.isDirectory) {
+                            createManagerFolderIcon(imageHeightDp)
+                        } else {
+                            createManagerFileIcon(file, iconSize)
                         }
-                        visual.addView(check, FrameLayout.LayoutParams(
-                            eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
-                        ).apply { setMargins(0, eshareDp(5), eshareDp(5), 0) })
-                        if (selected) tile.background = eshareRounded(
-                            Color.parseColor("#1F352B"), 13, Color.parseColor("#1ED39A")
-                        )
+                        val iconViewSize = if (file.isDirectory) imageHeightDp else iconSize
+                        visual.addView(iconView, FrameLayout.LayoutParams(
+                            eshareDp(iconViewSize), eshareDp(iconViewSize), Gravity.CENTER
+                        ))
                     }
                     if (file.isDirectory && isManagerSelectionMode()) {
                         val openFolder = TextView(this@MainActivity).apply {
@@ -4232,6 +4219,28 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             maxLines = 1
                         })
                     }
+                    tileFrame.addView(tile)
+                    if (isManagerSelectionMode() && selected) {
+                        val check = TextView(this@MainActivity).apply {
+                            text = "✓"
+                            textSize = 11f
+                            gravity = Gravity.CENTER
+                            setTextColor(Color.parseColor("#06251B"))
+                            typeface = Typeface.DEFAULT_BOLD
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(accent)
+                            }
+                            contentDescription = "Dipilih"
+                            elevation = eshareDp(3).toFloat()
+                        }
+                        tileFrame.addView(check, FrameLayout.LayoutParams(
+                            eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
+                        ).apply {
+                            topMargin = eshareDp(-7)
+                            marginEnd = eshareDp(-7)
+                        })
+                    }
                     tile.setOnClickListener {
                         if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
@@ -4249,7 +4258,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         showFileManager()
                         true
                     }
-                    return tile
+                    return tileFrame
                 }
 
                 normalEntries.forEach { file ->
@@ -4453,23 +4462,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     // Folder icon matches the supplied HTML: amber filled tab/body with a soft amber tile.
     private fun createManagerFolderIcon(sizeDp: Int): FrameLayout {
-        // Grid callers pass their generic icon canvas (72/48dp); map it to
-        // the HTML reference's 54/38dp folder tile. List remains 40dp.
-        val tileSize = when {
-            sizeDp >= 68 -> 54
-            sizeDp >= 48 -> 38
-            else -> sizeDp
-        }
+        // Ukuran kanvas mengikuti grid: 54dp (Grid 2), 46dp (Grid 4),
+        // dan 40dp untuk tampilan List.
+        val tileSize = sizeDp
         val iconSize = when {
-            sizeDp >= 68 -> 30
-            sizeDp >= 48 -> 21
+            sizeDp >= 52 -> 30
+            sizeDp >= 46 -> 26
             else -> 23
         }
-        val radius = when {
-            sizeDp >= 68 -> 15
-            sizeDp >= 48 -> 11
-            else -> 12
-        }
+        val radius = if (sizeDp >= 46) 13 else 12
         val tile = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
