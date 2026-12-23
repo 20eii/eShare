@@ -12,24 +12,39 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicLong
 
 object EShareDirectoryCache {
-    private data class Snapshot(val modified: Long, val entries: List<File>)
+    private data class Snapshot(val modified: Long, val checkedAt: Long, val entries: List<File>)
     private val cache = ConcurrentHashMap<String, Snapshot>()
+    private const val CACHE_TTL_MS = 750L
 
     fun list(directory: File): List<File> {
-        val key = directory.absolutePath
+        val key = try { directory.canonicalPath } catch (_: Exception) { directory.absolutePath }
+        val now = android.os.SystemClock.elapsedRealtime()
         val modified = directory.lastModified()
-        cache[key]?.takeIf { it.modified == modified }?.let { return it.entries }
+        cache[key]?.takeIf {
+            it.modified == modified && now - it.checkedAt <= CACHE_TTL_MS &&
+                directory.isDirectory && directory.canRead()
+        }?.let { return it.entries }
         val entries = try {
-            directory.listFiles()?.filter { it.canRead() }?.toList() ?: emptyList()
+            if (!directory.isDirectory || !directory.canRead()) emptyList()
+            else directory.listFiles()?.filter { child ->
+                child.canRead() && !try {
+                    java.nio.file.Files.isSymbolicLink(child.toPath())
+                } catch (_: Exception) { true }
+            }?.toList() ?: emptyList()
         } catch (_: SecurityException) {
             emptyList()
         }
-        cache[key] = Snapshot(directory.lastModified(), entries)
+        cache[key] = Snapshot(directory.lastModified(), now, entries)
         return entries
     }
 
     fun invalidate(path: String? = null) {
-        if (path == null) cache.clear() else cache.remove(path)
+        if (path == null) {
+            cache.clear()
+        } else {
+            cache.remove(path)
+            try { cache.remove(File(path).canonicalPath) } catch (_: Exception) {}
+        }
     }
 }
 
