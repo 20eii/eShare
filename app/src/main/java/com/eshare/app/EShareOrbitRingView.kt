@@ -36,6 +36,8 @@ class EShareOrbitRingView(context: Context) : View(context) {
             invalidate()
         }
     var glowEnabled: Boolean = true
+    var centerFillColor: Int = Color.TRANSPARENT
+        set(value) { field = value; invalidate() }
 
     init {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
@@ -50,6 +52,10 @@ class EShareOrbitRingView(context: Context) : View(context) {
         val left = (width - side) / 2f + inset
         val top = (height - side) / 2f + inset
         val rect = RectF(left, top, left + side - inset * 2f, top + side - inset * 2f)
+        if (centerFillColor != Color.TRANSPARENT) {
+            val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = centerFillColor }
+            canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() / 2f - stroke * .55f, centerPaint)
+        }
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = stroke
@@ -85,7 +91,7 @@ class EShareOrbitHeroBackdropView(context: Context) : View(context) {
     }
     private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = context.eshareDp(1).toFloat()
+        strokeWidth = context.eshareDp(2).toFloat()
         color = Color.argb(42, 255, 255, 255)
         pathEffect = DashPathEffect(floatArrayOf(context.eshareDp(4).toFloat(), context.eshareDp(4).toFloat()), 0f)
     }
@@ -109,6 +115,21 @@ class EShareOrbitHeroBackdropView(context: Context) : View(context) {
         val beam = Path().apply { moveTo(start, cy); lineTo(end, cy) }
         canvas.drawPath(beam, beamPaint)
         val dotX = start + (end - start) * beamProgress
-        canvas.drawCircle(dotX, cy, context.eshareDp(3).toFloat(), dotPaint)
+        val fade = when {
+            beamProgress < .12f -> beamProgress / .12f
+            beamProgress > .88f -> (1f - beamProgress) / .12f
+            else -> 1f
+        }.coerceIn(0f, 1f)
+        val sky = Color.parseColor("#38BDF8")
+        val emerald = Color.parseColor("#1ED39A")
+        val color = Color.rgb(
+            (Color.red(sky) + (Color.red(emerald) - Color.red(sky)) * beamProgress).toInt(),
+            (Color.green(sky) + (Color.green(emerald) - Color.green(sky)) * beamProgress).toInt(),
+            (Color.blue(sky) + (Color.blue(emerald) - Color.blue(sky)) * beamProgress).toInt()
+        )
+        dotPaint.color = color
+        dotPaint.alpha = (fade * 255f).toInt()
+        dotPaint.setShadowLayer(context.eshareDp(7).toFloat(), 0f, 0f, color)
+        canvas.drawCircle(dotX, cy, context.eshareDp(3.5f.toInt()).toFloat(), dotPaint)
     }
 }
