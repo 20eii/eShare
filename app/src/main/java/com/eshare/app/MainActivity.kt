@@ -2670,6 +2670,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     override fun onBackPressed() {
         if (::screenHost.isInitialized && screenHost.childCount > 0 &&
             screenHost.getChildAt(0).tag == "eshare-file-manager") {
+            if (isManagerSelectionMode()) {
+                selectedManagerFiles.clear()
+                sendSelectionMode = false
+                managerRangeAnchorIndex = -1
+                showFileManager()
+                return
+            }
             val parent = managerDirectory.parentFile
             if (!isManagerRoot() && parent != null && parent.canRead()) {
                 managerDirectory = parent
