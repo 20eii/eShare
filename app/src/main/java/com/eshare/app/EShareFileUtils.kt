@@ -11,7 +11,29 @@ import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicLong
 
-fun eshareIsHiddenEntry(file: File): Boolean {
+object EShareDirectoryCache {
+    private data class Snapshot(val modified: Long, val entries: List<File>)
+    private val cache = ConcurrentHashMap<String, Snapshot>()
+
+    fun list(directory: File): List<File> {
+        val key = directory.absolutePath
+        val modified = directory.lastModified()
+        cache[key]?.takeIf { it.modified == modified }?.let { return it.entries }
+        val entries = try {
+            directory.listFiles()?.filter { it.canRead() }?.toList() ?: emptyList()
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        cache[key] = Snapshot(directory.lastModified(), entries)
+        return entries
+    }
+
+    fun invalidate(path: String? = null) {
+        if (path == null) cache.clear() else cache.remove(path)
+    }
+}
+
+fun eshareIsHiddenEntry(file: File) {
     if (file.name.startsWith(".")) return true
     val uuidPattern = Regex(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -322,9 +344,6 @@ object EShareFileCatalog {
                         val category = categoryOf(child)
                         if (category != "AUDIO" && category != "PHOTO" && category != "VIDEO") {
                             if (category != null) results.getOrPut(category) { mutableListOf() }.add(child)
-                        }
-                        if (child.extension.equals("txt", true)) {
-                            results.getOrPut("FILE") { mutableListOf() }.add(child)
                         }
                     }
                 } catch (_: Exception) {
