@@ -209,8 +209,8 @@ class MainActivity : ComponentActivity() {
     private var managerScrollPosition: Int = 0
     private var managerScrollOffset: Int = 0
     private val managerThumbnailExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
-    private val managerThumbnailCache = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 48
+    private val managerThumbnailCache = object : LinkedHashMap<String, Bitmap>(24, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 24
     }
     private val managerImageLoader by lazy(LazyThreadSafetyMode.NONE) {
         ImageLoader.Builder(applicationContext).crossfade(false).build()
@@ -3426,7 +3426,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         root.addView(bottomWrap)
         bottomWrap.post {
-            scroll.setPadding(0, 0, 0, bottomWrap.height + eshareDp(16))
+            list.setPadding(
+                eshareDp(6), eshareDp(6), eshareDp(6),
+                bottomWrap.height + eshareDp(16)
+            )
         }
         var bottomInfoText: TextView? = null
         var bottomClearButton: TextView? = null
@@ -3921,7 +3924,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             } else {
                 val columns = if (managerDisplayMode == 2) 2 else 4
-                val requestedThumbnailPx = if (columns == 2) 512 else 256
+                val requestedThumbnailPx = eshareDp(if (columns == 2) 132 else 62).coerceIn(96, 512)
                 val imageHeightDp = if (columns == 2) 132 else 62
                 val tileHeightDp = if (columns == 2) 206 else 126
 
@@ -3971,16 +3974,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 eshareDp(if (columns == 2) 38 else 25),
                                 Gravity.CENTER
                             ))
-                            val duration = managerVideoDuration(file)
-                            if (duration.isNotBlank()) {
-                                visual.addView(eshareUiLabel(duration, 8.5f, Color.WHITE, true).apply {
-                                    gravity = Gravity.CENTER
-                                    setPadding(eshareDp(5), eshareDp(2), eshareDp(5), eshareDp(2))
-                                    background = eshareRounded(Color.parseColor("#CC000000"), 6)
-                                }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-                                    setMargins(0, 0, eshareDp(5), eshareDp(5))
-                                })
+                            val durationLabel = eshareUiLabel("", 8.5f, Color.WHITE, true).apply {
+                                gravity = Gravity.CENTER
+                                visibility = View.GONE
+                                setPadding(eshareDp(5), eshareDp(2), eshareDp(5), eshareDp(2))
+                                background = eshareRounded(Color.parseColor("#CC000000"), 6)
                             }
+                            visual.addView(durationLabel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                                setMargins(0, 0, eshareDp(5), eshareDp(5))
+                            })
+                            loadManagerVideoDuration(file, durationLabel)
                         }
                     } else {
                         val iconSize = if (columns == 2) 72 else 48
@@ -4339,7 +4342,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun managerVideoDuration(file: File): String {
         val cacheKey = "${file.absolutePath}:${file.lastModified()}"
         managerVideoDurationCache[cacheKey]?.let { return it }
-        val uri = managerMediaStoreUri(file, true) ?: return ""
+        val uri = managerMediaStoreUri(file, true) ?: run {
+            managerVideoDurationCache[cacheKey] = ""
+            return ""
+        }
         val duration = try {
             contentResolver.query(uri, arrayOf(MediaStore.Video.Media.DURATION), null, null, null)?.use { cursor ->
                 if (!cursor.moveToFirst()) ""
@@ -4353,6 +4359,28 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         managerVideoDurationCache[cacheKey] = duration
         return duration
+    }
+
+    private fun loadManagerVideoDuration(file: File, target: TextView) {
+        val cacheKey = "${file.absolutePath}:${file.lastModified()}"
+        target.tag = cacheKey
+        val cached = managerVideoDurationCache[cacheKey]
+        if (cached != null) {
+            if (cached.isNotBlank()) {
+                target.text = cached
+                target.visibility = View.VISIBLE
+            }
+            return
+        }
+        managerThumbnailExecutor.execute {
+            val duration = managerVideoDuration(file)
+            runOnUiThread {
+                if (target.tag == cacheKey && !isFinishing && duration.isNotBlank()) {
+                    target.text = duration
+                    target.visibility = View.VISIBLE
+                }
+            }
+        }
     }
 
     private fun showExtendedTextViewer(file: File, content: String) {
