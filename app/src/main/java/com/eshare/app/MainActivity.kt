@@ -3055,10 +3055,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }
 
+        val selectionHiddenViews = mutableListOf<View>()
         if (isManagerRoot()) {
-            root.addView(eshareUiLabel("Akses cepat", 10f, muted, true).apply {
+            val quickAccessLabel = eshareUiLabel("Akses cepat", 10f, muted, true).apply {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(3) }
-            })
+            }
+            root.addView(quickAccessLabel)
+            selectionHiddenViews.add(quickAccessLabel)
             val categoryChipsScroll = makeChipScroll()
             val categoryChips = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -3088,6 +3091,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             categoryChipsScroll.addView(categoryChips)
             root.addView(categoryChipsScroll)
+            selectionHiddenViews.add(categoryChipsScroll)
             revealActiveChip(categoryChipsScroll, categoryChips)
 
             // Ringkasan kapasitas penyimpanan internal, selalu dihitung dari volume perangkat.
@@ -3266,6 +3270,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }.start()
             }
             root.addView(storageInfo)
+            selectionHiddenViews.add(storageInfo)
         }
 
         // Search bar, diisi setelah renderList terdefinisi.
@@ -3331,16 +3336,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         selectionHeader.addView(selectAllButton)
         root.addView(selectionHeader)
+        // Letakkan header seleksi di posisi paling atas, menggantikan header normal.
+        root.removeView(selectionHeader)
+        root.addView(selectionHeader, 0)
 
         val selectionHint = eshareUiLabel(
-            "Tap baris untuk pilih / batal • Tap › untuk buka folder",
+            "Tap tile buat pilih / batal • keluar mode pilih buat buka folder",
             10f, Color.parseColor("#91A198")
         ).apply {
             visibility = View.GONE
-            setPadding(eshareDp(12), eshareDp(9), eshareDp(12), eshareDp(9))
-            background = eshareRounded(Color.parseColor("#102019"), 12, Color.parseColor("#303F36"))
+            setPadding(eshareDp(2), eshareDp(2), eshareDp(2), eshareDp(2))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = eshareDp(10)
+                bottomMargin = eshareDp(9)
             }
         }
         root.addView(selectionHint)
@@ -3379,13 +3386,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         sectionHeader.addView(makeToolbarButton("Sortir").apply {
             setOnClickListener { showManagerSortDialog() }
         })
-        sectionHeader.addView(makeToolbarButton("+ Buat", Color.parseColor("#5FE3B8")).apply {
+        val createToolbarButton = makeToolbarButton("+ Buat", Color.parseColor("#5FE3B8")).apply {
             background = eshareRounded(
                 Color.parseColor("#101D17"), 20,
                 Color.parseColor("#397A5F")
             )
             setOnClickListener { showCreateMenu() }
-        })
+        }
+        sectionHeader.addView(createToolbarButton)
         pillHeaderForTouch = null
         root.addView(sectionHeader)
 
@@ -3566,78 +3574,79 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 bottomWrap.height + eshareDp(16)
             )
         }
-        var bottomSummaryTitle: TextView? = null
-        var bottomSummaryMeta: TextView? = null
+        var bottomSendLabel: TextView? = null
         if (isManagerSelectionMode()) {
             val bottomBar = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(eshareDp(12), eshareDp(11), eshareDp(12), eshareDp(10))
+                setPadding(eshareDp(11), eshareDp(11), eshareDp(11), eshareDp(10))
                 background = eshareRounded(Color.parseColor("#F20C130F"), 20, Color.parseColor("#453D6B57"))
                 elevation = eshareDp(10).toFloat()
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8) }
             }
-            val summary = LinearLayout(this).apply {
+            val sendButton = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
-            }
-            val summaryText = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            }
-            bottomSummaryTitle = eshareUiLabel("0 item dipilih", 12.5f, Color.WHITE, true)
-            bottomSummaryMeta = eshareUiLabel("Pilih file atau folder", 9f, muted)
-            summaryText.addView(bottomSummaryTitle)
-            summaryText.addView(bottomSummaryMeta)
-            summary.addView(summaryText)
-            summary.addView(eshareUiLabel("Detail", 10.5f, Color.parseColor("#1ED39A"), true).apply {
-                setPadding(eshareDp(10), eshareDp(7), eshareDp(4), eshareDp(7))
+                gravity = Gravity.CENTER
+                setPadding(eshareDp(12), 0, eshareDp(12), 0)
+                minimumHeight = eshareDp(50)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#27E2A8"), Color.parseColor("#0DA67C"))
+                ).apply { cornerRadius = eshareDp(15).toFloat() }
                 isClickable = true
                 isFocusable = true
-                setOnClickListener {
-                    val selected = selectedManagerFiles.toList()
-                    if (selected.isNotEmpty()) showManagerProperties(selected)
+                setOnClickListener { handleManagerSelectionAction("Kirim") }
+            }
+            sendButton.addView(ImageView(this).apply {
+                setImageResource(android.R.drawable.ic_menu_send)
+                setColorFilter(Color.parseColor("#06251B"))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = LinearLayout.LayoutParams(eshareDp(19), eshareDp(19)).apply {
+                    marginEnd = eshareDp(9)
                 }
             })
-            bottomBar.addView(summary)
+            bottomSendLabel = eshareUiLabel("Kirim", 13f, Color.parseColor("#06251B"), true)
+            sendButton.addView(bottomSendLabel)
+            bottomBar.addView(sendButton)
 
-            val actionScroll = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                overScrollMode = View.OVER_SCROLL_NEVER
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
-            }
             val actionRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
             }
-            val actionLabels = listOf("Kirim", "Bagikan", "Salin", "Pindah", "Hapus")
-            actionLabels.forEach { label ->
-                val isPrimary = label == "Kirim"
-                val color = when {
-                    isPrimary -> Color.parseColor("#06251B")
-                    label == "Hapus" -> Color.parseColor("#FDA4AF")
-                    else -> Color.parseColor("#E7F0EA")
-                }
-                val button = eshareUiLabel(label, 9.5f, color, true).apply {
+            val actionItems = listOf(
+                Triple("Bagikan", android.R.drawable.ic_menu_share, Color.parseColor("#E7F0EA")),
+                Triple("Salin", android.R.drawable.ic_menu_set_as, Color.parseColor("#E7F0EA")),
+                Triple("Pindah", android.R.drawable.ic_menu_directions, Color.parseColor("#E7F0EA")),
+                Triple("Detail", android.R.drawable.ic_menu_info_details, Color.parseColor("#E7F0EA")),
+                Triple("Hapus", android.R.drawable.ic_menu_delete, Color.parseColor("#FDA4AF"))
+            )
+            actionItems.forEach { (label, iconRes, tint) ->
+                val actionButton = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    minWidth = eshareDp(if (label == "Ganti nama") 76 else 58)
-                    setPadding(eshareDp(7), eshareDp(11), eshareDp(7), eshareDp(10))
-                    background = if (isPrimary) GradientDrawable(
-                        GradientDrawable.Orientation.LEFT_RIGHT,
-                        intArrayOf(Color.parseColor("#27E2A8"), Color.parseColor("#0DA67C"))
-                    ).apply { cornerRadius = eshareDp(13).toFloat() }
-                    else eshareRounded(Color.parseColor("#18231D"), 13, Color.parseColor("#3B4B41"))
+                    setPadding(eshareDp(2), eshareDp(7), eshareDp(2), eshareDp(6))
+                    background = eshareRounded(Color.parseColor("#18231D"), 12, Color.parseColor("#3B4B41"))
                     isClickable = true
                     isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                        marginEnd = eshareDp(6)
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        marginEnd = if (label == "Hapus") 0 else eshareDp(5)
                     }
                     setOnClickListener { handleManagerSelectionAction(label) }
                 }
-                actionRow.addView(button)
+                actionButton.addView(ImageView(this).apply {
+                    setImageResource(iconRes)
+                    setColorFilter(tint)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(18), eshareDp(18))
+                })
+                actionButton.addView(eshareUiLabel(label, 8.5f, tint, true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(3) }
+                })
+                actionRow.addView(actionButton)
             }
-            actionScroll.addView(actionRow)
-            bottomBar.addView(actionScroll)
+            bottomBar.addView(actionRow)
             bottomWrap.addView(bottomBar)
         } else {
             addSimpleBottomNav(bottomWrap, "me")
@@ -3646,19 +3655,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         fun updateBottomBar() {
             if (!isManagerSelectionMode()) return
             val selected = selectedManagerFiles.filter { it.exists() }
-            val bytes = selected.sumOf {
-                if (it.isDirectory) EShareFolderStats.cachedSize(it.absolutePath)
-                else it.length().coerceAtLeast(0L)
-            }
-            val entries = selected.sumOf {
-                if (it.isDirectory) (EShareFolderStats.cached(it.absolutePath)?.first ?: 0)
-                else 1
-            }
             val folderCount = selected.count { it.isDirectory }
-            bottomSummaryTitle?.text = if (folderCount == selected.size && folderCount > 0)
-                "$folderCount folder dipilih" else "${selected.size} item dipilih"
-            bottomSummaryMeta?.text = if (selected.isEmpty()) "Tap baris untuk memilih"
-                else "${String.format(Locale.US, "%,d", entries).replace(',', '.')} item • ${eshareFormatBytes(bytes)}"
+            val label = if (folderCount == selected.size && folderCount > 0)
+                "Kirim $folderCount folder" else "Kirim ${selected.size} item"
+            bottomSendLabel?.text = label
         }
 
         fun renderList() {
@@ -3715,8 +3715,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             managerVisibleEntries = visibleEntries
             val selectionMode = isManagerSelectionMode()
             selectionHeader.visibility = if (selectionMode) View.VISIBLE else View.GONE
-            selectionHint.visibility = View.GONE
+            header.visibility = if (selectionMode) View.GONE else View.VISIBLE
+            selectionHiddenViews.forEach { it.visibility = if (selectionMode) View.GONE else View.VISIBLE }
+            searchWrap.visibility = if (selectionMode) View.GONE
+                else if (managerSearchVisible || managerSearchQuery.isNotBlank()) View.VISIBLE else View.GONE
+            selectionHint.visibility = if (selectionMode && managerDisplayMode != 0) View.VISIBLE else View.GONE
             sectionHeader.visibility = View.VISIBLE
+            sectionCountText.visibility = if (selectionMode) View.GONE else View.VISIBLE
+            createToolbarButton.visibility = if (selectionMode) View.GONE else View.VISIBLE
             viewSegment.visibility = View.VISIBLE
             val selectedItems = selectedManagerFiles.filter { it.exists() }
             val selectedBytes = selectedItems.sumOf {
@@ -3729,11 +3735,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             selectionTitle.text = "${selectedItems.size} dipilih"
             selectionSubtitle.text = if (selectedItems.isEmpty()) "Pilih file atau folder"
-                else if (selectedItems.size == 1 && selectedItems[0].isDirectory) {
-                    val only = selectedItems[0]
-                    val stats = EShareFolderStats.cached(only.absolutePath)
-                    "${only.name} • ${stats?.first ?: selectedEntries} item"
-                } else "${String.format(Locale.US, "%,d", selectedEntries).replace(',', '.')} item • ${eshareFormatBytes(selectedBytes)}"
+                else "${String.format(Locale.US, "%,d", selectedEntries).replace(',', '.')} item • ${eshareFormatBytes(selectedBytes)}"
             selectAllButton.text = if (visibleEntries.isNotEmpty() && visibleEntries.all { selectedManagerFiles.contains(it) })
                 "Batal semua" else "Pilih semua"
             val activeCategoryLabel = when (managerQuickFilter) {
@@ -4095,8 +4097,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             } else {
                 val columns = if (managerDisplayMode == 2) 2 else 4
                 val requestedThumbnailPx = eshareDp(if (columns == 2) 54 else 46).coerceIn(46, 512)
-                val imageHeightDp = if (columns == 2) 54 else 46
-                val tileHeightDp = if (columns == 2) 128 else 112
+                val imageHeightDp = if (columns == 2) 48 else 46
+                val tileHeightDp = if (columns == 2) 118 else 112
 
                 fun createGridTile(file: File, dimmed: Boolean): View {
                     val selected = selectedManagerFiles.contains(file)
@@ -4108,8 +4110,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     val tile = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setPadding(eshareDp(5), eshareDp(5), eshareDp(5), eshareDp(5))
+                        gravity = if (columns == 2) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+                        setPadding(eshareDp(5), eshareDp(if (columns == 2) 7 else 5), eshareDp(5), eshareDp(5))
                         alpha = if (dimmed) 0.55f else 1f
                         background = eshareRounded(
                             if (selected) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
@@ -4126,7 +4128,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         clipToOutline = true
                         layoutParams = LinearLayout.LayoutParams(eshareDp(imageHeightDp), eshareDp(imageHeightDp)).apply {
                             gravity = Gravity.CENTER_HORIZONTAL
-                            bottomMargin = eshareDp(if (columns == 2) 5 else 4)
+                            bottomMargin = eshareDp(if (columns == 2) 4 else 4)
                         }
                     }
                     if (isManagerMediaFile(file)) {
@@ -4174,28 +4176,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             eshareDp(iconViewSize), eshareDp(iconViewSize), Gravity.CENTER
                         ))
                     }
-                    if (file.isDirectory && isManagerSelectionMode()) {
-                        val openFolder = TextView(this@MainActivity).apply {
-                            text = "›"
-                            textSize = 22f
-                            gravity = Gravity.CENTER
-                            setTextColor(Color.WHITE)
-                            background = eshareRounded(Color.parseColor("#CC0A120E"), 20, Color.parseColor("#52685C"))
-                            contentDescription = "Buka folder ${file.name}"
-                            isClickable = true
-                            isFocusable = true
-                            setOnClickListener { navigateTo(file) }
-                        }
-                        visual.addView(openFolder, FrameLayout.LayoutParams(
-                            eshareDp(28), eshareDp(28), Gravity.BOTTOM or Gravity.END
-                        ).apply { setMargins(0, 0, eshareDp(5), eshareDp(5)) })
-                    }
                     tile.addView(visual)
                     tile.addView(eshareUiLabel(file.name, if (columns == 2) 10.5f else 9f, Color.WHITE, true).apply {
                         gravity = Gravity.CENTER
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
                         maxWidth = if (columns == 2) eshareDp(150) else eshareDp(90)
+                        includeFontPadding = false
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                            topMargin = eshareDp(if (columns == 2) 4 else 0)
+                        }
                     })
                     if (file.isDirectory) {
                         val stats = EShareFolderStats.cached(file.absolutePath)
