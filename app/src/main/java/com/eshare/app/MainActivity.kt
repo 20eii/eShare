@@ -3499,7 +3499,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
-            setPadding(eshareDp(6), eshareDp(6), eshareDp(6), eshareDp(10))
+            setPadding(0, eshareDp(6), 0, eshareDp(10))
             setBackgroundColor(Color.parseColor("#0D1512"))
             adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
                 init { setHasStableIds(true) }
@@ -3529,7 +3529,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             })
         }
         val scroll = list
-        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            marginStart = eshareDp(-6)
+            marginEnd = eshareDp(-6)
+        })
 
         // Bottom bar glass untuk mode pilih file, bottom nav untuk mode biasa.
         val bottomWrap = LinearLayout(this).apply {
@@ -3559,7 +3562,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         root.addView(bottomWrap)
         bottomWrap.post {
             list.setPadding(
-                eshareDp(6), eshareDp(6), eshareDp(6),
+                0, eshareDp(6), 0,
                 bottomWrap.height + eshareDp(16)
             )
         }
@@ -4212,7 +4215,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         val metaText = when {
                             stats == null -> "Menghitung…"
                             columns == 2 -> "${stats.first} item • ${eshareFormatBytes(stats.second)}"
-                            else -> "${stats.first} item\\n${eshareFormatBytes(stats.second)}"
+                            else -> "${stats.first} item\n${eshareFormatBytes(stats.second)}"
                         }
                         tile.addView(eshareUiLabel(metaText, if (columns == 2) 8.2f else 8f, muted).apply {
                             gravity = Gravity.CENTER
