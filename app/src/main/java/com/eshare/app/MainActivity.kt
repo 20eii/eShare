@@ -3529,7 +3529,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
             }
             clipboardRow.addView(eshareUiLabel(
-                if (managerClipboardMove) "Tempel Potong" else "Tempel Salinan",
+                "Tempel",
                 11.5f, Color.parseColor("#04241A"), true
             ).apply {
                 gravity = Gravity.CENTER
@@ -3614,11 +3614,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val manager = layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
                     managerScrollPosition = manager?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
                     managerScrollOffset = manager?.findViewByPosition(managerScrollPosition)?.top ?: 0
-                    managerScrollAnchorKey = renderItems.getOrNull(managerScrollPosition)?.let { item ->
-                        // Stable key is encoded in the item ID; preserve the visible entry
-                        // when selection headers or grid column count changes adapter positions.
-                        item.first.toString()
-                    }
+                    managerScrollAnchorKey = renderItems.getOrNull(managerScrollPosition)?.first?.toString()
+                    ?: managerScrollAnchorKey
                     if (!isManagerSelectionMode()) {
                         val collapse = dy > 0 && managerScrollPosition > 0
                         normalHeaderCollapseViews.forEach { view ->
@@ -3704,6 +3701,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 Triple("Salin", "copy", Color.parseColor("#E7F0EA")),
                 Triple("Pindah", "move", Color.parseColor("#E7F0EA")),
                 Triple("Detail", "info", Color.parseColor("#E7F0EA")),
+                Triple("Ekstrak", "archive", Color.parseColor("#E7F0EA")),
                 Triple("Hapus", "delete", Color.parseColor("#FDA4AF"))
             )
             actionItems.forEach { (label, iconName, tint) ->
@@ -3717,7 +3715,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                         marginEnd = if (label == "Hapus") 0 else eshareDp(5)
                     }
-                    setOnClickListener { handleManagerSelectionAction(label) }
+                    setOnClickListener {
+                        if (label == "Ekstrak") {
+                            val archives = selectedManagerFiles.filter { it.isFile && it.extension.lowercase(Locale.US) in setOf("zip", "apk") }
+                            if (archives.isEmpty()) setStatus("Pilih arsip ZIP atau APK untuk diekstrak.") else extractManagerArchives(archives)
+                        } else handleManagerSelectionAction(label)
+                    }
                 }
                 actionButton.addView(createSelectionIcon(iconName, tint, 20))
                 actionButton.addView(eshareUiLabel(label, 8.5f, tint, true).apply {
@@ -6346,8 +6349,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 sendSelectionMode = false
                 managerRangeAnchorIndex = -1
                 setStatus(if (action == "Salin")
-                    "${selected.size} item siap disalin. Buka folder tujuan lalu pilih Tempel Salinan."
-                else "${selected.size} item siap dipindahkan. Buka folder tujuan lalu pilih Tempel Potong.")
+                    "${selected.size} item siap disalin. Buka folder tujuan lalu pilih Tempel."
+                else "${selected.size} item siap dipindahkan. Buka folder tujuan lalu pilih Tempel.")
                 showFileManager()
             }
             "Ganti nama" -> {
