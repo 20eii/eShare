@@ -74,6 +74,8 @@ internal class SharingSession private constructor(
     private val input = DataInputStream(BufferedInputStream(socket.getInputStream(), BUFFER_SIZE))
     private val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), BUFFER_SIZE))
     private val writerLock = Any()
+    // Antrean batch adil dan berbatas waktu; tidak menahan writerLock saat menunggu ACK.
+    private val batchLock = java.util.concurrent.locks.ReentrantLock(true)
     private val closed = AtomicBoolean(false)
     private val closedLatch = CountDownLatch(1)
     private val handshakeLatch = CountDownLatch(1)
@@ -161,12 +163,24 @@ internal class SharingSession private constructor(
             val size = file.size
             if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
         }
-        val id = UUID.randomUUID().toString()
-        val ack = CompletableFuture<String>()
-        // Catat sebelum mendaftarkan ACK agar kegagalan logger tidak meninggalkan
-        // future yatim di pendingAcks.
-        EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=$loggedTotalBytes")
-        pendingAcks[id] = ack
+        // Satu batch per sesi. Antrean fair mencegah pengirim lain menunggu
+        // tanpa batas di monitor writer; timeout antrean tidak memutus sesi sehat.
+        val acquired = try {
+            batchLock.tryLock(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IOException("Menunggu giliran transfer dibatalkan.", e)
+        }
+        if (!acquired) {
+            throw IOException("Antrean transfer terlalu lama menunggu. Coba kirim kembali.")
+        }
+        try {
+            val id = UUID.randomUUID().toString()
+            val ack = CompletableFuture<String>()
+            // Catat sebelum mendaftarkan ACK agar kegagalan logger tidak meninggalkan
+            // future yatim di pendingAcks.
+            EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=$loggedTotalBytes")
+            pendingAcks[id] = ack
         // Jika penulisan berhenti sebelum seluruh frame ter-flush, socket tidak
         // boleh dipakai lagi: peer masih menunggu sisa payload batch ini.
         var payloadComplete = false
@@ -213,8 +227,11 @@ internal class SharingSession private constructor(
                 closeInternal(interrupted)
             }
             throw e
+            } finally {
+                pendingAcks.remove(id)
+            }
         } finally {
-            pendingAcks.remove(id)
+            batchLock.unlock()
         }
     }
 
