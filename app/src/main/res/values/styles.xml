@@ -3,8 +3,11 @@
     <style name="EShareAppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">#10D98A</item>
         <item name="android:alertDialogTheme">@style/EShareAlertDialogTheme</item>
-        <item name="android:statusBarColor">#08110D</item>
-        <item name="android:navigationBarColor">#08110D</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
