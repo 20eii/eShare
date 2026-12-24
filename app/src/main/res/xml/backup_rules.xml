@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Recovery journals describe transient work on this device only. -->
+    <exclude domain="sharedpref" path="eshare_staging_recovery.xml" />
+    <exclude domain="sharedpref" path="eshare_pending_receive_cleanup.xml" />
+</full-backup-content>
