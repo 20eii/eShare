@@ -241,10 +241,16 @@ class MainActivity : ComponentActivity() {
     private fun persistPendingSendQueue() {
         val fileUris = selectedUris.filter { it.scheme == "file" }
         val canPersist = fileUris.size == selectedUris.size
-        getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE).edit()
+        val saved = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE).edit()
             .putStringSet("uris", if (canPersist) fileUris.map { it.toString() }.toSet() else emptySet())
             .putString("batch_id", pendingSendBatchId)
-            .apply()
+            .commit()
+        if (!saved) {
+            EShareDiagnosticLog.record(
+                "send-queue",
+                "WARNING: pending transfer queue could not be committed to persistent storage"
+            )
+        }
     }
 
     private fun restorePendingSendQueue() {
