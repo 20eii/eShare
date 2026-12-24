@@ -7181,7 +7181,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val updateScheduled: java.util.concurrent.atomic.AtomicBoolean =
             java.util.concurrent.atomic.AtomicBoolean(false),
         val lastUpdateAt: java.util.concurrent.atomic.AtomicLong =
-            java.util.concurrent.atomic.AtomicLong(0L)
+            java.util.concurrent.atomic.AtomicLong(0L),
+        val shownAtMs: Long = android.os.SystemClock.elapsedRealtime(),
+        val finishScheduled: java.util.concurrent.atomic.AtomicBoolean =
+            java.util.concurrent.atomic.AtomicBoolean(false)
     )
 
     private fun showManagerOperationProgress(title: String, detailText: String): ManagerProgressUi {
@@ -7305,6 +7308,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         afterDismiss: (() -> Unit)? = null
     ) {
         runOnUiThread {
+            if (!ui.finishScheduled.compareAndSet(false, true)) return@runOnUiThread
             // Flush update terakhir sebelum dialog ditutup. Tanpa ini, callback
             // salin/tempel yang masih menunggu throttle 90 ms bisa hilang dan
             // pengguna hanya melihat dialog langsung selesai.
@@ -7337,7 +7341,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
             }
-            ui.dialog.dismiss()
+            // Beri waktu singkat agar progres 100%/hasil akhir sempat terlihat,
+            // termasuk operasi kecil seperti hapus satu file atau arsip kecil.
+            val remainingVisibleMs = (500L -
+                (android.os.SystemClock.elapsedRealtime() - ui.shownAtMs)).coerceAtLeast(0L)
+            if (remainingVisibleMs > 0L) {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (ui.dialog.isShowing) ui.dialog.dismiss()
+                }, remainingVisibleMs)
+            } else ui.dialog.dismiss()
         }
     }
 
@@ -7388,7 +7400,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             items.forEach { item ->
                 val success = deleteManagerFile(item) {
                     deletedEntries++
-                    updateManagerOperationProgress(ui, deletedEntries * 100 / totalEntries, "Menghapus ${item.name}")
+                    updateManagerOperationProgress(ui, (deletedEntries * 100 / totalEntries).coerceAtMost(99), "Menghapus ${item.name}")
                 }
                 if (!success) failed++
             }
@@ -7494,12 +7506,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     target = candidate
                     val progressCallback: (Long) -> Unit = { delta ->
                         copiedBytes = (copiedBytes + delta).coerceAtMost(totalBytes)
-                        updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt(), "Memproses ${source.name}")
+                        updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt().coerceAtMost(99), "Memproses ${source.name}")
                     }
                     val success = if (moveItems) {
                         if (source.renameTo(candidate)) {
                             copiedBytes = (copiedBytes + managerTreeBytes(candidate)).coerceAtMost(totalBytes)
-                            updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt(), "Memindahkan ${source.name}")
+                            updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt().coerceAtMost(99), "Memindahkan ${source.name}")
                             true
                         } else {
                             val copied = copyManagerFile(source, candidate, progressCallback)
