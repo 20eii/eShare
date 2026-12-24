@@ -399,7 +399,7 @@ internal class SharingSession private constructor(
         incomingBatchId = id
         val count = input.readInt()
         EShareDiagnosticLog.record("receive", "Batch header received id=$id files=$count")
-        if (count !in 1..MAX_FILES) throw IOException("Jumlah file tidak valid: $count")
+        EShareIncomingFramePolicy.requireValidFileCount(count, MAX_FILES)
         var total = 0L
         var routeFailure: String? = null
         for (index in 1..count) {
@@ -407,7 +407,7 @@ internal class SharingSession private constructor(
             val name = input.readUTF()
             val size = input.readLong()
             val mime = input.readUTF()
-            if (size < 0L) throw IOException("Ukuran file tidak valid: $size")
+            EShareIncomingFramePolicy.requireValidFileSize(size)
             if (routeFailure != null) {
                 drainExactly(input, size)
             } else {
@@ -426,7 +426,7 @@ internal class SharingSession private constructor(
             }
             // Total hanya untuk statistik batch. Saturasi agar ukuran file besar
             // tidak menyebabkan overflow setelah payload selesai dibaca.
-            total = if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
+            total = EShareIncomingFramePolicy.addToBatchTotal(total, size)
         }
         synchronized(writerLock) {
             output.writeUTF(CMD_ACK)
