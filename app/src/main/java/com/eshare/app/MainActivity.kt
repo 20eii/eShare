@@ -6658,17 +6658,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         panel.layoutParams = ViewGroup.LayoutParams(-1, sheetHeight)
         dialog.setContentView(panel)
         dialog.setOnDismissListener {
-            // Pulihkan header seleksi setelah action sheet ditutup tanpa
-            // membangun ulang RecyclerView atau mengubah posisi scroll.
-            if (managerContextSheetVisible) {
-                managerContextSheetVisible = false
-                val activeRoot = if (::screenHost.isInitialized)
-                    screenHost.getChildAt(0) as? ViewGroup else null
-                activeRoot
-                    ?.findViewWithTag<View>("eshare-manager-selection-header")
-                    ?.visibility = if (isManagerSelectionMode()) View.VISIBLE else View.GONE
-                refreshManagerSelectionViews()
-            }
+            // Flag dapat lebih dulu diset false oleh tombol aksi sebelum dismiss().
+            // Pemulihan header harus tetap berjalan untuk semua cara penutupan sheet.
+            managerContextSheetVisible = false
+            val activeRoot = if (::screenHost.isInitialized)
+                screenHost.getChildAt(0) as? ViewGroup else null
+            activeRoot
+                ?.findViewWithTag<View>("eshare-manager-selection-header")
+                ?.visibility = if (isManagerSelectionMode()) View.VISIBLE else View.GONE
+            refreshManagerSelectionViews()
         }
         dialog.show()
         dialog.window?.apply {
