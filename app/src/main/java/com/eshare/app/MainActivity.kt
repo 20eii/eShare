@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var senderSocket: Socket? = null
     @Volatile private var sending = false
     @Volatile private var connectionAttemptActive = false
+    @Volatile private var joinAttemptGeneration = 0L
     @Volatile private var sendCancelled = false
     @Volatile private var sendStarted = false
     private var pendingSendAfterWifi = false
@@ -8741,6 +8742,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun tryJoin(ssid: String, pass: String, ip: String, attempts: List<String>, index: Int) {
         unregisterNetworkCallback()
+        val attemptGeneration = joinAttemptGeneration
         connectionAttemptActive = true
         sending = true
         sendStarted = false
@@ -8766,6 +8768,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                if (attemptGeneration != joinAttemptGeneration || networkCallback !== this) return
                 if (sendStarted) return
                 val capabilities = connectivityManager.getNetworkCapabilities(network)
                 val wifiTransport = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
@@ -8816,6 +8819,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                     ". Terakhir: ${lastError?.message}"
                             )
                         }
+                        if (attemptGeneration != joinAttemptGeneration || isFinishing || isDestroyed) {
+                            session.disconnect()
+                            return@Thread
+                        }
                         sharingSession = session
                         runOnUiThread {
                             showSharingAreaPage()
@@ -8825,15 +8832,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         sending = false
                         if (autoSendAfterInitialJoin && selectedUris.isNotEmpty()) { autoSendAfterInitialJoin = false; chooseTransferRecipient() }
                     } catch (e: Exception) {
-                        connectionAttemptActive = false
-                        sending = false
-                        unregisterNetworkCallback()
-                        runOnUiThread { setStatus("Gagal masuk Sharing Area: ${e.message}") }
+                        if (attemptGeneration == joinAttemptGeneration) {
+                            connectionAttemptActive = false
+                            sending = false
+                            unregisterNetworkCallback()
+                            runOnUiThread { setStatus("Gagal masuk Sharing Area: ${e.message}") }
+                        }
                     }
                 }.start()
             }
 
             override fun onUnavailable() {
+                if (attemptGeneration != joinAttemptGeneration || networkCallback !== this) return
                 if (sendStarted) return
                 if (index + 1 < attempts.size) {
                     setStatus("Join via $attempt gagal, coba ${attempts[index + 1]}...")
@@ -9131,6 +9141,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun unregisterNetworkCallback() {
+        joinAttemptGeneration++
         val callback = networkCallback ?: return
         networkCallback = null
         try {
