@@ -21,10 +21,13 @@ internal object FileManagerSwipeGesture {
         swipeVisualLimit: Float,
         isFileSelected: () -> Boolean,
         onSelectRange: () -> Unit,
-        onSelectionChanged: () -> Unit
+        onSelectionChanged: () -> Unit,
+        onLongPress: () -> Unit
     ) {
         var downX = 0f
         var downY = 0f
+        var downTime = 0L
+        var moved = false
         var swipeTracking = false
         var swipeConsumed = false
 
@@ -33,6 +36,8 @@ internal object FileManagerSwipeGesture {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
                     downY = event.y
+                    downTime = event.eventTime
+                    moved = false
                     swipeTracking = false
                     swipeConsumed = false
                     false
@@ -41,6 +46,7 @@ internal object FileManagerSwipeGesture {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                        moved = true
                         row.cancelLongPress()
                     }
                     if (!swipeTracking &&
@@ -84,8 +90,13 @@ internal object FileManagerSwipeGesture {
                         true
                     } else {
                         val consumed = swipeConsumed
+                        val isLongPress = !moved && !consumed &&
+                            event.eventTime - downTime >= android.view.ViewConfiguration.getLongPressTimeout()
                         swipeConsumed = false
-                        consumed
+                        if (isLongPress) {
+                            onLongPress()
+                            true
+                        } else consumed
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
@@ -96,6 +107,7 @@ internal object FileManagerSwipeGesture {
                         row.refreshDrawableState()
                     }
                     swipeTracking = false
+                    moved = true
                     val consumed = swipeConsumed
                     swipeConsumed = false
                     consumed
