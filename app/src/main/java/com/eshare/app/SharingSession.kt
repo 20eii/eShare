@@ -92,6 +92,8 @@ internal class SharingSession private constructor(
         private set
     @Volatile var incomingBatchId: String = ""
         private set
+    @Volatile var incomingFileIndex: Int = 0
+        private set
     @Volatile var incomingSenderName: String = "Perangkat"
         private set
     @Volatile var incomingRecipientName: String = "Perangkat"
@@ -389,6 +391,7 @@ internal class SharingSession private constructor(
         var total = 0L
         var routeFailure: String? = null
         for (index in 1..count) {
+            incomingFileIndex = index
             val name = input.readUTF()
             val size = input.readLong()
             val mime = input.readUTF()
@@ -435,6 +438,7 @@ internal class SharingSession private constructor(
         } finally {
             incomingTargetPeerId = "host"
             incomingBatchId = ""
+            incomingFileIndex = 0
         }
     }
 
