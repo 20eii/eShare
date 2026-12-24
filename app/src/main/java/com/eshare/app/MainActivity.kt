@@ -8424,7 +8424,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     sharingMembers.add(SharingSession.PeerInfo("host", displayName))
                 }
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) showSharingAreaPage()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!receiving && sharingSession !== session) return@runOnUiThread
+                    showSharingAreaPage()
                 }
             }
 
@@ -8434,7 +8436,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 sharingMembers.clear()
                 sharingMembers.addAll(members.filter { it.id != session.localPeerId })
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) showSharingAreaPage()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!receiving && sharingSession !== session) return@runOnUiThread
+                    showSharingAreaPage()
                 }
             }
 
@@ -8443,6 +8447,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (!receiving && sharingSession !== session) return
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!receiving && sharingSession !== session) return@runOnUiThread
                     when (event) {
                         "JOIN" -> showSharingEventPill("Anggota", deviceName, "bergabung")
                         "PEER_EXIT" -> showSharingEventPill("Anggota", deviceName, "keluar")
@@ -8477,6 +8482,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 suppressDisconnectPopup = false
                 hostExitEventReceived = false
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!receiving && expectedJoinGeneration != null &&
+                        (expectedJoinGeneration != joinAttemptGeneration || sharingSession !== session)) {
+                        return@runOnUiThread
+                    }
                     showSharingAreaPage()
                     setStatus("Sharing Area terhubung. Kedua HP sekarang bisa saling kirim dan menerima file.")
                 }
