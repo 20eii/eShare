@@ -3213,7 +3213,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(6) }
         }
-        fun addChip(container: LinearLayout, label: String, active: Boolean, onClick: () -> Unit) {
+        var rerenderManagerContent: (() -> Unit)? = null
+        var switchManagerLayout: ((Int) -> Unit)? = null
+        val quickAccessChipViews = linkedMapOf<String?, TextView>()
+        fun addChip(container: LinearLayout, label: String, active: Boolean, onClick: () -> Unit): TextView {
             val chip = eshareUiLabel(
                 label, 11.5f,
                 if (active) Color.parseColor("#5FE3B8") else muted, true
@@ -3234,6 +3237,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             container.addView(chip)
             if (active) container.tag = chip
+            return chip
         }
         fun revealActiveChip(scrollView: HorizontalScrollView, container: LinearLayout) {
             container.post {
@@ -3276,15 +3280,26 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 "File" to "FILE"
             )
             categories.forEach { (label, category) ->
-                addChip(categoryChips, label, managerQuickFilter == category) {
+                quickAccessChipViews[category] = addChip(categoryChips, label, managerQuickFilter == category) {
                     managerChipScrollX = categoryChipsScroll.scrollX
                     managerQuickFilter = category
                     managerDirectory = storageRoot
                     managerSearchQuery = ""
                     managerSearchVisible = false
                     managerRangeAnchorIndex = -1
+                    managerScrollPosition = 0
+                    managerScrollOffset = 0
+                    managerScrollAnchorKey = null
                     selectedManagerFiles.clear()
-                    showFileManager()
+                    quickAccessChipViews.forEach { (key, chip) ->
+                        val active = key == category
+                        chip.setTextColor(if (active) Color.parseColor("#5FE3B8") else muted)
+                        chip.background = eshareRounded(
+                            Color.parseColor(if (active) "#1A1ED39A" else "#121A16"), 20,
+                            Color.parseColor(if (active) "#2B7554" else "#22332B")
+                        )
+                    }
+                    rerenderManagerContent?.invoke() ?: showFileManager()
                 }
             }
             categoryChipsScroll.addView(categoryChips)
@@ -3658,7 +3673,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
                         .edit().putInt("display_mode", option.second).apply()
                     root.post {
-                        if (screenHost.getChildAt(0) === root) showFileManager()
+                        if (screenHost.getChildAt(0) === root) {
+                            switchManagerLayout?.invoke(option.second)
+                            rerenderManagerContent?.invoke() ?: showFileManager()
+                        }
                     }
                 }
             }
@@ -3771,6 +3789,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             })
         }
         val scroll = list
+        switchManagerLayout = { mode ->
+            list.layoutManager = if (mode == 0) {
+                androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity)
+            } else {
+                androidx.recyclerview.widget.GridLayoutManager(
+                    this@MainActivity, if (mode == 2) 2 else 4
+                ).apply {
+                    spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
+                        override fun getSpanSize(position: Int): Int =
+                            if (renderItems.getOrNull(position)?.fullSpan == true) spanCount else 1
+                    }
+                }
+            }
+        }
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             marginStart = eshareDp(-6)
             marginEnd = eshareDp(-6)
@@ -3832,7 +3864,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (managerQuickFilter == requestedCategory && isManagerRoot() &&
                             ::screenHost.isInitialized &&
                             screenHost.getChildAt(0)?.tag == "eshare-file-manager"
-                        ) showFileManager()
+                        ) (rerenderManagerContent ?: { showFileManager() }).invoke()
                     }
                 }
             }
@@ -4481,6 +4513,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
         }
+
+        // Mode dan filter kategori memperbarui dataset di RecyclerView yang sama,
+        // tanpa melepas root, chip, dan daftar setiap kali pengguna berpindah tampilan.
+        rerenderManagerContent = { renderList() }
 
         // Search bar memfilter list langsung saat mengetik, tanpa rebuild halaman.
         val searchRow = LinearLayout(this).apply {
@@ -6695,7 +6731,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         gridScroll.addView(grid)
         panel.addView(gridScroll)
-        val sheetHeight = (resources.displayMetrics.heightPixels * 0.68f).toInt()
+        // Sheet mengikuti jumlah baris tindakan; batasi tinggi agar tidak menjadi
+        // kartu kosong besar yang menutupi sebagian besar layar.
+        val desiredSheetHeight = eshareDp(104 + rows.size * 90)
+        val maxSheetHeight = (resources.displayMetrics.heightPixels * 0.54f).toInt()
+        val sheetHeight = minOf(desiredSheetHeight, maxSheetHeight).coerceAtLeast(eshareDp(220))
         panel.layoutParams = ViewGroup.LayoutParams(-1, sheetHeight)
         dialog.setContentView(panel)
         dialog.setOnDismissListener {
@@ -6982,11 +7022,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val backdrop = EShareOrbitHeroBackdropView(this)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(eshareDp(20), eshareDp(18), eshareDp(20), eshareDp(18))
-            background = eshareRounded(Color.argb(224, 17, 26, 22), 22, Color.parseColor("#2A6652"))
+            setPadding(eshareDp(16), eshareDp(14), eshareDp(16), eshareDp(14))
+            background = eshareRounded(Color.argb(224, 17, 26, 22), 18, Color.parseColor("#2A6652"))
         }
         val ringFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(eshareDp(68), eshareDp(68)).apply { marginEnd = eshareDp(15) }
+            layoutParams = LinearLayout.LayoutParams(eshareDp(56), eshareDp(56)).apply { marginEnd = eshareDp(12) }
         }
         val ring = EShareOrbitRingView(this).apply {
             ringColor = Color.parseColor("#1ED39A"); strokeWidthDp = 4.5f
@@ -7019,7 +7059,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            background = eshareRounded(Color.parseColor("#111A16"), 22, Color.parseColor("#2A6652"))
+            background = eshareRounded(Color.parseColor("#111A16"), 18, Color.parseColor("#2A6652"))
             addView(backdrop, FrameLayout.LayoutParams(-1, -1))
             addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         }
@@ -7037,11 +7077,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             // Gunakan lebar layar yang konsisten; jangan bergantung pada lebar
             // AlertDialog bawaan tema yang bisa membuat kartu progres tampak sempit.
             val dialogWidth = minOf(
-                (resources.displayMetrics.widthPixels * 0.92f).toInt(), eshareDp(480)
+                (resources.displayMetrics.widthPixels * 0.84f).toInt(), eshareDp(400)
             )
             setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            attributes = attributes.apply { dimAmount = 0.58f }
+            attributes = attributes.apply { dimAmount = 0.42f }
         }
         startManagerOrbitAnimation(ui)
         return ui
