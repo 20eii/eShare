@@ -6942,7 +6942,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private data class ManagerProgressUi(
         val dialog: AlertDialog, val ring: EShareOrbitRingView,
-        val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView
+        val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
+        val pendingUpdate: java.util.concurrent.atomic.AtomicReference<Pair<Int, String>?> =
+            java.util.concurrent.atomic.AtomicReference(null),
+        val updateScheduled: java.util.concurrent.atomic.AtomicBoolean =
+            java.util.concurrent.atomic.AtomicBoolean(false),
+        val lastUpdateAt: java.util.concurrent.atomic.AtomicLong =
+            java.util.concurrent.atomic.AtomicLong(0L)
     )
 
     private fun showManagerOperationProgress(title: String, detailText: String): ManagerProgressUi {
@@ -6994,7 +7000,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             managerOperationAnimator?.cancel(); managerOperationAnimator = null
         }
         dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            // Gunakan lebar layar yang konsisten; jangan bergantung pada lebar
+            // AlertDialog bawaan tema yang bisa membuat kartu progres tampak sempit.
+            setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            attributes = attributes.apply { dimAmount = 0.58f }
+        }
         startManagerOrbitAnimation(ui)
         return ui
     }
@@ -7015,24 +7029,29 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun updateManagerOperationProgress(ui: ManagerProgressUi, percentValue: Int, message: String) {
-        val safePercent = percentValue.coerceIn(0, 100)
-        // Copy streams may emit hundreds of callbacks per second. Posting every
-        // chunk can flood the main queue so the dialog appears frozen until the
-        // operation ends. Keep the newest measurable update at a visible cadence.
+        // Selalu simpan update terbaru. Callback yang datang saat jeda throttle
+        // tidak dibuang; UI akan mengambil nilai terakhir pada frame berikutnya.
+        ui.pendingUpdate.set(percentValue.coerceIn(0, 100) to message)
+        if (!ui.updateScheduled.compareAndSet(false, true)) return
+
         val now = android.os.SystemClock.elapsedRealtime()
-        while (true) {
-            val previous = managerProgressLastPostAt.get()
-            if (now - previous < 90L) return
-            if (managerProgressLastPostAt.compareAndSet(previous, now)) break
-        }
-        runOnUiThread {
-            if (!ui.dialog.isShowing || activeManagerProgressUi !== ui) return@runOnUiThread
-            ui.detail.text = message
-            managerOperationAnimator?.cancel()
-            managerOperationAnimator = null
-            ui.ring.progressValue = safePercent
-            ui.percent.text = "$safePercent%"
-        }
+        val delay = (90L - (now - ui.lastUpdateAt.get())).coerceAtLeast(0L)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            val latest = ui.pendingUpdate.getAndSet(null)
+            if (latest != null && ui.dialog.isShowing && activeManagerProgressUi === ui) {
+                ui.detail.text = latest.second
+                managerOperationAnimator?.cancel()
+                managerOperationAnimator = null
+                ui.ring.progressValue = latest.first
+                ui.percent.text = "${latest.first}%"
+                ui.lastUpdateAt.set(android.os.SystemClock.elapsedRealtime())
+            }
+            ui.updateScheduled.set(false)
+            // Menutup race ketika callback baru tiba tepat saat update UI selesai.
+            ui.pendingUpdate.get()?.let { next ->
+                updateManagerOperationProgress(ui, next.first, next.second)
+            }
+        }, delay)
     }
 
     private fun finishManagerOperationProgress(
