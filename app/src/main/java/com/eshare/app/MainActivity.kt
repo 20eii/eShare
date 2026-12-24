@@ -3940,84 +3940,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     pendingSelectionRender = true
                     true
                 }
-                var downX = 0f
-                var downY = 0f
-                var swipeTracking = false
-                var swipeConsumed = false
-                val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
-                val swipeCommitDistance = eshareDp(52).toFloat()
-                val swipeVisualLimit = eshareDp(76).toFloat()
-                row.setOnTouchListener { _, event ->
-                    when (event.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN -> {
-                            downX = event.x
-                            downY = event.y
-                            swipeTracking = false
-                            swipeConsumed = false
-                            false
-                        }
-                        android.view.MotionEvent.ACTION_MOVE -> {
-                            val dx = event.x - downX
-                            val dy = event.y - downY
-                            if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) {
-                                row.cancelLongPress()
-                            }
-                            if (!swipeTracking &&
-                                dx > touchSlop &&
-                                dx > kotlin.math.abs(dy) * 1.25f
-                            ) {
-                                swipeTracking = true
-                                row.parent?.requestDisallowInterceptTouchEvent(true)
-                                row.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                            }
-                            if (swipeTracking) {
-                                val travel = dx.coerceIn(0f, swipeVisualLimit)
-                                val progress = (travel / swipeCommitDistance).coerceIn(0f, 1f)
-                                row.translationX = 0f
-                                row.background = eshareRounded(
-                                    if (progress >= 1f) Color.parseColor("#315B48")
-                                    else Color.parseColor("#20382D"),
-                                    12, accent
-                                )
-                                swipeConsumed = true
-                                true
-                            } else false
-                        }
-                        android.view.MotionEvent.ACTION_UP -> {
-                            if (swipeTracking) {
-                                val dx = event.x - downX
-                                val dy = event.y - downY
-                                val shouldSelect = dx >= swipeCommitDistance &&
-                                    dx > kotlin.math.abs(dy) * 1.25f
-                                row.parent?.requestDisallowInterceptTouchEvent(false)
-                                row.background = rowBackground
-                                row.isSelected = selectedManagerFiles.contains(file) || shouldSelect
-                                row.refreshDrawableState()
-                                if (shouldSelect) {
-                                    row.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-                                    selectManagerRange(index, visibleEntries)
-                                    renderList()
-                                    updateBottomBar()
-                                }
-                                swipeTracking = false
-                                true
-                            } else swipeConsumed
-                        }
-                        android.view.MotionEvent.ACTION_CANCEL -> {
-                            if (swipeTracking || swipeConsumed) {
-                                row.parent?.requestDisallowInterceptTouchEvent(false)
-                                row.background = rowBackground
-                                row.isSelected = selectedManagerFiles.contains(file)
-                                row.refreshDrawableState()
-                            }
-                            swipeTracking = false
-                            val consumed = swipeConsumed
-                            swipeConsumed = false
-                            consumed
-                        }
-                        else -> swipeTracking
+                FileManagerSwipeGesture.attach(
+                    row = row,
+                    accent = accent,
+                    rowBackground = rowBackground,
+                    touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop,
+                    swipeCommitDistance = eshareDp(52).toFloat(),
+                    swipeVisualLimit = eshareDp(76).toFloat(),
+                    isFileSelected = { selectedManagerFiles.contains(file) },
+                    onSelectRange = { selectManagerRange(index, visibleEntries) },
+                    onSelectionChanged = {
+                        renderList()
+                        updateBottomBar()
                     }
-                }
+                )
 
                 if (isManagerSelectionMode()) {
                     row.addView(FrameLayout(this).apply {
