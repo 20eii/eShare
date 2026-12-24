@@ -8439,6 +8439,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
 
             override fun onSharingEvent(session: SharingSession, event: String, deviceName: String) {
+                // Event dari socket pengirim yang sudah diganti tidak boleh mengubah UI sesi baru.
+                if (!receiving && sharingSession !== session) return
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     when (event) {
@@ -9343,6 +9345,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         try {
             connectivityManager.requestNetwork(request, callback, 45_000)
         } catch (e: Exception) {
+            // requestNetwork dapat gagal secara sinkron setelah callback dipasang.
+            // Cabut callback dan invalidasi generasi agar callback terlambat diabaikan.
+            unregisterNetworkCallback()
             connectionAttemptActive = false
             sending = false
             setStatus("Gagal request jaringan Wi-Fi ($attempt): ${e.message}")
