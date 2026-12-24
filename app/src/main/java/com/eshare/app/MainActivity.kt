@@ -210,6 +210,8 @@ class MainActivity : ComponentActivity() {
     private var managerClipboardMove: Boolean = false
     // Hide the selection action bar while the dedicated long-press action sheet is open.
     private var managerContextSheetVisible: Boolean = false
+    // Keep one File Manager selection sheet alive at a time.
+    private var activeManagerSelectionDialog: android.app.Dialog? = null
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
     private var managerVisibleEntries: List<File> = emptyList()
     // Simpan instance halaman File Manager saat berpindah ke halaman lain.
@@ -6554,6 +6556,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun showManagerSelectionActions() {
+        // A long-press can be followed by another queued UI callback. Never stack
+        // a second bottom sheet over an already visible selection sheet.
+        activeManagerSelectionDialog?.let { active ->
+            if (active.isShowing) return
+            activeManagerSelectionDialog = null
+        }
         val selected = selectedManagerFiles.toList()
         if (selected.isEmpty()) {
             managerContextSheetVisible = false
@@ -6613,6 +6621,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
 
         val dialog = android.app.Dialog(this)
+        activeManagerSelectionDialog = dialog
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(eshareDp(18), eshareDp(10), eshareDp(18), eshareDp(18))
@@ -6690,6 +6699,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         panel.layoutParams = ViewGroup.LayoutParams(-1, sheetHeight)
         dialog.setContentView(panel)
         dialog.setOnDismissListener {
+            if (activeManagerSelectionDialog === dialog) activeManagerSelectionDialog = null
             // Flag dapat lebih dulu diset false oleh tombol aksi sebelum dismiss().
             // Pemulihan header harus tetap berjalan untuk semua cara penutupan sheet.
             managerContextSheetVisible = false
