@@ -7914,73 +7914,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         source: File,
         target: File,
         onBytesCopied: ((Long) -> Unit)? = null
-    ): Boolean {
-        val parent = target.absoluteFile.parentFile ?: return false
-        if (!parent.isDirectory || managerPathExists(target)) return false
-
-        // Salin seluruh isi ke nama sementara di folder tujuan yang sama.
-        // File/folder final baru muncul setelah semua byte berhasil ditulis.
-        val staging = File(parent, ".${target.name}.eshare-part-${java.util.UUID.randomUUID()}")
-        if (!registerManagerStaging(staging)) return false
-        val visited = HashSet<String>()
-
-        fun copyNode(from: File, to: File): Boolean {
-            return try {
-                val fromPath = from.toPath()
-                if (!java.nio.file.Files.exists(fromPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false
-                // Menolak symlink secara eksplisit untuk mencegah traversal di luar sumber.
-                if (java.nio.file.Files.isSymbolicLink(fromPath)) return false
-                val canonical = from.canonicalPath
-                if (!visited.add(canonical)) return false
-                if (from.isDirectory) {
-                    if (!to.mkdir()) return false
-                    val children = from.listFiles() ?: return false
-                    for (child in children) {
-                        if (!copyNode(child, File(to, child.name))) return false
-                    }
-                    true
-                } else if (from.isFile) {
-                    from.inputStream().buffered().use { input ->
-                        to.outputStream().buffered().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                output.write(buffer, 0, read)
-                                onBytesCopied?.invoke(read.toLong())
-                            }
-                            output.flush()
-                        }
-                    }
-                    to.isFile && to.length() == from.length()
-                } else false
-            } catch (_: Exception) {
-                false
-            }
-        }
-
-        val copied = try {
-            copyNode(source, staging)
-        } catch (_: Exception) {
-            false
-        }
-        if (!copied) {
-            if (deleteManagerFile(staging)) unregisterManagerStaging(staging)
-            return false
-        }
-
-        return try {
-            // Files.move tanpa REPLACE_EXISTING: jika target muncul saat proses
-            // berjalan, operasi gagal dan file pengguna yang sudah ada tetap aman.
-            java.nio.file.Files.move(staging.toPath(), target.toPath())
-            val published = managerPathExists(target) && !managerPathExists(staging)
-            if (published) unregisterManagerStaging(staging)
-            published
-        } catch (_: Exception) {
-            if (deleteManagerFile(staging)) unregisterManagerStaging(staging)
-            false
-        }
-    }
+    ): Boolean = EShareFileOperations.copyStaged(
+        source = source,
+        target = target,
+        pathExists = ::managerPathExists,
+        registerStaging = ::registerManagerStaging,
+        unregisterStaging = ::unregisterManagerStaging,
+        deleteStaging = ::deleteManagerFile,
+        onBytesCopied = onBytesCopied
+    )
 
     private fun pruneSharingHistory() {
         val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
