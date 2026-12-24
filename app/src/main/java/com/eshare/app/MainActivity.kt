@@ -3383,7 +3383,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     managerScrollPosition = 0
                     managerScrollOffset = 0
                     managerScrollAnchorKey = null
-                    selectedManagerFiles.clear()
+                    if (!sendSelectionMode) selectedManagerFiles.clear()
                     quickAccessChipViews.forEach { (key, chip) ->
                         val active = key == category
                         chip.setTextColor(if (active) Color.parseColor("#5FE3B8") else muted)
@@ -4366,7 +4366,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 managerDirectory = storageRoot
                             }
                             managerRangeAnchorIndex = -1
-                            selectedManagerFiles.clear()
+                            if (!sendSelectionMode) selectedManagerFiles.clear()
                             list.post { renderList() }
                         }
                     })
