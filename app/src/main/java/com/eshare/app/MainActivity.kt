@@ -3906,7 +3906,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
                             else {
                             (list.adapter as? FileManagerAdapter)?.refreshItems()
-                            updateBottomBar()
                         }
                         }
                     })
@@ -4282,7 +4281,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
                                 else {
                             (list.adapter as? FileManagerAdapter)?.refreshItems()
-                            updateBottomBar()
                         }
                             }
                         } else if (file.isDirectory) {
@@ -4437,7 +4435,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             cachedFileManagerDirectoryPath = managerDirectory.absolutePath
         }
         renderList()
-        updateBottomBar()
         applyAppTypography(root)
         if (managerSearchVisible && managerSearchQuery.isBlank()) {
             searchInput.requestFocus()
