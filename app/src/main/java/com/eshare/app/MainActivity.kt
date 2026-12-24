@@ -682,6 +682,12 @@ class MainActivity : ComponentActivity() {
         // menangani perubahan konfigurasi. Itu bukan perintah keluar dari Area.
         // Jangan tutup socket/SoftAP atau lease Wi-Fi selama Activity belum finishing.
         if (isFinishing) {
+            // Jika Activity benar-benar ditutup, hentikan worker pengiriman yang
+            // masih berjalan. Perubahan konfigurasi/background tidak masuk jalur ini.
+            activeSendSession?.let { session ->
+                sendCancelled = true
+                try { session.disconnect() } catch (_: Exception) {}
+            }
             stopReceive(showStatus = false)
             unregisterNetworkCallback()
         }
