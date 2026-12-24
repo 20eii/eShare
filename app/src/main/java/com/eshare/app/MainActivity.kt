@@ -419,13 +419,10 @@ class MainActivity : ComponentActivity() {
                     compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
                     compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
                 }
-                selected.forEach { source ->
-                    if (source.isDirectory) {
-                        zip.addFolder(source, parameters)
-                    } else {
-                        parameters.fileNameInZip = source.name
-                        zip.addFile(source, parameters)
-                    }
+                // ZIP hanya berisi folder. File yang dipilih terpisah dikirim
+                // sebagai item biasa di bawah, sehingga tidak terkirim dua kali.
+                selected.filter { it.isDirectory }.forEach { source ->
+                    zip.addFolder(source, parameters)
                 }
             } catch (error: Exception) {
                 failure = error
@@ -4505,12 +4502,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         selectionBadge.visibility = if (isManagerSelectionMode() && selectedNow) View.VISIBLE else View.GONE
                     }
                     tileFrame.setOnClickListener {
-                        if (isManagerSelectionMode()) {
+                        if (file.isDirectory) {
+                            // Tap folder selalu membuka isi folder, termasuk saat mode Kirim.
+                            // Folder dipilih lewat long-press agar tap tidak mengunci navigasi.
+                            navigateTo(file)
+                        } else if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
                             // Jangan rebuild/rebind RecyclerView di tengah dispatch tap.
                             tileFrame.post { refreshManagerSelectionViews() }
-                        } else if (file.isDirectory) {
-                            navigateTo(file)
                         } else {
                             openManagerFile(file)
                         }
@@ -8929,6 +8928,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     item.progress = 100
                     item.speed = 0.0
                 }
+                // Hapus ZIP sementara hanya setelah penerima mengirim ACK sukses.
+                urisToSend.filter { uri ->
+                    uri.scheme == "file" && (uri.path ?: "").startsWith(
+                        File(cacheDir, "manager-send").absolutePath + File.separator
+                    )
+                }.forEach { uri -> runCatching { File(uri.path!!).delete() } }
                 setProgress(100, "")
                 EShareDiagnosticLog.record("send", "Sender received success ACK for ${outgoing.size} file(s), bytes=$totalSent")
                 setStatus("Penerima sudah menyimpan ${outgoing.size} file.")
@@ -8941,10 +8946,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     item.speed = 0.0
                 }
                 setProgress(0, "")
+                // Pertahankan antrean agar pengguna dapat mencoba lagi tanpa
+                // harus mengulang pemilihan file/folder setelah gangguan transfer.
+                synchronized(selectedUris) {
+                    selectedUris.clear()
+                    selectedUris.addAll(urisToSend)
+                }
+                updateFileText()
                 if (sendCancelled) {
-                    setStatus("Pengiriman dibatalkan. Koneksi dihentikan; tekan Reconnect untuk mengirim lagi.")
+                    setStatus("Pengiriman dibatalkan. Pilihan file dipertahankan; sambungkan ulang lalu coba lagi.")
                 } else {
-                    setStatus("Pengiriman gagal: ${e.message}. Pilih ulang file jika ingin mencoba lagi.")
+                    setStatus("Pengiriman gagal: ${e.message}. Pilihan file dipertahankan untuk dicoba lagi.")
                 }
             } finally {
                 sending = false
