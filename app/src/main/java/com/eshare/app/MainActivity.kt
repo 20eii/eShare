@@ -176,10 +176,8 @@ class MainActivity : ComponentActivity() {
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     // Serializes name-check + MediaStore insert across concurrent peer sessions.
     private val receiveNameLock = Any()
-    // URI MediaStore yang masih pending dicatat agar dapat dipulihkan setelah proses mati.
-    private val pendingReceiveUriLock = Any()
-    private val pendingReceiveUriPrefs by lazy(LazyThreadSafetyMode.NONE) {
-        getSharedPreferences("eshare_pending_receive_cleanup", Context.MODE_PRIVATE)
+    private val pendingReceiveRecovery by lazy(LazyThreadSafetyMode.NONE) {
+        ESharePendingReceiveRecovery(applicationContext)
     }
     private val sharingMembers = java.util.concurrent.CopyOnWriteArrayList<SharingSession.PeerInfo>()
     @Volatile private var suppressDisconnectPopup = false
@@ -8684,65 +8682,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun rememberPendingReceiveUri(uri: Uri) {
-        synchronized(pendingReceiveUriLock) {
-            val saved = pendingReceiveUriPrefs.getStringSet("uris", emptySet()).orEmpty().toMutableSet()
-            saved.add(uri.toString())
-            if (!pendingReceiveUriPrefs.edit().putStringSet("uris", saved).commit()) {
-                throw IOException("Tidak bisa mencatat pemulihan file sementara.")
-            }
-        }
-    }
+    private fun rememberPendingReceiveUri(uri: Uri) =
+        pendingReceiveRecovery.remember(uri)
 
-    private fun forgetPendingReceiveUri(uri: Uri) {
-        synchronized(pendingReceiveUriLock) {
-            val saved = pendingReceiveUriPrefs.getStringSet("uris", emptySet()).orEmpty().toMutableSet()
-            if (saved.remove(uri.toString())) {
-                pendingReceiveUriPrefs.edit().putStringSet("uris", saved).commit()
-            }
-        }
-    }
+    private fun forgetPendingReceiveUri(uri: Uri) =
+        pendingReceiveRecovery.forget(uri)
 
-    private fun deleteFailedPendingReceive(uri: Uri) {
-        Thread({
-            val deleted = runCatching { contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
-            if (deleted) forgetPendingReceiveUri(uri)
-        }, "eShare-Receive-Cleanup").apply { isDaemon = true; start() }
-    }
+    private fun deleteFailedPendingReceive(uri: Uri) =
+        pendingReceiveRecovery.deleteFailed(uri)
 
-    private fun cleanupInterruptedPendingReceives() {
-        val pendingUris = synchronized(pendingReceiveUriLock) {
-            pendingReceiveUriPrefs.getStringSet("uris", emptySet()).orEmpty().toList()
-        }
-        if (pendingUris.isEmpty()) return
-        Thread({
-            pendingUris.forEach { rawUri ->
-                val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return@forEach
-                try {
-                    val cursor = contentResolver.query(
-                        uri,
-                        arrayOf(MediaStore.Downloads.IS_PENDING),
-                        null,
-                        null,
-                        null
-                    ) ?: throw IOException("Status file pending tidak dapat dibaca.")
-                    val isPending = cursor.use {
-                        if (!it.moveToFirst()) false
-                        else it.getInt(it.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)) == 1
-                    }
-                    // Hanya URI yang sebelumnya dibuat dan dicatat oleh eShare yang disentuh.
-                    // File yang sudah dipublikasikan tidak dihapus.
-                    if (isPending) {
-                        val deleted = contentResolver.delete(uri, null, null)
-                        if (deleted <= 0) throw IOException("File pending belum berhasil dibersihkan.")
-                    }
-                    forgetPendingReceiveUri(uri)
-                } catch (error: Exception) {
-                    Log.w("eShare-Receive", "Pemulihan file pending akan dicoba lagi.", error)
-                }
-            }
-        }, "eShare-Receive-Recovery").apply { isDaemon = true; start() }
-    }
+    private fun cleanupInterruptedPendingReceives() =
+        pendingReceiveRecovery.cleanup()
 
     private val stagingRecovery by lazy(LazyThreadSafetyMode.NONE) {
         EShareStagingRecovery(applicationContext)
