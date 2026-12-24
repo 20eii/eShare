@@ -3476,6 +3476,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val selectionHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            tag = "eshare-manager-selection-header"
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = eshareDp(10)
@@ -3842,7 +3843,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (managerHiddenExpanded) hiddenEntries else emptyList()
             managerVisibleEntries = visibleEntries
             val selectionMode = isManagerSelectionMode()
-            selectionHeader.visibility = if (selectionMode) View.VISIBLE else View.GONE
+            // Saat action sheet terbuka, sembunyikan header seleksi agar tidak
+            // bertumpuk dengan panel tindakan di bagian bawah.
+            selectionHeader.visibility =
+                if (selectionMode && !managerContextSheetVisible) View.VISIBLE else View.GONE
             header.visibility = if (selectionMode) View.GONE else View.VISIBLE
             selectionHiddenViews.forEach { it.visibility = if (selectionMode) View.GONE else View.VISIBLE }
             searchWrap.visibility = if (selectionMode) View.GONE
@@ -6650,9 +6654,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         panel.layoutParams = ViewGroup.LayoutParams(-1, sheetHeight)
         dialog.setContentView(panel)
         dialog.setOnDismissListener {
-            // Back/outside dismissal restores the normal selection controls.
+            // Pulihkan header seleksi setelah action sheet ditutup tanpa
+            // membangun ulang RecyclerView atau mengubah posisi scroll.
             if (managerContextSheetVisible) {
                 managerContextSheetVisible = false
+                val activeRoot = if (::screenHost.isInitialized)
+                    screenHost.getChildAt(0) as? ViewGroup else null
+                activeRoot
+                    ?.findViewWithTag<View>("eshare-manager-selection-header")
+                    ?.visibility = if (isManagerSelectionMode()) View.VISIBLE else View.GONE
                 refreshManagerSelectionViews()
             }
         }
