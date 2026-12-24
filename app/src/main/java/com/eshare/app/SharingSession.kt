@@ -317,7 +317,9 @@ internal class SharingSession private constructor(
                     EShareDiagnosticLog.record("receive", "File rejected; draining remaining batch payload", e)
                 }
             }
-            total = Math.addExact(total, size)
+            // Total hanya untuk statistik batch. Saturasi agar ukuran file besar
+            // tidak menyebabkan overflow setelah payload selesai dibaca.
+            total = if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
         }
         synchronized(writerLock) {
             output.writeUTF(CMD_ACK)
