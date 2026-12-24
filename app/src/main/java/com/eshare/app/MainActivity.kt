@@ -7041,7 +7041,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private data class ManagerProgressUi(
-        val dialog: AlertDialog, val ring: EShareOrbitRingView,
+        val dialog: android.app.Dialog, val ring: EShareOrbitRingView,
         val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
         val pendingUpdate: java.util.concurrent.atomic.AtomicReference<Pair<Int, String>?> =
             java.util.concurrent.atomic.AtomicReference(null),
