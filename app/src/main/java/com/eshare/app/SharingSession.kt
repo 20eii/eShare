@@ -302,7 +302,14 @@ internal class SharingSession private constructor(
                 try {
                     listener.onIncomingFileFrom(this, name, mime, size, input)
                 } catch (e: TargetRouteException) {
+                    // Callback relay wajib menghabiskan payload file sebelum melempar.
                     routeFailure = e.message ?: "Perangkat tujuan tidak tersedia."
+                } catch (e: IOException) {
+                    // Receiver lokal menghabiskan sisa payload file saat storage gagal.
+                    // Tandai batch gagal, tetapi drain file berikutnya agar framing
+                    // protokol tetap sinkron dan ACK ERROR tetap dapat dikirim.
+                    routeFailure = e.message ?: "Penerimaan file gagal."
+                    EShareDiagnosticLog.record("receive", "File rejected; draining remaining batch payload", e)
                 }
             }
             total = Math.addExact(total, size)
