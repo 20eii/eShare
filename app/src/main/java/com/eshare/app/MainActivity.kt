@@ -3987,17 +3987,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val selectionIndicator = FrameLayout(this).apply {
                     background = selectionIndicatorBackground(isSelected)
                     visibility = if (isManagerSelectionMode()) View.VISIBLE else View.GONE
-                    isClickable = true
-                    isFocusable = true
-                    contentDescription = if (isSelected) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
+                    // Indicator hanya visual. Seluruh kartu memakai satu touch target
+                    // agar long-press dan swipe tidak terpotong oleh child clickable.
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    contentDescription = if (isSelected) "Terpilih" else "Belum dipilih"
                     layoutParams = LinearLayout.LayoutParams(eshareDp(23), eshareDp(23)).apply {
                         marginEnd = eshareDp(10)
                     }
                     if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
-                    setOnClickListener {
-                        toggleManagerFileSelection(file)
-                        row.post { refreshManagerSelectionViews() }
-                    }
                 }.also { row.addView(it) }
                 row.tag = FileManagerSelectionBinder {
                     val selectedNow = selectedManagerFiles.contains(file)
