@@ -7662,20 +7662,29 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val raw = getSharedPreferences("eshare_sharing_history", Context.MODE_PRIVATE)
             .getString("items", null) ?: return
         val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
-        val history = try { org.json.JSONArray(raw) } catch (_: Exception) { org.json.JSONArray() }
+        // Jangan mengubah preferensi menjadi array kosong jika JSON rusak.
+        // Itu dapat menghapus satu-satunya salinan riwayat yang masih tersimpan.
+        val history = try {
+            org.json.JSONArray(raw)
+        } catch (e: Exception) {
+            Log.e("eShare-History", "Riwayat Sharing rusak; data asli dipertahankan agar tidak tertimpa.", e)
+            return
+        }
         synchronized(receivedFiles) {
             receivedFiles.clear()
             for (index in 0 until history.length()) {
                 val entry = history.optJSONObject(index) ?: continue
                 val timestamp = entry.optLong("timestamp", 0L)
-                if (timestamp < cutoff || timestamp <= 0L) continue
+                val size = entry.optLong("size", -1L)
+                val name = File(entry.optString("name", "file")).name
+                if (timestamp < cutoff || timestamp <= 0L || size < 0L || name.isBlank()) continue
                 val sender = entry.optString("senderName", entry.optString("source", "Perangkat"))
                 val recipient = entry.optString("recipientName", "")
                 val oldStatus = entry.optString("status", "Selesai")
                 val status = if (oldStatus == "Mengirim" || oldStatus == "Menerima") "Terputus" else oldStatus
                 receivedFiles.add(EShareReceivedFile(
-                    entry.optString("name", "file"),
-                    entry.optLong("size", 0L),
+                    name,
+                    size,
                     entry.optString("mime", ""),
                     null,
                     entry.optString("source", sender),
