@@ -30,6 +30,25 @@ internal object FileManagerSwipeGesture {
         var swipeTracking = false
         var swipeConsumed = false
 
+        // A holder may detach mid-gesture during a fast scroll or dataset refresh.
+        // Restore the original drawable as well as pressed state; ACTION_CANCEL is
+        // not guaranteed to reach a child after its parent detaches it.
+        row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+
+            override fun onViewDetachedFromWindow(view: View) {
+                row.parent?.requestDisallowInterceptTouchEvent(false)
+                row.background = rowBackground
+                row.translationX = 0f
+                row.isPressed = false
+                row.isSelected = isFileSelected()
+                row.refreshDrawableState()
+                row.cancelLongPress()
+                swipeTracking = false
+                swipeConsumed = false
+            }
+        })
+
         // Let Android schedule/cancel long press through the normal View lifecycle.
         row.setOnLongClickListener {
             // Haptic feedback is issued once by the Activity's selection callback.
