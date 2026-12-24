@@ -3716,7 +3716,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     view.paddingLeft,
                     view.paddingTop,
                     view.paddingRight,
-                    eshareDp(16) + systemBottom
+                    eshareDp(120) + systemBottom
                 )
                 insets
             }
@@ -4338,7 +4338,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             toggleManagerFileSelection(file)
                             // Jangan rebuild/rebind RecyclerView di tengah dispatch tap.
                             tileFrame.post {
-                                (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
+                                (list.adapter as? FileManagerAdapter)?.refreshItem(list, tileFrame)
                             }
                         } else if (file.isDirectory) {
                             navigateTo(file)
@@ -4346,19 +4346,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             openManagerFile(file)
                         }
                     }
-                    // Long press grid hanya aktif jika jari ditahan cukup lama tanpa bergeser,
-                    // lalu aksi dipicu tepat pada ACTION_UP.
-                    FileManagerLongPressGesture.attach(
-                        view = tileFrame,
-                        touchSlop = android.view.ViewConfiguration.get(this@MainActivity).scaledTouchSlop,
-                        onLongPress = {
-                            tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                            selectedManagerFiles.clear()
-                            selectedManagerFiles.add(file)
-                            pendingSelectionActions = true
-                            pendingSelectionRender = true
-                        }
-                    )
+                    // Gunakan long-click native Android agar lifecycle tap, scroll,
+                    // cancel, dan long-press dimiliki satu mekanisme saja.
+                    tileFrame.setOnLongClickListener {
+                        tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        selectedManagerFiles.clear()
+                        selectedManagerFiles.add(file)
+                        pendingSelectionActions = true
+                        pendingSelectionRender = true
+                        true
+                    }
                     return tileFrame
                 }
 
