@@ -4394,6 +4394,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
             }
+            // Spacer nyata di akhir dataset: memastikan item terakhir dapat
+            // digulir melewati batas viewport, termasuk pada Grid 2/4.
+            // Full-span agar tidak hanya mengisi satu kolom pada mode grid.
+            appendRenderItem("scroll-end-spacer", fullSpan = true) {
+                View(this@MainActivity).apply {
+                    layoutParams = FrameLayout.LayoutParams(-1, eshareDp(48))
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+            }
+
             list.stopScroll()
             list.itemAnimator = null
             // Pertahankan recycled pool antar-refresh agar holder dapat dipakai ulang.
