@@ -2226,6 +2226,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 )
                 layoutParams = FrameLayout.LayoutParams(-1, -1)
             }
+            // Edge-to-edge: lindungi header dari status bar dan sisakan ruang
+            // di bawah konten untuk navigation/gesture bar Android.
+            ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+                val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                val bottomInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                view.setPadding(
+                    eshareDp(14),
+                    eshareDp(14) + topInset,
+                    eshareDp(14),
+                    eshareDp(12) + bottomInset
+                )
+                insets
+            }
             val muted = Color.parseColor("#91A69B")
             val accent = Color.parseColor("#1ED39A")
             val sky = Color.parseColor("#38BDF8")
@@ -2675,6 +2688,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             screenHost.removeAllViews()
             applyAppTypography(root)
             screenHost.addView(root)
+            root.post { if (root.isAttachedToWindow) ViewCompat.requestApplyInsets(root) }
         }
     }
 
@@ -3851,6 +3865,37 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             marginStart = eshareDp(-6)
             marginEnd = eshareDp(-6)
         })
+        val sendSelectionFooter = LinearLayout(this).apply {
+            tag = "eshare-manager-send-footer"
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(eshareDp(14), eshareDp(11), eshareDp(14), eshareDp(11))
+            background = eshareRounded(Color.parseColor("#1ED39A"), 15)
+            visibility = if (sendSelectionMode) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(52)).apply {
+                topMargin = eshareDp(8)
+                bottomMargin = eshareDp(6)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (selectedManagerFiles.none { it.exists() && it.canRead() }) {
+                    setStatus("Pilih minimal satu file atau folder terlebih dahulu.")
+                } else {
+                    handleManagerSelectionAction("Kirim")
+                }
+            }
+            addView(TextView(this@MainActivity).apply {
+                tag = "eshare-manager-send-footer-label"
+                text = "Kirim (0)"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+                setTextColor(Color.parseColor("#04241A"))
+            }, LinearLayout.LayoutParams(-1, -1))
+        }
+        root.addView(sendSelectionFooter)
+
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             fmInsetDebugView = TextView(this).apply {
                 text = "DIAG INSET  menunggu WindowInsets..."
@@ -4024,12 +4069,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
                 row.setOnClickListener {
-                    if (isManagerSelectionMode()) {
+                    if (file.isDirectory) {
+                        // Di mode kirim, tap folder tetap membuka isinya.
+                        // Folder masih bisa dipilih lewat long-press untuk dikirim sebagai ZIP.
+                        if (isManagerSelectionMode()) {
+                            selectedManagerFiles.remove(file)
+                            sendSelectionMode = true
+                        }
+                        navigateTo(file)
+                    } else if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
                         // Jangan rebind holder saat RecyclerView masih menyelesaikan tap.
                         row.post { refreshManagerSelectionViews() }
-                    } else if (file.isDirectory) {
-                        navigateTo(file)
                     } else {
                         openManagerFile(file)
                     }
@@ -4739,6 +4790,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         screenHost.findViewWithTag<TextView>("eshare-manager-selection-subtitle")?.text =
             if (selectedItems.isEmpty()) "Pilih file atau folder"
             else "${String.format(Locale.US, "%,d", selectedEntries).replace(',', '.')} item • ${eshareFormatBytes(selectedBytes)}"
+        screenHost.findViewWithTag<TextView>("eshare-manager-send-footer-label")?.text =
+            "Kirim (${selectedItems.size})"
+        screenHost.findViewWithTag<View>("eshare-manager-send-footer")?.visibility =
+            if (sendSelectionMode) View.VISIBLE else View.GONE
     }
 
     private fun toggleManagerFileSelection(file: File) {
