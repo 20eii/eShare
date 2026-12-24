@@ -196,6 +196,9 @@ class MainActivity : ComponentActivity() {
     private var pendingJoinAfterWifi = false
 
     private val selectedUris = mutableListOf<Uri>()
+    // Tujuan transfer terakhir disimpan agar retry tidak berubah menjadi broadcast.
+    private var retrySendTargetPeerId: String? = null
+    private var retrySendDirectSession: SharingSession? = null
     // Satu sumber kebenaran pilihan: path absolut, bukan warna/highlight View.
     private val selectedPaths = linkedSetOf<String>()
     private val selectedManagerFiles: MutableSet<File> = object : AbstractMutableSet<File>() {
@@ -2727,7 +2730,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             root.addView(gridScroll)
 
-            // Bottom: satu tombol Pilih File dengan ikon vektor.
+            // Antrean gagal tetap terlihat dan dapat dicoba ulang tanpa memilih ulang file.
+            val hasRetryQueue = selectedUris.isNotEmpty() && !sending
             val chooseFileButton = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -2740,18 +2744,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 layoutParams = LinearLayout.LayoutParams(-1, eshareDp(54)).apply {
                     topMargin = eshareDp(8)
                 }
-                setOnClickListener { startSendFileSelection() }
+                setOnClickListener {
+                    if (hasRetryQueue) {
+                        doSendOnSession(targetPeerId = retrySendTargetPeerId, directSession = retrySendDirectSession)
+                    } else {
+                        startSendFileSelection()
+                    }
+                }
             }
             chooseFileButton.addView(ImageView(this).apply {
-                setImageResource(R.drawable.eshare_ic_add)
+                setImageResource(if (hasRetryQueue) R.drawable.eshare_ic_send else R.drawable.eshare_ic_add)
                 setColorFilter(Color.parseColor("#04241A"))
                 layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20)).apply {
                     marginEnd = eshareDp(8)
                 }
-                contentDescription = "Tambah file"
+                contentDescription = if (hasRetryQueue) "Coba kirim ulang" else "Tambah file"
             })
             chooseFileButton.addView(TextView(this).apply {
-                text = "Pilih File"
+                text = if (hasRetryQueue) "Coba Kirim Ulang (${selectedUris.size})" else "Pilih File"
                 textSize = 14f
                 typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
                 setTextColor(Color.parseColor("#04241A"))
@@ -9426,6 +9436,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     item.progress = 100
                     item.speed = 0.0
                 }
+                retrySendTargetPeerId = null
+                retrySendDirectSession = null
                 // Hapus ZIP sementara hanya setelah penerima mengirim ACK sukses.
                 urisToSend.filter { uri ->
                     uri.scheme == "file" && (uri.path ?: "").startsWith(
@@ -9449,8 +9461,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     item.speed = 0.0
                 }
                 setProgress(0, "")
-                // Pertahankan antrean agar pengguna dapat mencoba lagi tanpa
-                // harus mengulang pemilihan file/folder setelah gangguan transfer.
+                // Pertahankan antrean dan target agar retry tetap menuju perangkat yang sama.
+                retrySendTargetPeerId = targetPeerId
+                retrySendDirectSession = if (directSession != null) session else null
                 synchronized(selectedUris) {
                     selectedUris.clear()
                     selectedUris.addAll(urisToSend)
