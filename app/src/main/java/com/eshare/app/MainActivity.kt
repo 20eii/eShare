@@ -178,10 +178,6 @@ class MainActivity : ComponentActivity() {
     private val receiveNameLock = Any()
     // URI MediaStore yang masih pending dicatat agar dapat dipulihkan setelah proses mati.
     private val pendingReceiveUriLock = Any()
-    private val stagingJournalLock = Any()
-    private val stagingJournalPrefs by lazy(LazyThreadSafetyMode.NONE) {
-        getSharedPreferences("eshare_staging_recovery", Context.MODE_PRIVATE)
-    }
     private val pendingReceiveUriPrefs by lazy(LazyThreadSafetyMode.NONE) {
         getSharedPreferences("eshare_pending_receive_cleanup", Context.MODE_PRIVATE)
     }
@@ -9081,50 +9077,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }, "eShare-Receive-Recovery").apply { isDaemon = true; start() }
     }
 
-    private fun registerManagerStaging(file: File): Boolean {
-        val path = runCatching { file.canonicalPath }.getOrNull() ?: return false
-        synchronized(stagingJournalLock) {
-            val journal = runCatching { org.json.JSONObject(stagingJournalPrefs.getString("entries", "{}") ?: "{}") }.getOrElse { org.json.JSONObject() }
-            journal.put(path, android.os.Process.myPid())
-            return stagingJournalPrefs.edit().putString("entries", journal.toString()).commit()
-        }
+    private val stagingRecovery by lazy(LazyThreadSafetyMode.NONE) {
+        EShareStagingRecovery(applicationContext)
     }
 
-    private fun unregisterManagerStaging(file: File) {
-        val path = runCatching { file.canonicalPath }.getOrNull() ?: return
-        synchronized(stagingJournalLock) {
-            val journal = runCatching { org.json.JSONObject(stagingJournalPrefs.getString("entries", "{}") ?: "{}") }.getOrElse { org.json.JSONObject() }
-            journal.remove(path)
-            stagingJournalPrefs.edit().putString("entries", journal.toString()).commit()
-        }
-    }
+    private fun registerManagerStaging(file: File): Boolean =
+        stagingRecovery.register(file)
+
+    private fun unregisterManagerStaging(file: File) =
+        stagingRecovery.unregister(file)
 
     private fun cleanupInterruptedManagerStaging() {
-        val entries = synchronized(stagingJournalLock) {
-            val journal = runCatching { org.json.JSONObject(stagingJournalPrefs.getString("entries", "{}") ?: "{}") }.getOrElse {
-                Log.w("eShare-FileManager", "Jurnal staging tidak dapat dibaca; pembersihan dilewati.", it)
-                return
-            }
-            journal.keys().asSequence().mapNotNull { path ->
-                if (journal.optInt(path, -1) == android.os.Process.myPid()) null else path
-            }.toList()
-        }
-        if (entries.isEmpty()) return
-        Thread({
-            entries.forEach { rawPath ->
-                val staging = runCatching { File(rawPath).canonicalFile }.getOrNull() ?: return@forEach
-                val name = staging.name
-                val ownedName = name.contains(".eshare-part-") || name.contains(".eshare-extract-part-")
-                val root = runCatching { Environment.getExternalStorageDirectory().canonicalFile }.getOrNull() ?: return@forEach
-                val parent = staging.parentFile ?: return@forEach
-                val rootPath = root.canonicalPath.trimEnd(File.separatorChar) + File.separator
-                val insideRoot = parent.canonicalPath == root.canonicalPath || parent.canonicalPath.startsWith(rootPath)
-                if (!ownedName || !insideRoot) return@forEach
-                val removed = !java.nio.file.Files.exists(staging.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) || deleteManagerFile(staging)
-                if (removed) unregisterManagerStaging(staging)
-                else Log.w("eShare-FileManager", "Staging lama belum dapat dibersihkan: $name")
-            }
-        }, "eShare-Staging-Recovery").apply { isDaemon = true; start() }
+        stagingRecovery.cleanup(::deleteManagerFile)
     }
 
     private fun receiveOneFile(
