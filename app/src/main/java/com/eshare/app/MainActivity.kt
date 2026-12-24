@@ -408,9 +408,12 @@ class MainActivity : ComponentActivity() {
     private fun prepareManagerFolderSend(selected: List<File>, files: List<File>, continueWithUris: (List<Uri>) -> Unit) {
         val progress = ProgressDialog(this).apply {
             setTitle("Menyiapkan folder")
-            setMessage("Mengemas isi folder ke ZIP sementara…")
-            setProgressStyle(ProgressDialog.STYLE_SPINNER)
+            setMessage("Memindai dan mengemas folder…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            max = 100
+            progress = 0
             setCancelable(false)
+            setCanceledOnTouchOutside(false)
             show()
         }
         Thread {
@@ -420,6 +423,7 @@ class MainActivity : ComponentActivity() {
                 val tempDirectory = File(cacheDir, "manager-send").apply { mkdirs() }
                 archive = File(tempDirectory, "eShare-folder-${System.currentTimeMillis()}.zip")
                 val zip = net.lingala.zip4j.ZipFile(archive)
+                zip.setRunInThread(true)
                 val parameters = net.lingala.zip4j.model.ZipParameters().apply {
                     compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
                     compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
@@ -436,7 +440,37 @@ class MainActivity : ComponentActivity() {
                             path.startsWith(canonicalPath(other).trimEnd(File.separatorChar) + File.separator)
                     }
                 }
-                topLevelFolders.forEach { source -> zip.addFolder(source, parameters) }
+                topLevelFolders.forEachIndexed { index, source ->
+                    if (!source.exists() || !source.isDirectory || !source.canRead()) {
+                        throw IOException("Folder tidak bisa dibaca: ${source.name}")
+                    }
+                    zip.addFolder(source, parameters)
+                    val monitor = zip.progressMonitor
+                    while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+                        val itemPercent = monitor.percentDone.coerceIn(0, 99)
+                        val overallPercent = ((index * 100L + itemPercent) / topLevelFolders.size)
+                            .toInt().coerceIn(0, 99)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                progress.progress = overallPercent
+                                progress.setMessage("Mengemas ${source.name} • ${itemPercent}%")
+                            }
+                        }
+                        Thread.sleep(100L)
+                    }
+                    if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR) {
+                        throw IOException(monitor.exception?.message ?: "Gagal mengemas folder ${source.name}.")
+                    }
+                    val completed = (((index + 1) * 100L) / topLevelFolders.size)
+                        .toInt().coerceAtMost(99)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            progress.progress = completed
+                            progress.setMessage("Selesai: ${source.name}")
+                        }
+                    }
+                }
+                if (topLevelFolders.isEmpty()) throw IOException("Tidak ada folder yang bisa dikemas.")
             } catch (error: Exception) {
                 failure = error
                 archive?.delete()
