@@ -419,11 +419,19 @@ class MainActivity : ComponentActivity() {
                     compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
                     compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
                 }
-                // ZIP hanya berisi folder. File yang dipilih terpisah dikirim
-                // sebagai item biasa di bawah, sehingga tidak terkirim dua kali.
-                selected.filter { it.isDirectory }.forEach { source ->
-                    zip.addFolder(source, parameters)
+                val selectedFolders = selected.filter { it.isDirectory }
+                fun canonicalPath(file: File): String =
+                    runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                // Folder bertingkat tidak perlu dikemas dua kali. File yang sudah
+                // berada di dalam folder terpilih juga tidak dikirim sebagai item kedua.
+                val topLevelFolders = selectedFolders.filter { folder ->
+                    val path = canonicalPath(folder)
+                    selectedFolders.none { other ->
+                        other != folder &&
+                            path.startsWith(canonicalPath(other).trimEnd(File.separatorChar) + File.separator)
+                    }
                 }
+                topLevelFolders.forEach { source -> zip.addFolder(source, parameters) }
             } catch (error: Exception) {
                 failure = error
                 archive?.delete()
@@ -434,7 +442,16 @@ class MainActivity : ComponentActivity() {
                     setStatus("Gagal menyiapkan folder untuk dikirim: ${failure?.message ?: "ZIP tidak terbentuk"}")
                     return@runOnUiThread
                 }
-                continueWithUris(files.map { Uri.fromFile(it) } + Uri.fromFile(archive!!))
+                val selectedFolders = selected.filter { it.isDirectory }
+                fun canonicalPath(file: File): String =
+                    runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                val standaloneFiles = files.filter { file ->
+                    val path = canonicalPath(file)
+                    selectedFolders.none { folder ->
+                        path.startsWith(canonicalPath(folder).trimEnd(File.separatorChar) + File.separator)
+                    }
+                }
+                continueWithUris(standaloneFiles.map { Uri.fromFile(it) } + Uri.fromFile(archive!!))
             }
         }.start()
     }
