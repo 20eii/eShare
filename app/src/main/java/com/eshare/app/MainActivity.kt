@@ -3964,16 +3964,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 )
 
 
-                if (isManagerSelectionMode()) {
-                    row.addView(FrameLayout(this).apply {
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            if (isSelected) setColor(accent)
-                            else {
-                                setColor(Color.TRANSPARENT)
-                                setStroke(eshareDp(1), Color.parseColor("#3D5247"))
-                            }
-                        }
+                val selectionIndicator = if (isManagerSelectionMode()) {
+                    FrameLayout(this).apply {
+                        background = selectionIndicatorBackground(isSelected)
                         isClickable = true
                         isFocusable = true
                         contentDescription = if (isSelected) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
@@ -3983,15 +3976,27 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
                         setOnClickListener {
                             toggleManagerFileSelection(file)
-                            row.post {
-                                (list.adapter as? FileManagerAdapter)?.refreshItem(list, row)
-                            }
+                            row.post { (list.adapter as? FileManagerAdapter)?.refreshItem(list, row) }
                         }
-                    })
+                    }.also { row.addView(it) }
                 } else {
                     row.addView(View(this), LinearLayout.LayoutParams(eshareDp(22), eshareDp(1)).apply {
                         marginEnd = eshareDp(10)
                     })
+                    null
+                }
+                row.tag = FileManagerSelectionBinder {
+                    val selectedNow = selectedManagerFiles.contains(file)
+                    row.isSelected = selectedNow
+                    selectionIndicator?.let { indicator ->
+                        indicator.background = selectionIndicatorBackground(selectedNow)
+                        indicator.contentDescription = if (selectedNow) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
+                        if (selectedNow && indicator.childCount == 0) {
+                            indicator.addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
+                        } else if (!selectedNow && indicator.childCount > 0) {
+                            indicator.removeAllViews()
+                        }
+                    }
                 }
                 if (isManagerMediaFile(file)) {
                     val mediaVisual = FrameLayout(this).apply {
@@ -4329,26 +4334,33 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         })
                     }
                     tileFrame.addView(tile)
-                    if (isManagerSelectionMode() && selected) {
-                        val check = FrameLayout(this@MainActivity).apply {
+                    val selectionBadge = if (isManagerSelectionMode()) {
+                        FrameLayout(this@MainActivity).apply {
                             background = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL
                                 setColor(accent)
                             }
                             contentDescription = "Dipilih"
-                            // Badge hanya visual; seluruh sentuhan tetap diterima tileFrame.
+                            visibility = if (selected) View.VISIBLE else View.GONE
                             isClickable = false
                             isFocusable = false
                             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             elevation = eshareDp(3).toFloat()
                             addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
+                        }.also { badge ->
+                            tileFrame.addView(badge, FrameLayout.LayoutParams(
+                                eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
+                            ))
                         }
-                        tileFrame.addView(check, FrameLayout.LayoutParams(
-                            eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
-                        ).apply {
-                            topMargin = 0
-                            marginEnd = 0
-                        })
+                    } else null
+                    tileFrame.tag = FileManagerSelectionBinder {
+                        val selectedNow = selectedManagerFiles.contains(file)
+                        tileFrame.isSelected = selectedNow
+                        tile.background = eshareRounded(
+                            if (selectedNow) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
+                            13, if (selectedNow) accent else Color.parseColor("#26382F")
+                        )
+                        selectionBadge?.visibility = if (selectedNow) View.VISIBLE else View.GONE
                     }
                     tileFrame.setOnClickListener {
                         if (isManagerSelectionMode()) {
