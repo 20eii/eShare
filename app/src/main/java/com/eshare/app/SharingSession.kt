@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * One persistent, full-duplex TCP session.
@@ -185,27 +186,75 @@ internal class SharingSession private constructor(
         // boleh dipakai lagi: peer masih menunggu sisa payload batch ini.
         var payloadComplete = false
         try {
-            synchronized(writerLock) {
-                check(!closed.get()) { "Sharing Area sudah terputus." }
-                if (!hostSide && !targetPeerId.isNullOrBlank()) {
-                    output.writeUTF(CMD_TARGET)
-                    output.writeUTF(targetPeerId.take(128))
+            val lastPayloadActivity = AtomicLong(System.nanoTime())
+            val watchdogActive = AtomicBoolean(true)
+            val payloadWriterThread = Thread.currentThread()
+            val payloadWatchdog = Thread({
+                try {
+                    while (watchdogActive.get() && !closed.get()) {
+                        Thread.sleep(PAYLOAD_IDLE_CHECK_MS)
+                        val idleMs = TimeUnit.NANOSECONDS.toMillis(
+                            System.nanoTime() - lastPayloadActivity.get()
+                        )
+                        if (watchdogActive.get() && idleMs >= PAYLOAD_IDLE_TIMEOUT_MS) {
+                            val timeout = IOException(
+                                "Transfer tidak menunjukkan aktivitas selama ${PAYLOAD_IDLE_TIMEOUT_MS / 1000} detik. Koneksi ditutup agar sesi tidak menggantung."
+                            )
+                            EShareDiagnosticLog.record("send", "Payload write idle timeout id=$id idleMs=$idleMs", timeout)
+                            closeInternal(timeout)
+                            payloadWriterThread.interrupt()
+                            break
+                        }
+                    }
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
                 }
-                output.writeUTF(CMD_TRANSFER_META)
-                output.writeUTF(senderName.ifBlank { "Perangkat" }.take(80))
-                output.writeUTF(recipientName.ifBlank { "Perangkat" }.take(80))
-                output.writeLong(transferTimestamp)
-                output.writeUTF(CMD_BATCH)
-                output.writeUTF(id)
-                output.writeInt(files.size)
-                for (file in files) {
-                    output.writeUTF(file.name)
-                    output.writeLong(file.size)
-                    output.writeUTF(file.mime)
-                    file.writeTo(output)
+            }, "eShare-payload-watchdog").apply { isDaemon = true }
+            payloadWatchdog.start()
+            try {
+                synchronized(writerLock) {
+                    check(!closed.get()) { "Sharing Area sudah terputus." }
+                    if (!hostSide && !targetPeerId.isNullOrBlank()) {
+                        output.writeUTF(CMD_TARGET)
+                        output.writeUTF(targetPeerId.take(128))
+                    }
+                    output.writeUTF(CMD_TRANSFER_META)
+                    output.writeUTF(senderName.ifBlank { "Perangkat" }.take(80))
+                    output.writeUTF(recipientName.ifBlank { "Perangkat" }.take(80))
+                    output.writeLong(transferTimestamp)
+                    output.writeUTF(CMD_BATCH)
+                    output.writeUTF(id)
+                    output.writeInt(files.size)
+                    // Perbarui aktivitas pada setiap operasi tulis file. Jika pembacaan
+                    // sumber atau penulisan socket macet, watchdog menutup socket.
+                    val payloadOutput = DataOutputStream(object : java.io.OutputStream() {
+                        override fun write(value: Int) {
+                            lastPayloadActivity.set(System.nanoTime())
+                            output.write(value)
+                        }
+
+                        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                            lastPayloadActivity.set(System.nanoTime())
+                            output.write(buffer, offset, length)
+                        }
+
+                        override fun flush() {
+                            lastPayloadActivity.set(System.nanoTime())
+                            output.flush()
+                        }
+                    })
+                    for (file in files) {
+                        output.writeUTF(file.name)
+                        output.writeLong(file.size)
+                        output.writeUTF(file.mime)
+                        file.writeTo(payloadOutput)
+                    }
+                    output.flush()
+                    payloadComplete = true
                 }
-                output.flush()
-                payloadComplete = true
+            } finally {
+                watchdogActive.set(false)
+                payloadWatchdog.interrupt()
             }
             Log.i(TAG, "Batch payload flushed id=$id files=${files.size}; waiting for receiver ACK")
             EShareDiagnosticLog.record("send", "Payload flushed id=$id files=${files.size}; waiting for ACK")
@@ -423,6 +472,8 @@ internal class SharingSession private constructor(
         private const val BUFFER_SIZE = 64 * 1024
         private const val MAX_FILES = 1000
         private const val ACK_TIMEOUT_SECONDS = 180L
+        private const val PAYLOAD_IDLE_TIMEOUT_MS = 120_000L
+        private const val PAYLOAD_IDLE_CHECK_MS = 5_000L
         private const val CMD_BATCH = "BATCH"
         private const val CMD_ACK = "ACK"
         private const val CMD_PING = "PING"
