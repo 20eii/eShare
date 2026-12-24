@@ -7929,7 +7929,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         target: File,
         onBytesCopied: ((Long) -> Unit)? = null
     ): Boolean {
+        val parent = target.absoluteFile.parentFile ?: return false
+        if (!parent.isDirectory || managerPathExists(target)) return false
+
+        // Salin seluruh isi ke nama sementara di folder tujuan yang sama.
+        // File/folder final baru muncul setelah semua byte berhasil ditulis.
+        val staging = File(parent, ".${target.name}.eshare-part-${java.util.UUID.randomUUID()}")
         val visited = HashSet<String>()
+
         fun copyNode(from: File, to: File): Boolean {
             return try {
                 val fromPath = from.toPath()
@@ -7964,9 +7971,32 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 false
             }
         }
-        val copied = copyNode(source, target)
-        if (!copied && managerPathExists(target)) deleteManagerFile(target)
-        return copied
+
+        val copied = try {
+            copyNode(source, staging)
+        } catch (_: Exception) {
+            false
+        }
+        if (!copied) {
+            deleteManagerFile(staging)
+            return false
+        }
+
+        return try {
+            // Tidak memakai REPLACE_EXISTING: jangan pernah menimpa file pengguna.
+            try {
+                java.nio.file.Files.move(
+                    staging.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(staging.toPath(), target.toPath())
+            }
+            managerPathExists(target) && !managerPathExists(staging)
+        } catch (_: Exception) {
+            deleteManagerFile(staging)
+            false
+        }
     }
 
     private fun pruneSharingHistory() {
