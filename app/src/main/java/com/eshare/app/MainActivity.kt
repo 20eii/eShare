@@ -7272,11 +7272,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val progress = showManagerOperationProgress("Mengompres file", "Menyiapkan arsip ZIP…")
         Thread {
             var error: Exception? = null
+            val staging = File(
+                archive.parentFile,
+                ".${archive.name}.eshare-part-${java.util.UUID.randomUUID()}"
+            )
+            var stagingRegistered = false
             try {
-                val zip = if (password.isNotEmpty())
-                    net.lingala.zip4j.ZipFile(archive, password.toCharArray())
-                else net.lingala.zip4j.ZipFile(archive)
                 if (items.isEmpty()) throw IOException("Tidak ada item untuk dikompres.")
+                if (managerPathExists(archive)) throw IOException("Nama arsip sudah digunakan.")
+                if (!registerManagerStaging(staging))
+                    throw IOException("Jurnal pemulihan arsip sementara gagal disimpan.")
+                stagingRegistered = true
+                val zip = if (password.isNotEmpty())
+                    net.lingala.zip4j.ZipFile(staging, password.toCharArray())
+                else net.lingala.zip4j.ZipFile(staging)
                 // Zip4j menjalankan setiap entri di worker agar ProgressMonitor
                 // dapat melaporkan persentase nyata selama kompresi berlangsung.
                 zip.setRunInThread(true)
@@ -7330,9 +7339,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         "Selesai: ${source.name}"
                     )
                 }
+                if (!staging.isFile || staging.length() <= 0L)
+                    throw IOException("Arsip sementara kosong atau tidak terbentuk.")
+                // Terbitkan arsip final hanya setelah seluruh kompresi selesai.
+                // Files.move tanpa REPLACE_EXISTING melindungi file yang muncul bersamaan.
+                java.nio.file.Files.move(staging.toPath(), archive.toPath())
+                unregisterManagerStaging(staging)
+                stagingRegistered = false
             } catch (e: Exception) {
                 error = e
-                archive.delete()
+                if (deleteManagerFile(staging) && stagingRegistered) {
+                    unregisterManagerStaging(staging)
+                    stagingRegistered = false
+                }
             }
             runOnUiThread {
                 finishManagerOperationProgress(progress, error == null) {
