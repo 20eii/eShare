@@ -2776,15 +2776,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 setOnClickListener {
                     if (hasRetryQueue) {
-                        val priorDirect = retrySendDirectSession
-                        if (priorDirect != null && !priorDirect.isConnected()) {
-                            retrySendDirectSession = null
-                            chooseTransferRecipient()
-                        } else if (retrySendTargetPeerId == null && priorDirect == null) {
-                            chooseTransferRecipient()
-                        } else {
-                            doSendOnSession(targetPeerId = retrySendTargetPeerId, directSession = priorDirect)
-                        }
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Periksa file sebelum mengirim ulang")
+                            .setMessage("Pengiriman sebelumnya tidak mendapat konfirmasi lengkap. Sebagian atau seluruh file mungkin sudah tersimpan di perangkat tujuan. Periksa riwayat penerima terlebih dahulu agar tidak membuat salinan duplikat.")
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton("Saya sudah periksa") { _, _ ->
+                                val priorDirect = retrySendDirectSession
+                                if (priorDirect != null && !priorDirect.isConnected()) {
+                                    retrySendDirectSession = null
+                                    chooseTransferRecipient()
+                                } else if (retrySendTargetPeerId == null && priorDirect == null) {
+                                    chooseTransferRecipient()
+                                } else {
+                                    doSendOnSession(targetPeerId = retrySendTargetPeerId, directSession = priorDirect)
+                                }
+                            }
+                            .show()
                     } else {
                         startSendFileSelection()
                     }
