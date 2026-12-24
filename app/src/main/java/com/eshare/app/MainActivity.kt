@@ -7869,23 +7869,66 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun cleanupStaleManagerSendArchives() {
-        // Jangan hapus ZIP yang masih direferensikan antrean kirim tersimpan.
-        // Antrean file:// dipulihkan saat onCreate sebelum pembersihan dijalankan.
-        val queuedPaths = selectedUris.asSequence()
-            .filter { it.scheme == "file" }
-            .mapNotNull { it.path?.let { path -> runCatching { File(path).canonicalPath }.getOrNull() } }
-            .toSet()
+        // ZIP antrean boleh dipakai retry maksimal 3 hari. Setelah itu, atau
+        // saat cache melewati 500 MiB, arsip tertua dibuang dan antreannya
+        // ikut diperbarui agar tidak menunjuk file yang sudah tidak ada.
+        // Fungsi dipanggil saat Activity dibuat; jangan berjalan saat transfer aktif.
+        if (sending) return
         val directory = File(cacheDir, "manager-send")
         if (!directory.isDirectory) return
-        val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
-        directory.listFiles()?.forEach { file ->
+        val maxAgeMs = 3L * 24L * 60L * 60L * 1000L
+        val maxCacheBytes = 500L * 1024L * 1024L
+        val now = System.currentTimeMillis()
+        val archives = directory.listFiles()?.filter { file ->
+            file.isFile && file.name.startsWith("eShare-folder-") &&
+                file.extension.equals("zip", ignoreCase = true)
+        }?.sortedBy { it.lastModified() } ?: emptyList()
+        var queueChanged = false
+
+        fun removeArchive(file: File): Boolean {
             val canonicalPath = runCatching { file.canonicalPath }.getOrNull()
-            if (file.isFile && file.name.startsWith("eShare-folder-") &&
-                file.extension.equals("zip", ignoreCase = true) &&
-                file.lastModified() in 1L until cutoff &&
-                canonicalPath != null && canonicalPath !in queuedPaths) {
-                runCatching { file.delete() }
+            if (!file.delete()) return false
+            if (canonicalPath != null) {
+                val beforeCount = selectedUris.size
+                selectedUris.removeAll { uri ->
+                    uri.scheme == "file" &&
+                        uri.path?.let { path ->
+                            runCatching { File(path).canonicalPath }.getOrNull() == canonicalPath
+                        } == true
+                }
+                if (selectedUris.size != beforeCount) queueChanged = true
             }
+            return true
+        }
+
+        // Prima: hapus arsip kedaluwarsa, termasuk yang masih ada di antrean.
+        archives.forEach { file ->
+            val modified = file.lastModified()
+            if (modified > 0L && now - modified >= maxAgeMs) {
+                removeArchive(file)
+            }
+        }
+
+        // Kedua: batasi total cache. Arsip paling lama dikorbankan lebih dulu.
+        var totalBytes = directory.listFiles()?.filter { file ->
+            file.isFile && file.name.startsWith("eShare-folder-") &&
+                file.extension.equals("zip", ignoreCase = true)
+        }?.sumOf { it.length() } ?: 0L
+        if (totalBytes > maxCacheBytes) {
+            val remaining = directory.listFiles()?.filter { file ->
+                file.isFile && file.name.startsWith("eShare-folder-") &&
+                    file.extension.equals("zip", ignoreCase = true)
+            }?.sortedBy { it.lastModified() } ?: emptyList()
+            for (file in remaining) {
+                if (totalBytes <= maxCacheBytes) break
+                val size = file.length()
+                if (removeArchive(file)) totalBytes = (totalBytes - size).coerceAtLeast(0L)
+            }
+        }
+
+        if (queueChanged) {
+            pendingManagerSendReturn = selectedUris.isNotEmpty()
+            persistPendingSendQueue()
         }
         if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
             runCatching { directory.delete() }
