@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var senderSocket: Socket? = null
     @Volatile private var sending = false
+    @Volatile private var connectionAttemptActive = false
     @Volatile private var sendCancelled = false
     @Volatile private var sendStarted = false
     private var pendingSendAfterWifi = false
@@ -8322,7 +8323,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 autoSendAfterInitialJoin = false
                 // Jangan lepaskan kunci transfer saat worker masih menangani socket
                 // yang terputus. Worker sendiri membersihkan sending di blok finally.
-                if (activeSendSession == null) sending = false
+                if (activeSendSession == null) sending = connectionAttemptActive
                 if (suppressDisconnectPopup || isFinishing || isDestroyed) return
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
@@ -8740,6 +8741,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun tryJoin(ssid: String, pass: String, ip: String, attempts: List<String>, index: Int) {
         unregisterNetworkCallback()
+        connectionAttemptActive = true
         sending = true
         sendStarted = false
         val attempt = attempts[index]
@@ -8778,6 +8780,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (index + 1 < attempts.size) {
                         tryJoin(ssid, pass, ip, attempts, index + 1)
                     } else {
+                        connectionAttemptActive = false
                         sending = false
                         setStatus("Android memberi jaringan yang bukan hotspot eShare atau SSID tidak cocok. Pastikan QR berasal dari sesi penerima yang masih aktif, lalu scan ulang.")
                     }
@@ -8818,9 +8821,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             showSharingAreaPage()
                             setStatus("Berhasil bergabung ke Sharing Area. Kedua HP bisa saling kirim dan menerima.")
                         }
+                        connectionAttemptActive = false
                         sending = false
                         if (autoSendAfterInitialJoin && selectedUris.isNotEmpty()) { autoSendAfterInitialJoin = false; chooseTransferRecipient() }
                     } catch (e: Exception) {
+                        connectionAttemptActive = false
                         sending = false
                         unregisterNetworkCallback()
                         runOnUiThread { setStatus("Gagal masuk Sharing Area: ${e.message}") }
@@ -8834,6 +8839,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     setStatus("Join via $attempt gagal, coba ${attempts[index + 1]}...")
                     tryJoin(ssid, pass, ip, attempts, index + 1)
                 } else {
+                    connectionAttemptActive = false
                     sending = false
                     unregisterNetworkCallback()
                     setStatus("Android tidak berhasil bergabung ke hotspot '$ssid'. Pastikan QR masih aktif dan izinkan popup koneksi Wi-Fi Android. Coba scan QR ulang.")
@@ -8844,6 +8850,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         try {
             connectivityManager.requestNetwork(request, callback, 45_000)
         } catch (e: Exception) {
+            connectionAttemptActive = false
             sending = false
             setStatus("Gagal request jaringan Wi-Fi ($attempt): ${e.message}")
         }
@@ -9056,7 +9063,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     setStatus("Pengiriman gagal: ${e.message}. Pilihan file dipertahankan untuk dicoba lagi.")
                 }
             } finally {
-                sending = false
+                sending = connectionAttemptActive
                 activeSendSession = null
                 sendCancelled = false
                 runOnUiThread {
