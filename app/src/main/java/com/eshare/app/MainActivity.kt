@@ -3125,7 +3125,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Quick access chips.
         fun makeChipScroll(): HorizontalScrollView = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength(eshareDp(16))
@@ -3608,7 +3607,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(clipboardRow)
         }
 
-        val renderItems = mutableListOf<Triple<Long, Boolean, () -> View>>()
+        val renderItems = mutableListOf<FileManagerRenderItem>()
         val list = androidx.recyclerview.widget.RecyclerView(this).apply {
             tag = "eshare-manager-list"
             isVerticalScrollBarEnabled = true
@@ -3622,7 +3621,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 ).apply {
                     spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
                         override fun getSpanSize(position: Int): Int =
-                            if (renderItems.getOrNull(position)?.second == true) spanCount else 1
+                            if (renderItems.getOrNull(position)?.fullSpan == true) spanCount else 1
                     }
                 }
             }
@@ -3647,7 +3646,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val manager = layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
                     managerScrollPosition = manager?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
                     managerScrollOffset = manager?.findViewByPosition(managerScrollPosition)?.top ?: 0
-                    managerScrollAnchorKey = renderItems.getOrNull(managerScrollPosition)?.first?.toString()
+                    managerScrollAnchorKey = renderItems.getOrNull(managerScrollPosition)?.key?.toString()
                     ?: managerScrollAnchorKey
                     if (!isManagerSelectionMode()) {
                         val collapse = dy > 0 && managerScrollPosition > 0
@@ -3788,7 +3787,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val stableKey = key.removePrefix("list:").removePrefix("grid:")
                 var stableId = 1125899906842597L
                 stableKey.forEach { stableId = stableId * 31L + it.code.toLong() }
-                renderItems.add(Triple(stableId, fullSpan, create))
+                renderItems.add(FileManagerRenderItem(stableId, fullSpan, create))
             }
             val categoryFilter = managerQuickFilter
             val isGlobalCategory = isManagerRoot() && categoryFilter in
@@ -4476,7 +4475,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             if (managerScrollPosition > 0 || managerScrollAnchorKey != null) {
                 list.post {
                     val anchorIndex = managerScrollAnchorKey?.toLongOrNull()?.let { id ->
-                        renderItems.indexOfFirst { it.first == id }.takeIf { it >= 0 }
+                        renderItems.indexOfFirst { it.key == id }.takeIf { it >= 0 }
                     } ?: managerScrollPosition
                     if (anchorIndex in renderItems.indices) {
                         (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
