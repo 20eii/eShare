@@ -80,8 +80,13 @@ internal object FileManagerSwipeGesture {
                             onSelectionChanged()
                         }
                         swipeTracking = false
+                        swipeConsumed = false
                         true
-                    } else swipeConsumed
+                    } else {
+                        val consumed = swipeConsumed
+                        swipeConsumed = false
+                        consumed
+                    }
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     if (swipeTracking || swipeConsumed) {
