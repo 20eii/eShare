@@ -3666,7 +3666,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         ?: FrameLayout.LayoutParams.WRAP_CONTENT
                     val holderParams = (frame.layoutParams as? androidx.recyclerview.widget.RecyclerView.LayoutParams)
                         ?: androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, itemHeight)
-                    holderParams.width = androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT
+                    // Jangan sentuh width: GridLayoutManager menghitung lebar cell
+                    // sesuai span. MATCH_PARENT di sini membuat item melebar dan hitbox bertumpuk.
                     holderParams.height = itemHeight
                     frame.layoutParams = holderParams
                     frame.addView(content, contentParams)
