@@ -254,8 +254,6 @@ class MainActivity : ComponentActivity() {
     private var managerOperationAnimator: ValueAnimator? = null
     private var managerOrbitAnimator: ValueAnimator? = null
     private var activeManagerProgressUi: ManagerProgressUi? = null
-    // Batasi callback progress dari stream 64 KB agar antrean UI tidak menumpuk.
-    private val managerProgressLastPostAt = java.util.concurrent.atomic.AtomicLong(0L)
     private var orbitBeamAnimator: ValueAnimator? = null
     private var orbitAnimationRequested = false
     private var orbitActivityStarted = false
@@ -6987,6 +6985,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         })
         panel.addView(details)
         val root = FrameLayout(this).apply {
+            // Pastikan konten dialog benar-benar mengambil lebar jendela,
+            // bukan mengukur dirinya hanya dari ukuran teks dan ring progres.
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
             background = eshareRounded(Color.parseColor("#111A16"), 22, Color.parseColor("#2A6652"))
             addView(backdrop, FrameLayout.LayoutParams(-1, -1))
             addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
@@ -7004,8 +7007,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setBackgroundDrawableResource(android.R.color.transparent)
             // Gunakan lebar layar yang konsisten; jangan bergantung pada lebar
             // AlertDialog bawaan tema yang bisa membuat kartu progres tampak sempit.
-            setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(),
-                ViewGroup.LayoutParams.WRAP_CONTENT)
+            val dialogWidth = minOf(
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(), eshareDp(480)
+            )
+            setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes = attributes.apply { dimAmount = 0.58f }
         }
