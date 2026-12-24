@@ -2302,11 +2302,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         .setMessage("Sesi akan diakhiri untuk perangkat ini. File yang sudah diterima tetap tersimpan.")
                         .setNegativeButton("Batal", null)
                         .setPositiveButton(exitLabel) { _, _ ->
-                            suppressDisconnectPopup = true; sendCancelled = true
+                            suppressDisconnectPopup = true
+                            val transferWorkerActive = activeSendSession != null
+                            sendCancelled = true
                             try {
                                 if (receiving) stopReceive(showStatus = false)
                                 else { sharingSession?.disconnect(); sharingSession = null; releaseSenderResources() }
-                            } finally { sending = false; sendCancelled = false; showDashboard() }
+                            } finally {
+                                // Biarkan worker membaca flag pembatalan sebelum ia membersihkannya.
+                                if (!transferWorkerActive) {
+                                    sending = false
+                                    sendCancelled = false
+                                }
+                                showDashboard()
+                            }
                         }.show()
                 }.apply {
                     textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0)
@@ -8844,9 +8853,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             activeSession?.disconnect()
         } catch (_: Exception) {
         }
-        sending = false
+        // Status sending dan flag pembatalan dibersihkan oleh finally pada worker.
+        // Jangan membuka peluang transfer kedua saat worker lama masih menutup stream.
         showSharingAreaPage()
-        setStatus("Pengiriman dibatalkan. Tekan Reconnect untuk melanjutkan berbagi.")
+        setStatus("Pengiriman dibatalkan. Menutup sesi transfer...")
     }
 
     private fun hasAnyTransferPeer(): Boolean =
