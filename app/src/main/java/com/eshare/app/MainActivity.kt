@@ -6828,14 +6828,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 archive.delete()
             }
             runOnUiThread {
-                finishManagerOperationProgress(progress, error == null)
-                if (error == null) {
-                    selectedManagerFiles.clear()
-                    managerRangeAnchorIndex = -1
-                    setStatus("Arsip dibuat: ${archive.name}")
-                    showFileManager()
-                } else {
-                    setStatus("Gagal mengompres: ${error?.message ?: "kesalahan tidak diketahui"}")
+                finishManagerOperationProgress(progress, error == null) {
+                    if (error == null) {
+                        selectedManagerFiles.clear()
+                        managerRangeAnchorIndex = -1
+                        setStatus("Arsip dibuat: ${archive.name}")
+                        showFileManager()
+                    } else {
+                        setStatus("Gagal mengompres: ${error?.message ?: "kesalahan tidak diketahui"}")
+                    }
                 }
             }
         }.start()
@@ -6914,13 +6915,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
             runOnUiThread {
-                finishManagerOperationProgress(progress, failed == 0)
-                selectedManagerFiles.clear()
-                managerRangeAnchorIndex = -1
-                val summary = if (failed == 0) "$extracted arsip berhasil diekstrak."
-                    else "$extracted arsip berhasil, $failed gagal. ${lastError.take(120)}"
-                setStatus(summary)
-                showFileManager()
+                finishManagerOperationProgress(progress, failed == 0) {
+                    selectedManagerFiles.clear()
+                    managerRangeAnchorIndex = -1
+                    val summary = if (failed == 0) "$extracted arsip berhasil diekstrak."
+                        else "$extracted arsip berhasil, $failed gagal. ${lastError.take(120)}"
+                    setStatus(summary)
+                    showFileManager()
+                }
             }
         }.start()
     }
