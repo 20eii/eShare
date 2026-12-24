@@ -4402,7 +4402,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             list.stopScroll()
             list.itemAnimator = null
-            list.recycledViewPool.clear()
+            // Pertahankan recycled pool antar-refresh agar holder dapat dipakai ulang.
             list.adapter?.notifyDataSetChanged()
             list.requestLayout()
             if (managerScrollPosition > 0 || managerScrollAnchorKey != null) {
