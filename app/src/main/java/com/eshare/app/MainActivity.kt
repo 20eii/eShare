@@ -8545,18 +8545,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 var suffix = 1
                 while (true) {
                     val queryName = chosenName
-                    val cursor = receiveStorageCall(
-                        "Pemeriksaan nama $queryName",
-                        lateResultCleanup = { lateCursor -> runCatching { lateCursor.close() } }
-                    ) {
-                        contentResolver.query(
+                    val exists = receiveStorageCall("Pemeriksaan nama $queryName") {
+                        val cursor = contentResolver.query(
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                             arrayOf(MediaStore.Downloads.DISPLAY_NAME),
                             "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
                             arrayOf(relativePath, queryName), null
                         ) ?: throw IOException("Tidak bisa memeriksa nama file tujuan $queryName")
+                        cursor.use { it.moveToFirst() }
                     }
-                    val exists = cursor.use { it.moveToFirst() }
                     if (!exists) break
                     chosenName = "$baseName ($suffix)$extension"
                     suffix++
