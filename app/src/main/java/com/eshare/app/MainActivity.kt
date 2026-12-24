@@ -3920,8 +3920,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 row.setOnClickListener {
                     if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
-                        // Update only attached cards; selection must never rebuild the page.
-                        (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
+                        // Jangan rebind holder saat RecyclerView masih menyelesaikan tap.
+                        row.post {
+                            (list.adapter as? FileManagerAdapter)?.refreshItem(list, row)
+                        }
                     } else if (file.isDirectory) {
                         navigateTo(file)
                     } else {
@@ -3938,7 +3940,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     swipeVisualLimit = eshareDp(76).toFloat(),
                     isFileSelected = { selectedManagerFiles.contains(file) },
                     onSelectRange = { selectManagerRange(index, visibleEntries) },
-                    onSelectionChanged = { (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list) },
+                    onSelectionChanged = {
+                        // Swipe memilih rentang; tunda rebind sampai gesture selesai.
+                        list.post {
+                            (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
+                        }
+                    },
                     onLongPress = {
                         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                         selectedManagerFiles.clear()
@@ -3968,7 +3975,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
                         setOnClickListener {
                             toggleManagerFileSelection(file)
-                            (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
+                            row.post {
+                                (list.adapter as? FileManagerAdapter)?.refreshItem(list, row)
+                            }
                         }
                     })
                 } else {
