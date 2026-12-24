@@ -207,6 +207,8 @@ class MainActivity : ComponentActivity() {
     }
     private var managerClipboard: List<File> = emptyList()
     private var managerClipboardMove: Boolean = false
+    // Hide the selection action bar while the dedicated long-press action sheet is open.
+    private var managerContextSheetVisible: Boolean = false
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
     private var managerVisibleEntries: List<File> = emptyList()
     // Simpan instance halaman File Manager saat berpindah ke halaman lain.
@@ -2988,8 +2990,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (::screenHost.isInitialized &&
                             screenHost.getChildAt(0)?.tag == "eshare-file-manager"
                         ) {
-                            showFileManager()
-                            if (showActions) showManagerSelectionActions()
+                            if (showActions) {
+                                managerContextSheetVisible = true
+                                showFileManager()
+                                showManagerSelectionActions()
+                            } else {
+                                managerContextSheetVisible = false
+                                showFileManager()
+                            }
                         }
                     }
                 }
@@ -3714,7 +3722,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Bottom bar mengambil ruang layout-nya sendiri di bawah list.
         // Sisakan padding kecil agar item terakhir tetap punya ruang napas.
         var bottomSendLabel: TextView? = null
-        if (isManagerSelectionMode()) {
+        if (isManagerSelectionMode() && !managerContextSheetVisible) {
             val bottomBar = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(eshareDp(11), eshareDp(11), eshareDp(11), eshareDp(10))
@@ -4960,10 +4968,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         when (file.extension.lowercase(Locale.US)) {
             "apk" -> {
-                // Pertahankan menu APK yang sudah ada, termasuk tindakan Install.
+                // Menu APK tampil sendiri; jangan gandakan dengan selection action bar.
                 selectedManagerFiles.clear()
                 selectedManagerFiles.add(file)
                 managerRangeAnchorIndex = -1
+                managerContextSheetVisible = true
                 showFileManager()
                 showManagerSelectionActions()
             }
@@ -6491,7 +6500,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun showManagerSelectionActions() {
         val selected = selectedManagerFiles.toList()
-        if (selected.isEmpty()) return
+        if (selected.isEmpty()) {
+            managerContextSheetVisible = false
+            return
+        }
         val single = selected.singleOrNull()
         val isApk = single?.isFile == true && single.extension.equals("apk", true)
         val isExtractable = selected.any { it.isFile && it.extension.lowercase(Locale.US) in setOf("zip", "apk") }
@@ -6524,16 +6536,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         actions += Triple("Kompres", android.R.drawable.ic_menu_save) { compressManagerItems(selected) }
         actions += Triple("Salin", R.drawable.eshare_editor_copy) {
-            managerClipboard = selected
-            managerClipboardMove = false
-            setStatus("${selected.size} item siap disalin. Buka folder tujuan lalu pilih Tempel.")
-            showFileManager()
+            handleManagerSelectionAction("Salin")
         }
         actions += Triple("Potong", android.R.drawable.ic_menu_crop) {
-            managerClipboard = selected
-            managerClipboardMove = true
-            setStatus("${selected.size} item siap dipindahkan. Buka folder tujuan lalu pilih Tempel.")
-            showFileManager()
+            handleManagerSelectionAction("Pindah")
         }
         if (single != null) actions += Triple("Ganti nama", android.R.drawable.ic_menu_edit) { showRenameDialog(single) }
         actions += Triple("Hapus", android.R.drawable.ic_menu_delete) { confirmDeleteManagerItems(selected) }
@@ -6606,6 +6612,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
                     })
                     setOnClickListener {
+                        managerContextSheetVisible = false
                         dialog.dismiss()
                         action()
                     }
@@ -6620,6 +6627,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val sheetHeight = (resources.displayMetrics.heightPixels * 0.68f).toInt()
         panel.layoutParams = ViewGroup.LayoutParams(-1, sheetHeight)
         dialog.setContentView(panel)
+        dialog.setOnDismissListener {
+            // Back/outside dismissal restores the normal selection controls.
+            if (managerContextSheetVisible) {
+                managerContextSheetVisible = false
+                showFileManager()
+            }
+        }
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
