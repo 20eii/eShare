@@ -2973,8 +2973,26 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
 
         var pillHeaderForTouch: View? = null
+        var pendingSelectionRender = false
+        var pendingSelectionActions = false
         val root = object : LinearLayout(this) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                val handled = super.dispatchTouchEvent(event)
+                if ((event.actionMasked == MotionEvent.ACTION_UP ||
+                        event.actionMasked == MotionEvent.ACTION_CANCEL) && pendingSelectionRender
+                ) {
+                    val showActions = pendingSelectionActions
+                    pendingSelectionRender = false
+                    pendingSelectionActions = false
+                    post {
+                        if (::screenHost.isInitialized &&
+                            screenHost.getChildAt(0)?.tag == "eshare-file-manager"
+                        ) {
+                            showFileManager()
+                            if (showActions) showManagerSelectionActions()
+                        }
+                    }
+                }
                 if (event.actionMasked == MotionEvent.ACTION_DOWN && managerExpandedPill != null) {
                     val headerView = pillHeaderForTouch
                     if (headerView != null && headerView.width > 0 && headerView.height > 0) {
@@ -3593,6 +3611,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val renderItems = mutableListOf<Triple<Long, Boolean, () -> View>>()
         val list = androidx.recyclerview.widget.RecyclerView(this).apply {
             tag = "eshare-manager-list"
+            isVerticalScrollBarEnabled = true
+            isNestedScrollingEnabled = false
+            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
             layoutManager = if (managerDisplayMode == 0) {
                 androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity)
             } else {
@@ -3638,10 +3659,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     frame.removeAllViews()
                     val content = renderItems[position].third()
                     disableManagerItemTransitions(content)
-                    // Pertahankan LayoutParams yang dibuat oleh item (mis. tinggi cell grid).
-                    // Semua konten renderItems adalah child langsung FrameLayout holder.
                     val contentParams = content.layoutParams as? FrameLayout.LayoutParams
                         ?: FrameLayout.LayoutParams(-1, -2)
+                    // Lock holder height to the actual grid cell height; list rows stay wrap-content.
+                    val itemHeight = contentParams.height.takeIf { it > 0 }
+                        ?: FrameLayout.LayoutParams.WRAP_CONTENT
+                    val holderParams = (frame.layoutParams as? androidx.recyclerview.widget.RecyclerView.LayoutParams)
+                        ?: androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, itemHeight)
+                    holderParams.width = androidx.recyclerview.widget.RecyclerView.LayoutParams.MATCH_PARENT
+                    holderParams.height = itemHeight
+                    frame.layoutParams = holderParams
                     frame.addView(content, contentParams)
                     disableManagerItemTransitions(frame)
                 }
@@ -3940,15 +3967,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 row.setOnLongClickListener {
                     row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    if (file.isFile && file.extension.lowercase(Locale.US) in setOf("apk", "zip")) {
+                    val showActions = file.isFile &&
+                        file.extension.lowercase(Locale.US) in setOf("apk", "zip")
+                    if (showActions) {
                         selectedManagerFiles.clear()
                         selectedManagerFiles.add(file)
-                        showFileManager()
-                        showManagerSelectionActions()
-                    } else {
-                        if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
-                        showFileManager()
+                    } else if (!selectedManagerFiles.contains(file)) {
+                        selectedManagerFiles.add(file)
                     }
+                    pendingSelectionActions = showActions
+                    pendingSelectionRender = true
                     true
                 }
                 var downX = 0f
@@ -4431,17 +4459,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     tileFrame.setOnLongClickListener {
                         tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        if (file.isFile && file.extension.lowercase(Locale.US) in setOf("apk", "zip")) {
+                        val showActions = file.isFile &&
+                            file.extension.lowercase(Locale.US) in setOf("apk", "zip")
+                        if (showActions) {
                             selectedManagerFiles.clear()
                             selectedManagerFiles.add(file)
-                            tileFrame.post {
-                                showFileManager()
-                                showManagerSelectionActions()
-                            }
-                        } else {
-                            if (!selectedManagerFiles.contains(file)) selectedManagerFiles.add(file)
-                            tileFrame.post { showFileManager() }
+                        } else if (!selectedManagerFiles.contains(file)) {
+                            selectedManagerFiles.add(file)
                         }
+                        pendingSelectionActions = showActions
+                        pendingSelectionRender = true
                         true
                     }
                     return tileFrame
