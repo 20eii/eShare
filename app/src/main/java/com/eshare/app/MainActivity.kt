@@ -4108,8 +4108,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val imageHeightDp = if (columns == 2) 48 else 46
                 // Grid 2 media tiles need room for thumbnail, filename and metadata.
                 // Keep a little spare height so the last text line is never clipped.
-                val tileHeightDp = if (columns == 2) 130 else 112
-
                 fun createGridTile(file: File, dimmed: Boolean): View {
                     val selected = selectedManagerFiles.contains(file)
                     val tileMargin = if (columns == 2) 6 else 5
@@ -4118,8 +4116,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         clipToPadding = false
                         // tileFrame adalah child langsung FrameLayout itemView holder,
                         // jadi FrameLayout.LayoutParams memang tepat di level ini.
-                        val cellHeight = eshareDp(tileHeightDp + tileMargin * 2)
-                        layoutParams = FrameLayout.LayoutParams(-1, cellHeight)
+                        // Tinggi cell mengikuti isi kartu; jangan paksa tinggi tetap.
+                        layoutParams = FrameLayout.LayoutParams(-1, -2)
                         isClickable = true
                         // Listener klik dan long-press dipasang pada tileFrame di bawah,
                         // sehingga seluruh area cell termasuk margin punya aksi yang sama.
@@ -4136,7 +4134,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         // Hit testing ditangani satu kali oleh tileFrame (parent).
                         isClickable = false
                         isFocusable = false
-                        layoutParams = FrameLayout.LayoutParams(-1, eshareDp(tileHeightDp)).apply {
+                        layoutParams = FrameLayout.LayoutParams(-1, -2).apply {
                             setMargins(eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin), eshareDp(tileMargin))
                         }
                     }
@@ -4471,6 +4469,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         managerScrollOffset = manager.findViewByPosition(position)?.top ?: managerScrollOffset
         managerScrollAnchorKey = manager.findViewByPosition(position)?.tag as? String
             ?: managerScrollAnchorKey
+    }
+
+    /** Refresh selection visuals in-place without rebuilding the page or resetting scroll. */
+    private fun refreshManagerSelectionViews() {
+        if (!::screenHost.isInitialized) return
+        val root = screenHost.getChildAt(0) as? ViewGroup ?: return
+        val list = root.findViewWithTag<androidx.recyclerview.widget.RecyclerView>("eshare-manager-list") ?: return
+        (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
     }
 
     private fun toggleManagerFileSelection(file: File) {
@@ -6406,7 +6412,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         actions += Triple("Batal pilih", android.R.drawable.ic_menu_close_clear_cancel) {
             selectedManagerFiles.clear()
             managerRangeAnchorIndex = -1
-            showFileManager()
+            refreshManagerSelectionViews()
         }
 
         val dialog = android.app.Dialog(this)
@@ -6490,7 +6496,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             // Back/outside dismissal restores the normal selection controls.
             if (managerContextSheetVisible) {
                 managerContextSheetVisible = false
-                showFileManager()
+                refreshManagerSelectionViews()
             }
         }
         dialog.show()
