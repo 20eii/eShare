@@ -8662,30 +8662,53 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             return EShareFileInfo(file.name, file.length(), mime)
         }
 
-        var name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "file.bin" } ?: "file.bin"
-        var size = -1L
-        try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (nameIndex >= 0) cursor.getString(nameIndex)?.let { name = it }
-                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+        val fallbackName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "file.bin" } ?: "file.bin"
+        // Metadata dari DocumentsProvider/Cloud provider tidak boleh menggantung
+        // worker pengiriman tanpa batas. Jalankan query + getType di daemon terpisah.
+        val metadataTask = java.util.concurrent.FutureTask {
+            var name = fallbackName
+            var size = -1L
+            try {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIndex >= 0) cursor.getString(nameIndex)?.takeIf { it.isNotBlank() }?.let { name = it }
+                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+                    }
                 }
+            } catch (e: Exception) {
+                Log.w("eShare-Files", "Cannot query metadata for $uri", e)
             }
-        } catch (e: Exception) {
-            Log.w("eShare-Files", "Cannot query metadata for $uri", e)
+            val mime = try { contentResolver.getType(uri) ?: "" } catch (e: Exception) {
+                Log.w("eShare-Files", "Cannot read MIME type for $uri", e)
+                ""
+            }
+            Triple(name, size, mime)
         }
-        val mime = try { contentResolver.getType(uri) ?: "" } catch (_: Exception) { "" }
-        return EShareFileInfo(name, size, mime)
+        Thread(metadataTask, "eShare-File-Metadata").apply {
+            isDaemon = true
+            start()
+        }
+        val metadata = try {
+            metadataTask.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            metadataTask.cancel(true)
+            throw IOException("Penyedia file terlalu lama membaca informasi file. Coba pilih file lokal.", e)
+        } catch (e: InterruptedException) {
+            metadataTask.cancel(true)
+            Thread.currentThread().interrupt()
+            throw IOException("Pemeriksaan informasi file dibatalkan.", e)
+        }
+        return EShareFileInfo(metadata.first, metadata.second, metadata.third)
     }
 
     private fun updateFileText() {
         if (selectedUris.isEmpty()) return
+        // Jangan memanggil DocumentsProvider dari UI thread. Nama URI cukup untuk
+        // identifikasi antrean; ukuran dan MIME diambil di worker saat tombol Kirim.
         val lines = selectedUris.map { uri ->
-            val info = queryFileInfo(uri)
-            val sizeText = if (info.size >= 0) eshareFormatBytes(info.size) else "ukuran tidak diketahui"
-            "${info.name} ($sizeText)"
+            uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "file.bin" } ?: "file.bin"
         }
         Log.d("eShare-Files", "Selected files: ${lines.joinToString("; ")}")
     }
