@@ -329,9 +329,20 @@ internal class SharingSession private constructor(
         }
         Log.i(TAG, "ACK sent id=$id files=$count bytes=$total success=${routeFailure == null}")
         EShareDiagnosticLog.record("ack", "ACK sent id=$id files=$count bytes=$total success=${routeFailure == null}")
-        if (routeFailure == null) listener.onIncomingBatchCompleteFrom(this, count, total)
-        else listener.onIncomingBatchFailedFrom(this, count, routeFailure!!)
-        incomingTargetPeerId = "host"
+        // ACK sudah dikirim. Kegagalan callback UI/riwayat tidak boleh
+        // menutup socket yang masih sehat atau meninggalkan target batch lama.
+        try {
+            if (routeFailure == null) {
+                listener.onIncomingBatchCompleteFrom(this, count, total)
+            } else {
+                listener.onIncomingBatchFailedFrom(this, count, routeFailure!!)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Batch notification callback failed; keeping session alive", e)
+            EShareDiagnosticLog.record("receive", "Batch notification callback failed after ACK", e)
+        } finally {
+            incomingTargetPeerId = "host"
+        }
     }
 
     private fun drainExactly(stream: DataInputStream, byteCount: Long) {
