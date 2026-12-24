@@ -32,25 +32,33 @@ internal class FileManagerAdapter(
         notifyDataSetChanged()
     }
 
+    /** Find the binder anywhere inside a holder; List rows are nested in rowContainer. */
+    private fun bindSelectionIn(view: View): Boolean {
+        val binder = view.tag as? FileManagerSelectionBinder
+        if (binder != null) {
+            binder.bindSelection()
+            return true
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                if (bindSelectionIn(view.getChildAt(index))) return true
+            }
+        }
+        return false
+    }
+
     /** Update selection visuals in-place; never rebuild a touched row or grid tile. */
     fun refreshVisibleItems(recyclerView: RecyclerView) {
         for (index in 0 until recyclerView.childCount) {
-            val holder = recyclerView.getChildAt(index) as? ViewGroup ?: continue
-            val content = holder.getChildAt(0) ?: continue
-            (content.tag as? FileManagerSelectionBinder)?.bindSelection()
+            bindSelectionIn(recyclerView.getChildAt(index))
         }
     }
 
     /** Update one row/tile without triggering RecyclerView rebind or layout churn. */
     fun refreshItem(recyclerView: RecyclerView, itemView: View) {
-        val direct = itemView.tag as? FileManagerSelectionBinder
-        if (direct != null) {
-            direct.bindSelection()
-            return
-        }
+        if (bindSelectionIn(itemView)) return
         val holder = itemView.parent as? ViewGroup ?: return
-        val content = holder.getChildAt(0) ?: return
-        (content.tag as? FileManagerSelectionBinder)?.bindSelection()
+        bindSelectionIn(holder)
     }
 
     override fun getItemCount(): Int = items.size
