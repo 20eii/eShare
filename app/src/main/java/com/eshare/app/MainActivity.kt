@@ -7469,7 +7469,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     // Publikasikan folder final hanya setelah ekstraksi selesai.
                     // Files.move tanpa REPLACE_EXISTING melindungi tujuan yang muncul bersamaan.
-                    java.nio.file.Files.move(staging.toPath(), destination.toPath())
+                    val completedStaging = staging
+                        ?: throw IOException("Folder sementara ekstraksi tidak tersedia.")
+                    java.nio.file.Files.move(completedStaging.toPath(), destination.toPath())
                     staging = null
                     extracted++
                     val completedPercent = (((archiveIndex + 1) * 100L) / archives.size)
