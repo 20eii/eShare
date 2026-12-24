@@ -126,6 +126,7 @@ internal class FileManagerAdapter(
      * Keep isSelected intact: it represents the Activity's persistent selection.
      */
     private fun clearTransientTouchState(view: View) {
+        FileManagerSwipeGesture.resetTransientState(view)
         view.cancelLongPress()
         view.isPressed = false
         view.animate().cancel()
