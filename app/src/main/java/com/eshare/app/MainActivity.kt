@@ -8367,51 +8367,83 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         mime: String,
         onProgress: ((Int, Double) -> Unit)? = null
     ): Uri {
+        require(size >= 0L) { "Ukuran file tidak valid." }
+        val safeName = File(name).name.ifBlank { "file.bin" }
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
             if (mime.isNotBlank()) put(MediaStore.Downloads.MIME_TYPE, mime)
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/eShare")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("Tidak bisa membuat file $name di Download/eShare")
+
+        // Kegagalan penyimpanan tidak boleh membuat stream TCP kehilangan framing.
+        // Tetap baca seluruh payload file, lalu laporkan kegagalan agar batch dapat
+        // mengirim ACK ERROR dan koneksi tetap bisa dipakai.
+        var uri: Uri? = null
+        var output: java.io.OutputStream? = null
+        var storageFailure: Exception? = null
         try {
-            val output = contentResolver.openOutputStream(uri)
-                ?: throw IOException("Tidak bisa membuka file tujuan $name")
-            output.use { out ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                var remaining = size
-                var received = 0L
-                var lastSpeedSampleAt = android.os.SystemClock.elapsedRealtime()
-                var lastSpeedSampleBytes = 0L
-                while (remaining > 0) {
-                    val toRead = if (remaining > buffer.size) buffer.size else remaining.toInt()
-                    val read = input.read(buffer, 0, toRead)
-                    if (read == -1) throw EOFException("Koneksi putus di tengah file $name")
-                    out.write(buffer, 0, read)
-                    remaining -= read
-                    received += read
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastSpeedSampleAt >= 300L || remaining == 0L) {
-                        val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
-                        val speed = (received - lastSpeedSampleBytes) * 1000.0 / intervalMs
-                        val percent = if (size > 0L) (received * 100 / size).toInt() else 100
-                        onProgress?.invoke(percent, speed)
-                        setProgress(percent,
-                            "Menerima $name • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(size)}\nTulis & terima: ${eshareFormatSpeed(speed)}")
-                        lastSpeedSampleAt = now
-                        lastSpeedSampleBytes = received
+            uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Tidak bisa membuat file $safeName di Download/eShare")
+            output = contentResolver.openOutputStream(uri)
+                ?: throw IOException("Tidak bisa membuka file tujuan $safeName")
+        } catch (e: Exception) {
+            storageFailure = e
+        }
+
+        try {
+            val buffer = ByteArray(BUFFER_SIZE)
+            var remaining = size
+            var received = 0L
+            var lastSpeedSampleAt = android.os.SystemClock.elapsedRealtime()
+            var lastSpeedSampleBytes = 0L
+            while (remaining > 0L) {
+                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (read < 0) throw EOFException("Koneksi putus di tengah file $safeName")
+                if (read == 0) continue
+                if (storageFailure == null) {
+                    try {
+                        output?.write(buffer, 0, read)
+                    } catch (e: Exception) {
+                        storageFailure = e
+                        try { output?.close() } catch (_: Exception) { }
+                        output = null
                     }
                 }
-                out.flush()
+                remaining -= read
+                received += read
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastSpeedSampleAt >= 300L || remaining == 0L) {
+                    val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
+                    val speed = (received - lastSpeedSampleBytes) * 1000.0 / intervalMs
+                    val percent = if (size > 0L) (received * 100 / size).toInt() else 100
+                    onProgress?.invoke(percent, speed)
+                    setProgress(percent,
+                        "Menerima $safeName • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(size)}\nTulis & terima: ${eshareFormatSpeed(speed)}")
+                    lastSpeedSampleAt = now
+                    lastSpeedSampleBytes = received
+                }
             }
-            val doneValues = ContentValues().apply {
-                put(MediaStore.Downloads.IS_PENDING, 0)
+            if (storageFailure == null) {
+                try {
+                    output?.flush()
+                    output?.close()
+                    output = null
+                    val doneValues = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    if (uri == null || contentResolver.update(uri!!, doneValues, null, null) <= 0) {
+                        throw IOException("Tidak bisa menyelesaikan penyimpanan $safeName")
+                    }
+                    return uri!!
+                } catch (e: Exception) {
+                    storageFailure = e
+                }
             }
-            contentResolver.update(uri, doneValues, null, null)
-            return uri
+            throw IOException("Gagal menyimpan $safeName: ${storageFailure?.message ?: "penyimpanan tidak tersedia"}", storageFailure)
         } catch (e: Exception) {
-            try { contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+            try { output?.close() } catch (_: Exception) { }
+            uri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
             throw e
         }
     }
