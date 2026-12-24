@@ -183,6 +183,10 @@ class MainActivity : ComponentActivity() {
     private val receiveNameLock = Any()
     // URI MediaStore yang masih pending dicatat agar dapat dipulihkan setelah proses mati.
     private val pendingReceiveUriLock = Any()
+    private val stagingJournalLock = Any()
+    private val stagingJournalPrefs by lazy(LazyThreadSafetyMode.NONE) {
+        getSharedPreferences("eshare_staging_recovery", Context.MODE_PRIVATE)
+    }
     private val pendingReceiveUriPrefs by lazy(LazyThreadSafetyMode.NONE) {
         getSharedPreferences("eshare_pending_receive_cleanup", Context.MODE_PRIVATE)
     }
@@ -678,6 +682,7 @@ class MainActivity : ComponentActivity() {
         cleanupStaleManagerShareArchives()
         EShareDiagnosticLog.initialize(applicationContext)
         cleanupInterruptedPendingReceives()
+        cleanupInterruptedManagerStaging()
         setContentView(buildUi())
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -7446,12 +7451,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     if (managerPathExists(destination))
                         throw IOException("Folder tujuan gagal dibuat atau nama sudah digunakan.")
-                    staging = File(
+                    val stagingFolder = File(
                         managerDirectory,
                         ".$folderName.eshare-extract-part-${java.util.UUID.randomUUID()}"
                     )
-                    if (!staging.mkdir())
+                    staging = stagingFolder
+                    if (!registerManagerStaging(stagingFolder))
+                        throw IOException("Jurnal pemulihan folder sementara gagal disimpan.")
+                    if (!stagingFolder.mkdir()) {
+                        unregisterManagerStaging(stagingFolder)
                         throw IOException("Folder sementara ekstraksi gagal dibuat.")
+                    }
                     val zip = if (password.isNotEmpty())
                         net.lingala.zip4j.ZipFile(archive, password.toCharArray())
                     else net.lingala.zip4j.ZipFile(archive)
@@ -7479,6 +7489,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         ?: throw IOException("Folder sementara ekstraksi tidak tersedia.")
                     java.nio.file.Files.move(completedStaging.toPath(), destination.toPath())
                     staging = null
+                    unregisterManagerStaging(completedStaging)
                     extracted++
                     val completedPercent = (((archiveIndex + 1) * 100L) / archives.size)
                         .toInt().coerceAtMost(99)
@@ -7490,7 +7501,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 } catch (e: Exception) {
                     failed++
                     lastError = e.message ?: e.javaClass.simpleName
-                    staging?.let { deleteManagerFile(it) }
+                    staging?.let { if (deleteManagerFile(it)) unregisterManagerStaging(it) }
                     Log.e("eShare-FileManager", "ZIP extraction failed: ${archive.name}", e)
                 }
             }
@@ -7954,6 +7965,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Salin seluruh isi ke nama sementara di folder tujuan yang sama.
         // File/folder final baru muncul setelah semua byte berhasil ditulis.
         val staging = File(parent, ".${target.name}.eshare-part-${java.util.UUID.randomUUID()}")
+        if (!registerManagerStaging(staging)) return false
         val visited = HashSet<String>()
 
         fun copyNode(from: File, to: File): Boolean {
@@ -7997,7 +8009,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             false
         }
         if (!copied) {
-            deleteManagerFile(staging)
+            if (deleteManagerFile(staging)) unregisterManagerStaging(staging)
             return false
         }
 
@@ -8005,9 +8017,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             // Files.move tanpa REPLACE_EXISTING: jika target muncul saat proses
             // berjalan, operasi gagal dan file pengguna yang sudah ada tetap aman.
             java.nio.file.Files.move(staging.toPath(), target.toPath())
-            managerPathExists(target) && !managerPathExists(staging)
+            val published = managerPathExists(target) && !managerPathExists(staging)
+            if (published) unregisterManagerStaging(staging)
+            published
         } catch (_: Exception) {
-            deleteManagerFile(staging)
+            if (deleteManagerFile(staging)) unregisterManagerStaging(staging)
             false
         }
     }
@@ -9100,6 +9114,52 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
         }, "eShare-Receive-Recovery").apply { isDaemon = true; start() }
+    }
+
+    private fun registerManagerStaging(file: File): Boolean {
+        val path = runCatching { file.canonicalPath }.getOrNull() ?: return false
+        synchronized(stagingJournalLock) {
+            val journal = runCatching { org.json.JSONObject(stagingJournalPrefs.getString("entries", "{}") ?: "{}") }.getOrElse { org.json.JSONObject() }
+            journal.put(path, android.os.Process.myPid())
+            return stagingJournalPrefs.edit().putString("entries", journal.toString()).commit()
+        }
+    }
+
+    private fun unregisterManagerStaging(file: File) {
+        val path = runCatching { file.canonicalPath }.getOrNull() ?: return
+        synchronized(stagingJournalLock) {
+            val journal = runCatching { org.json.JSONObject(stagingJournalPrefs.getString("entries", "{}") ?: "{}") }.getOrElse { org.json.JSONObject() }
+            journal.remove(path)
+            stagingJournalPrefs.edit().putString("entries", journal.toString()).commit()
+        }
+    }
+
+    private fun cleanupInterruptedManagerStaging() {
+        val entries = synchronized(stagingJournalLock) {
+            val journal = runCatching { org.json.JSONObject(stagingJournalPrefs.getString("entries", "{}") ?: "{}") }.getOrElse {
+                Log.w("eShare-FileManager", "Jurnal staging tidak dapat dibaca; pembersihan dilewati.", it)
+                return
+            }
+            journal.keys().asSequence().mapNotNull { path ->
+                if (journal.optInt(path, -1) == android.os.Process.myPid()) null else path
+            }.toList()
+        }
+        if (entries.isEmpty()) return
+        Thread({
+            entries.forEach { rawPath ->
+                val staging = runCatching { File(rawPath).canonicalFile }.getOrNull() ?: return@forEach
+                val name = staging.name
+                val ownedName = name.contains(".eshare-part-") || name.contains(".eshare-extract-part-")
+                val root = runCatching { Environment.getExternalStorageDirectory().canonicalFile }.getOrNull() ?: return@forEach
+                val parent = staging.parentFile ?: return@forEach
+                val rootPath = root.canonicalPath.trimEnd(File.separatorChar) + File.separator
+                val insideRoot = parent.canonicalPath == root.canonicalPath || parent.canonicalPath.startsWith(rootPath)
+                if (!ownedName || !insideRoot) return@forEach
+                val removed = !java.nio.file.Files.exists(staging.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) || deleteManagerFile(staging)
+                if (removed) unregisterManagerStaging(staging)
+                else Log.w("eShare-FileManager", "Staging lama belum dapat dibersihkan: $name")
+            }
+        }, "eShare-Staging-Recovery").apply { isDaemon = true; start() }
     }
 
     private fun receiveOneFile(
