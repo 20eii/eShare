@@ -3010,16 +3010,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (::screenHost.isInitialized &&
                             screenHost.getChildAt(0)?.tag == "eshare-file-manager"
                         ) {
-                            if (showActions) {
-                                // Rebuild rows after selection state changes so every row gets
-                                // its selection indicator and the old pressed drawable is discarded.
-                                managerContextSheetVisible = true
-                                showFileManager()
-                                showManagerSelectionActions()
-                            } else {
-                                managerContextSheetVisible = false
-                                showFileManager()
-                            }
+                            managerContextSheetVisible = showActions
+                            // Seleksi cukup memperbarui header dan holder yang terlihat.
+                            // Membangun ulang seluruh layar saat ACTION_UP dapat menggeser
+                            // RecyclerView dan membuat pressed state tampak seperti ghost touch.
+                            refreshManagerSelectionViews()
+                            if (showActions) showManagerSelectionActions()
                         }
                     }
                 }
@@ -3976,38 +3972,31 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 )
 
 
-                val selectionIndicator = if (isManagerSelectionMode()) {
-                    FrameLayout(this).apply {
-                        background = selectionIndicatorBackground(isSelected)
-                        isClickable = true
-                        isFocusable = true
-                        contentDescription = if (isSelected) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
-                        layoutParams = LinearLayout.LayoutParams(eshareDp(23), eshareDp(23)).apply {
-                            marginEnd = eshareDp(10)
-                        }
-                        if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
-                        setOnClickListener {
-                            toggleManagerFileSelection(file)
-                            row.post { (list.adapter as? FileManagerAdapter)?.refreshItem(list, row) }
-                        }
-                    }.also { row.addView(it) }
-                } else {
-                    row.addView(View(this), LinearLayout.LayoutParams(eshareDp(22), eshareDp(1)).apply {
+                val selectionIndicator = FrameLayout(this).apply {
+                    background = selectionIndicatorBackground(isSelected)
+                    visibility = if (isManagerSelectionMode()) View.VISIBLE else View.GONE
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = if (isSelected) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(23), eshareDp(23)).apply {
                         marginEnd = eshareDp(10)
-                    })
-                    null
-                }
+                    }
+                    if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
+                    setOnClickListener {
+                        toggleManagerFileSelection(file)
+                        row.post { (list.adapter as? FileManagerAdapter)?.refreshItem(list, row) }
+                    }
+                }.also { row.addView(it) }
                 row.tag = FileManagerSelectionBinder {
                     val selectedNow = selectedManagerFiles.contains(file)
                     row.isSelected = selectedNow
-                    selectionIndicator?.let { indicator ->
-                        indicator.background = selectionIndicatorBackground(selectedNow)
-                        indicator.contentDescription = if (selectedNow) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
-                        if (selectedNow && indicator.childCount == 0) {
-                            indicator.addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
-                        } else if (!selectedNow && indicator.childCount > 0) {
-                            indicator.removeAllViews()
-                        }
+                    selectionIndicator.visibility = if (isManagerSelectionMode()) View.VISIBLE else View.GONE
+                    selectionIndicator.background = selectionIndicatorBackground(selectedNow)
+                    selectionIndicator.contentDescription = if (selectedNow) "Batalkan pilihan ${file.name}" else "Pilih ${file.name}"
+                    if (selectedNow && selectionIndicator.childCount == 0) {
+                        selectionIndicator.addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
+                    } else if (!selectedNow && selectionIndicator.childCount > 0) {
+                        selectionIndicator.removeAllViews()
                     }
                 }
                 if (isManagerMediaFile(file)) {
@@ -4347,25 +4336,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         })
                     }
                     tileFrame.addView(tile)
-                    val selectionBadge = if (isManagerSelectionMode()) {
-                        FrameLayout(this@MainActivity).apply {
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(accent)
-                            }
-                            contentDescription = "Dipilih"
-                            visibility = if (selected) View.VISIBLE else View.GONE
-                            isClickable = false
-                            isFocusable = false
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                            elevation = eshareDp(3).toFloat()
-                            addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
-                        }.also { badge ->
-                            tileFrame.addView(badge, FrameLayout.LayoutParams(
-                                eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
-                            ))
+                    val selectionBadge = FrameLayout(this@MainActivity).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(accent)
                         }
-                    } else null
+                        contentDescription = "Dipilih"
+                        visibility = if (isManagerSelectionMode() && selected) View.VISIBLE else View.GONE
+                        isClickable = false
+                        isFocusable = false
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        elevation = eshareDp(3).toFloat()
+                        addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
+                    }.also { badge ->
+                        tileFrame.addView(badge, FrameLayout.LayoutParams(
+                            eshareDp(23), eshareDp(23), Gravity.TOP or Gravity.END
+                        ))
+                    }
                     tileFrame.tag = FileManagerSelectionBinder {
                         val selectedNow = selectedManagerFiles.contains(file)
                         tileFrame.isSelected = selectedNow
@@ -4373,7 +4360,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             if (selectedNow) Color.parseColor("#20382D") else Color.parseColor("#111C16"),
                             13, if (selectedNow) accent else Color.parseColor("#26382F")
                         )
-                        selectionBadge?.visibility = if (selectedNow) View.VISIBLE else View.GONE
+                        selectionBadge.visibility = if (isManagerSelectionMode() && selectedNow) View.VISIBLE else View.GONE
                     }
                     tileFrame.setOnClickListener {
                         if (isManagerSelectionMode()) {
@@ -4636,6 +4623,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun refreshManagerSelectionViews() {
         if (!::screenHost.isInitialized) return
         val root = screenHost.getChildAt(0) as? ViewGroup ?: return
+        root.findViewWithTag<View>("eshare-manager-selection-header")?.visibility =
+            if (isManagerSelectionMode() && !managerContextSheetVisible) View.VISIBLE else View.GONE
+        refreshManagerSelectionSummary()
         val list = root.findViewWithTag<androidx.recyclerview.widget.RecyclerView>("eshare-manager-list") ?: return
         (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
     }
