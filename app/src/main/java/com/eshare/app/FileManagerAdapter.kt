@@ -28,6 +28,25 @@ internal class FileManagerAdapter(
         notifyDataSetChanged()
     }
 
+    /** Rebind selection visuals without replacing the dataset or resetting scroll. */
+    fun refreshItems() {
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, PAYLOAD_SELECTION)
+    }
+
+    override fun onBindViewHolder(
+        holder: RecyclerView.ViewHolder,
+        position: Int,
+        payloads: MutableList<Any>
+    ) {
+        if (payloads.contains(PAYLOAD_SELECTION)) {
+            // The existing child view captures selection state, so rebuild only this
+            // holder's content while preserving the LayoutManager's current position.
+            onBindViewHolder(holder, position)
+            return
+        }
+        onBindViewHolder(holder, position)
+    }
+
     override fun getItemCount(): Int = items.size
 
     override fun getItemId(position: Int): Long = items[position].key
@@ -96,5 +115,6 @@ internal class FileManagerAdapter(
     companion object {
         const val TYPE_FILE_ITEM = 0
         const val TYPE_FULL_SPAN = 1
+        private const val PAYLOAD_SELECTION = "selection-visual-refresh"
     }
 }
