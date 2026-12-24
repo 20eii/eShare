@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var sharingSession: SharingSession? = null
     @Volatile private var activeSendSession: SharingSession? = null
     @Volatile private var activeSendInputStream: java.io.InputStream? = null
+    @Volatile private var activeSendWorkerThread: Thread? = null
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     // Serializes name-check + MediaStore insert across concurrent peer sessions.
     private val receiveNameLock = Any()
@@ -8955,6 +8956,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Close the source stream too: disconnecting the socket alone cannot
         // unblock a worker currently waiting inside a ContentResolver read().
         val sourceStream = activeSendInputStream
+        // Interrupt a worker waiting for a source-open operation or an interruptible read.
+        activeSendWorkerThread?.interrupt()
         if (sourceStream != null) {
             Thread({
                 try { sourceStream.close() } catch (_: Exception) { }
@@ -9053,6 +9056,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         setProgress(0, "Menyalin ${urisToSend.size} file...")
         showSharingAreaPage()
         Thread {
+            activeSendWorkerThread = Thread.currentThread()
             var sendItems: List<EShareReceivedFile> = emptyList()
             try {
                 val infos = urisToSend.map { queryFileInfo(it) }
@@ -9083,8 +9087,28 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         val stream = if (uri.scheme == "file") {
                             FileInputStream(File(uri.path ?: throw IOException("Lokasi file tidak valid.")))
                         } else {
-                            contentResolver.openInputStream(uri)
-                                ?: throw IOException("Tidak bisa membaca file ${info.name}")
+                            // Provider dokumen pihak ketiga dapat macet saat membuka stream.
+                            // Isolasi operasi open di thread daemon dan batasi waktu tunggunya.
+                            val openTask = java.util.concurrent.FutureTask<java.io.InputStream?> {
+                                contentResolver.openInputStream(uri)
+                            }
+                            Thread(openTask, "eShare-Source-Open").apply {
+                                isDaemon = true
+                                start()
+                            }
+                            try {
+                                openTask.get(30, java.util.concurrent.TimeUnit.SECONDS)
+                                    ?: throw IOException("Tidak bisa membaca file ${info.name}")
+                            } catch (e: java.util.concurrent.TimeoutException) {
+                                openTask.cancel(true)
+                                throw IOException("Penyedia file terlalu lama membuka ${info.name}. Coba salin file ke penyimpanan lokal.", e)
+                            } catch (e: InterruptedException) {
+                                openTask.cancel(true)
+                                Thread.currentThread().interrupt()
+                                throw IOException("Pembukaan file dibatalkan.", e)
+                            } catch (e: java.util.concurrent.ExecutionException) {
+                                throw IOException("Gagal membuka file ${info.name}: ${e.cause?.message ?: e.message}", e.cause ?: e)
+                            }
                         }
                         // Publish the active source so Cancel can close a blocked read.
                         activeSendInputStream = stream
@@ -9186,6 +9210,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 sending = connectionAttemptActive
                 activeSendSession = null
+                activeSendWorkerThread = null
                 sendCancelled = false
                 runOnUiThread {
                     if (::progressContainer.isInitialized) progressContainer.visibility = View.GONE
