@@ -6969,7 +6969,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             var extracted = 0
             var failed = 0
             var lastError = ""
-            archives.forEach { archive ->
+            archives.forEachIndexed { archiveIndex, archive ->
                 val folderName = archive.nameWithoutExtension.ifBlank { "Hasil Ekstrak" }
                 var destination = File(managerDirectory, folderName)
                 try {
@@ -7000,10 +7000,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     zip.extractAll(destination.absolutePath)
                     val monitor = zip.progressMonitor
                     while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+                        val archivePercent = monitor.percentDone.coerceIn(0, 99)
+                        val overallPercent = ((archiveIndex * 100L + archivePercent) / archives.size)
+                            .toInt().coerceIn(0, 99)
                         updateManagerOperationProgress(
                             progress,
-                            monitor.percentDone.coerceIn(0, 99),
-                            "Mengekstrak ${archive.name} • ${monitor.percentDone}%"
+                            overallPercent,
+                            "Mengekstrak ${archive.name} • ${archivePercent}%"
                         )
                         Thread.sleep(100L)
                     }
@@ -7011,6 +7014,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         throw IOException(monitor.exception?.message ?: "Ekstraksi arsip gagal.")
                     }
                     extracted++
+                    val completedPercent = (((archiveIndex + 1) * 100L) / archives.size)
+                        .toInt().coerceAtMost(99)
+                    updateManagerOperationProgress(
+                        progress,
+                        completedPercent,
+                        "Selesai: ${archive.name}"
+                    )
                 } catch (e: Exception) {
                     failed++
                     lastError = e.message ?: e.javaClass.simpleName
