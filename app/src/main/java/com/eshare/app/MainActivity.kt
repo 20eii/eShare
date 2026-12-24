@@ -504,6 +504,7 @@ class MainActivity : ComponentActivity() {
             .getInt("display_mode", 0).coerceIn(0, 2)
         restoreSharingHistory()
         cleanupStaleManagerSendArchives()
+        cleanupStaleManagerShareArchives()
         EShareDiagnosticLog.initialize(applicationContext)
         setContentView(buildUi())
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -6673,17 +6674,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun shareManagerSelection(items: List<File>) {
-        val files = items.filter { it.isFile }
-        val folders = items.filter { it.isDirectory }
+        val files = items.filter { it.isFile && it.exists() && it.canRead() }
+        val folders = items.filter { it.isDirectory && it.exists() && it.canRead() }
         if (folders.isEmpty()) {
             openManagerShareSheet(files)
             return
         }
         val progress = ProgressDialog(this).apply {
             setTitle("Menyiapkan folder")
-            setMessage("Mengemas folder ke ZIP sementara…")
-            setProgressStyle(ProgressDialog.STYLE_SPINNER)
+            setMessage("Memindai dan mengemas folder…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            max = 100
+            progress = 0
             setCancelable(false)
+            setCanceledOnTouchOutside(false)
             show()
         }
         Thread {
@@ -6693,14 +6697,64 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val tempDirectory = File(cacheDir, "manager-share").apply { mkdirs() }
                 archive = File(tempDirectory, "eShare-share-${System.currentTimeMillis()}.zip")
                 val zip = net.lingala.zip4j.ZipFile(archive)
+                zip.setRunInThread(true)
                 val parameters = net.lingala.zip4j.model.ZipParameters().apply {
                     compressionMethod = net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
                     compressionLevel = net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
                 }
-                folders.forEach { zip.addFolder(it, parameters) }
-                files.forEach {
-                    parameters.fileNameInZip = it.name
-                    zip.addFile(it, parameters)
+                fun canonicalPath(file: File): String =
+                    runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                val topLevelFolders = folders.filter { folder ->
+                    val path = canonicalPath(folder)
+                    folders.none { other ->
+                        other != folder &&
+                            path.startsWith(canonicalPath(other).trimEnd(File.separatorChar) + File.separator)
+                    }
+                }
+                topLevelFolders.forEachIndexed { index, folder ->
+                    if (!folder.exists() || !folder.isDirectory || !folder.canRead()) {
+                        throw IOException("Folder tidak bisa dibaca: ${folder.name}")
+                    }
+                    zip.addFolder(folder, parameters)
+                    val monitor = zip.progressMonitor
+                    while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+                        val itemPercent = monitor.percentDone.coerceIn(0, 99)
+                        val overall = ((index * 100L + itemPercent) / topLevelFolders.size)
+                            .toInt().coerceIn(0, 99)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                progress.progress = overall
+                                progress.setMessage("Mengemas ${folder.name} • ${itemPercent}%")
+                            }
+                        }
+                        Thread.sleep(100L)
+                    }
+                    if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR) {
+                        throw IOException(monitor.exception?.message ?: "Gagal mengemas folder ${folder.name}.")
+                    }
+                }
+                if (topLevelFolders.isEmpty()) throw IOException("Tidak ada folder yang bisa dikemas.")
+                val standaloneFiles = files.filter { file ->
+                    val path = canonicalPath(file)
+                    folders.none { folder ->
+                        path.startsWith(canonicalPath(folder).trimEnd(File.separatorChar) + File.separator)
+                    }
+                }
+                standaloneFiles.forEachIndexed { index, file ->
+                    if (!file.isFile || !file.canRead()) throw IOException("File tidak bisa dibaca: ${file.name}")
+                    parameters.fileNameInZip = file.name
+                    zip.addFile(file, parameters)
+                    val overall = (((topLevelFolders.size + index + 1) * 100L) /
+                        (topLevelFolders.size + standaloneFiles.size)).toInt().coerceAtMost(99)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            progress.progress = overall
+                            progress.setMessage("Menambahkan ${file.name}")
+                        }
+                    }
+                }
+                if (archive?.isFile != true || (archive?.length() ?: 0L) <= 0L) {
+                    throw IOException("Arsip ZIP kosong atau tidak terbentuk.")
                 }
             } catch (error: Exception) {
                 failure = error
@@ -6708,10 +6762,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             runOnUiThread {
                 progress.dismiss()
-                if (failure != null || archive?.isFile != true) {
+                if (failure != null || archive?.isFile != true || (archive?.length() ?: 0L) <= 0L) {
+                    archive?.delete()
                     setStatus("Gagal menyiapkan folder untuk dibagikan: ${failure?.message ?: "ZIP tidak terbentuk"}")
                 } else {
-                    openManagerShareSheet(files + archive!!)
+                    openManagerShareSheet(files.filter { file ->
+                        folders.none { folder ->
+                            runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                                .startsWith(runCatching { folder.canonicalPath }.getOrDefault(folder.absolutePath)
+                                    .trimEnd(File.separatorChar) + File.separator)
+                        }
+                    } + archive!!)
                 }
             }
         }.start()
@@ -7661,6 +7722,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
         synchronized(receivedFiles) {
             receivedFiles.removeAll { it.timestamp < cutoff }
+        }
+    }
+
+    private fun cleanupStaleManagerShareArchives() {
+        // FileProvider dapat dipakai aplikasi tujuan setelah chooser dibuka;
+        // karena itu arsip Bagikan dibersihkan hanya setelah masa tenggang.
+        val directory = File(cacheDir, "manager-share")
+        if (!directory.isDirectory) return
+        val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+        directory.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("eShare-share-") &&
+                file.extension.equals("zip", ignoreCase = true) &&
+                file.lastModified() in 1L until cutoff) {
+                runCatching { file.delete() }
+            }
+        }
+        if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
+            runCatching { directory.delete() }
         }
     }
 
