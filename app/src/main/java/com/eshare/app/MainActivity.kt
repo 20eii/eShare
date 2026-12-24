@@ -8989,7 +8989,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             try {
                 val infos = urisToSend.map { queryFileInfo(it) }
                 if (infos.any { it.size < 0L }) throw IOException("Ukuran file tidak diketahui. Pilih file lain.")
-                val totalSize = infos.sumOf { it.size }
+                val totalSize = infos.fold(0L) { total, info ->
+                    if (Long.MAX_VALUE - total < info.size) {
+                        throw IOException("Total ukuran file terlalu besar untuk dihitung dengan aman.")
+                    }
+                    total + info.size
+                }
                 sendItems = infos.map { info ->
                     EShareReceivedFile(
                         info.name, info.size, info.mime, null, localDeviceLabel,
