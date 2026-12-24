@@ -5,6 +5,7 @@ import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
+import java.util.WeakHashMap
 
 /**
  * Owns horizontal swipe-to-select for File Manager rows.
@@ -12,6 +13,16 @@ import kotlin.math.abs
  * lifecycle is not split between ACTION_UP and View.onTouchEvent.
  */
 internal object FileManagerSwipeGesture {
+
+    // RecyclerView may detach a holder without a Window attach-state change.
+    // Keep the original row drawable and gesture flags so the Adapter can
+    // explicitly reset a recycled/detached row.
+    private val resetters = WeakHashMap<View, () -> Unit>()
+
+    fun resetTransientState(view: View) {
+        val reset = synchronized(resetters) { resetters[view] }
+        reset?.invoke()
+    }
 
     fun attach(
         row: View,
@@ -30,6 +41,19 @@ internal object FileManagerSwipeGesture {
         var swipeTracking = false
         var swipeConsumed = false
 
+        val resetState = {
+            row.parent?.requestDisallowInterceptTouchEvent(false)
+            row.background = rowBackground
+            row.translationX = 0f
+            row.isPressed = false
+            row.isSelected = isFileSelected()
+            row.cancelLongPress()
+            row.refreshDrawableState()
+            swipeTracking = false
+            swipeConsumed = false
+        }
+        synchronized(resetters) { resetters[row] = resetState }
+
         // A holder may detach mid-gesture during a fast scroll or dataset refresh.
         // Restore the original drawable as well as pressed state; ACTION_CANCEL is
         // not guaranteed to reach a child after its parent detaches it.
@@ -37,15 +61,7 @@ internal object FileManagerSwipeGesture {
             override fun onViewAttachedToWindow(view: View) = Unit
 
             override fun onViewDetachedFromWindow(view: View) {
-                row.parent?.requestDisallowInterceptTouchEvent(false)
-                row.background = rowBackground
-                row.translationX = 0f
-                row.isPressed = false
-                row.isSelected = isFileSelected()
-                row.refreshDrawableState()
-                row.cancelLongPress()
-                swipeTracking = false
-                swipeConsumed = false
+                resetState()
             }
         })
 
