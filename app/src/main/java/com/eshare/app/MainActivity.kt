@@ -1936,6 +1936,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             "Mengirim" -> "MENGIRIM"
             "Menerima" -> "MENERIMA"
             "Gagal" -> "GAGAL"
+            "Dibatalkan" -> "DIBATALKAN"
             "Terputus" -> "TERPUTUS"
             else -> if (item.outgoing) "TERKIRIM" else "DITERIMA"
         }
@@ -1943,6 +1944,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             chipText, if (compact) 5.8f else 8f,
             when (item.status) {
                 "Gagal" -> Color.parseColor("#FCA5A5")
+                "Dibatalkan" -> Color.parseColor("#F0B35A")
                 "Terputus" -> Color.parseColor("#F0B35A")
                 else -> accentSoft
             }, true
@@ -9017,7 +9019,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 Log.e("eShare-Transfer", "Sender batch failed; sessionConnected=${session.isConnected()} fileCount=${sendItems.size}", e)
                 EShareDiagnosticLog.record("send-failed", "Sender batch failed; sessionConnected=${session.isConnected()} fileCount=${sendItems.size}", e)
                 sendItems.forEach { item ->
-                    if (item.status == "Mengirim") item.status = "Gagal"
+                    if (item.status == "Mengirim") {
+                        item.status = if (sendCancelled) "Dibatalkan" else "Gagal"
+                    }
                     item.speed = 0.0
                 }
                 setProgress(0, "")
