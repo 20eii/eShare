@@ -8392,29 +8392,40 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
+    @Synchronized
     private fun publishSharingMembers() {
         if (!receiving) return
+        // Snapshot dibuat dan dipublikasikan secara serial agar callback dari
+        // beberapa peer tidak saling menimpa dengan daftar anggota yang usang.
+        val activePeers = hostSessions.filter { it.isConnected() && hostSessions.contains(it) }
         val members = ArrayList<SharingSession.PeerInfo>()
         members.add(SharingSession.PeerInfo("host", localDeviceLabel))
-        hostSessions.filter { it.isConnected() }.forEach { peer ->
+        activePeers.forEach { peer ->
             val id = peer.remotePeerId.ifBlank { peer.peerId }
             val name = peer.remotePeerName.ifBlank { "Perangkat" }
             members.add(SharingSession.PeerInfo(id, name))
         }
         sharingMembers.clear()
         sharingMembers.addAll(members)
-        hostSessions.filter { it.isConnected() }.forEach { peer ->
-            try { peer.sendMembers(members) } catch (e: Exception) {
+        activePeers.forEach { peer ->
+            try {
+                if (hostSessions.contains(peer) && peer.isConnected()) peer.sendMembers(members)
+            } catch (e: Exception) {
                 Log.w("eShare-Members", "Gagal memperbarui daftar anggota", e)
             }
         }
-        runOnUiThread { showSharingAreaPage() }
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && receiving) showSharingAreaPage()
+        }
     }
 
     private fun createSessionListener(expectedJoinGeneration: Long? = null): SharingSession.Listener =
         object : SharingSession.Listener {
             override fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) {
                 if (receiving) {
+                    // Identitas yang terlambat dari socket yang sudah dilepas
+                    // tidak boleh memicu publikasi ulang daftar anggota.
+                    if (!hostSessions.contains(session) || !session.isConnected()) return
                     publishSharingMembers()
                 } else {
                     // Abaikan identitas dari socket lama yang terlambat menyelesaikan handshake.
@@ -8475,7 +8486,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val joinedName = session.remotePeerName.ifBlank { "Perangkat" }
                     broadcastSharingEvent("JOIN", joinedName)
                     runOnUiThread {
-                        if (!isFinishing && !isDestroyed) showSharingEventPill("Anggota", joinedName, "bergabung")
+                        if (!isFinishing && !isDestroyed && receiving &&
+                            hostSessions.contains(session) && session.isConnected()) {
+                            showSharingEventPill("Anggota", joinedName, "bergabung")
+                        }
                     }
                 } else if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
                 sharingSession = session
