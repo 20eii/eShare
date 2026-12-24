@@ -468,6 +468,7 @@ class MainActivity : ComponentActivity() {
         managerDisplayMode = getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
             .getInt("display_mode", 0).coerceIn(0, 2)
         restoreSharingHistory()
+        cleanupStaleManagerSendArchives()
         EShareDiagnosticLog.initialize(applicationContext)
         setContentView(buildUi())
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -7632,6 +7633,25 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
         synchronized(receivedFiles) {
             receivedFiles.removeAll { it.timestamp < cutoff }
+        }
+    }
+
+    private fun cleanupStaleManagerSendArchives() {
+        // ZIP di cache hanya dibuat oleh fitur kirim folder. Antrean URI tidak
+        // dipulihkan setelah proses aplikasi mati, jadi arsip lama tidak lagi
+        // bisa dipakai untuk retry dan aman dibersihkan setelah masa tenggang.
+        val directory = File(cacheDir, "manager-send")
+        if (!directory.isDirectory) return
+        val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+        directory.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("eShare-folder-") &&
+                file.extension.equals("zip", ignoreCase = true) &&
+                file.lastModified() in 1L until cutoff) {
+                runCatching { file.delete() }
+            }
+        }
+        if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
+            runCatching { directory.delete() }
         }
     }
 
