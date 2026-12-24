@@ -157,7 +157,12 @@ internal class SharingSession private constructor(
         // Jika penulisan berhenti sebelum seluruh frame ter-flush, socket tidak
         // boleh dipakai lagi: peer masih menunggu sisa payload batch ini.
         var payloadComplete = false
-        EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=${files.sumOf { it.size }}")
+        val loggedTotalBytes = files.fold(0L) { total, fileSize ->
+            // Statistik log tidak boleh overflow dan menggagalkan batch sebelum try/finally.
+            if (fileSize < 0L || Long.MAX_VALUE - total < fileSize) Long.MAX_VALUE
+            else total + fileSize
+        }
+        EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=$loggedTotalBytes")
         try {
             synchronized(writerLock) {
                 check(!closed.get()) { "Sharing Area sudah terputus." }
