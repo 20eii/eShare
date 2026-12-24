@@ -2969,8 +2969,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val root = object : LinearLayout(this) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 val handled = super.dispatchTouchEvent(event)
-                if ((event.actionMasked == MotionEvent.ACTION_UP ||
-                        event.actionMasked == MotionEvent.ACTION_CANCEL) && pendingSelectionRender
+                if (event.actionMasked == MotionEvent.ACTION_UP && pendingSelectionRender
                 ) {
                     val showActions = pendingSelectionActions
                     pendingSelectionRender = false
@@ -2981,7 +2980,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         ) {
                             if (showActions) {
                                 managerContextSheetVisible = true
-                                showFileManager()
                                 showManagerSelectionActions()
                             } else {
                                 managerContextSheetVisible = false
@@ -3837,7 +3835,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         toggleManagerFileSelection(file)
                         if (selectedManagerFiles.isEmpty()) { sendSelectionMode = false; showFileManager() }
                         else {
-                            (list.adapter as? FileManagerAdapter)?.refreshItems()
+                            (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
                                         }
                     } else if (file.isDirectory) {
                         navigateTo(file)
@@ -3845,19 +3843,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         openManagerFile(file)
                     }
                 }
-                row.setOnLongClickListener {
-                    row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    val showActions = true
-                    if (showActions) {
-                        selectedManagerFiles.clear()
-                        selectedManagerFiles.add(file)
-                    } else if (!selectedManagerFiles.contains(file)) {
-                        selectedManagerFiles.add(file)
-                    }
-                    pendingSelectionActions = showActions
-                    pendingSelectionRender = true
-                    true
-                }
+                // Long press ditentukan dari durasi sentuh dan baru diproses saat jari dilepas.
                 FileManagerSwipeGesture.attach(
                     row = row,
                     accent = accent,
@@ -3867,10 +3853,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     swipeVisualLimit = eshareDp(76).toFloat(),
                     isFileSelected = { selectedManagerFiles.contains(file) },
                     onSelectRange = { selectManagerRange(index, visibleEntries) },
-                    onSelectionChanged = {
-                        (list.adapter as? FileManagerAdapter)?.refreshItems()
-                            }
+                    onSelectionChanged = { (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list) },
+                    onLongPress = {
+                        row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        selectedManagerFiles.clear()
+                        selectedManagerFiles.add(file)
+                        pendingSelectionActions = true
+                        pendingSelectionRender = true
+                    }
                 )
+
 
                 if (isManagerSelectionMode()) {
                     row.addView(FrameLayout(this).apply {
@@ -4277,19 +4269,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             openManagerFile(file)
                         }
                     }
-                    tileFrame.setOnLongClickListener {
-                        tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        val showActions = true
-                        if (showActions) {
+                    // Long press grid hanya aktif jika jari ditahan cukup lama tanpa bergeser,
+                    // lalu aksi dipicu tepat pada ACTION_UP.
+                    FileManagerLongPressGesture.attach(
+                        view = tileFrame,
+                        touchSlop = android.view.ViewConfiguration.get(this@MainActivity).scaledTouchSlop,
+                        onLongPress = {
+                            tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                             selectedManagerFiles.clear()
                             selectedManagerFiles.add(file)
-                        } else if (!selectedManagerFiles.contains(file)) {
-                            selectedManagerFiles.add(file)
+                            pendingSelectionActions = true
+                            pendingSelectionRender = true
                         }
-                        pendingSelectionActions = showActions
-                        pendingSelectionRender = true
-                        true
-                    }
+                    )
                     return tileFrame
                 }
 
