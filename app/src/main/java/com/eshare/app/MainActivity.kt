@@ -8306,6 +8306,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             showSharingEventPill("Anggota", session.remotePeerName, "keluar")
                         }
                     }
+                    // Host tetap aktif meskipun anggota terakhir keluar.
+                    // Jangan jalankan handler disconnect milik mode pengirim:
+                    // hotspot/server masih hidup dan siap menerima anggota baru.
+                    return
                 }
                 if (sharingSession != null) return
                 onDisconnected(cause)
