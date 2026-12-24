@@ -7097,9 +7097,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
                     managerOperationAnimator?.cancel(); managerOperationAnimator = null
                     if (::screenHost.isInitialized) {
-                        screenHost.postDelayed({ afterDismiss() }, 220L)
-                    } else {
-                        afterDismiss()
+                        screenHost.postDelayed({
+                            // A delayed completion must not reopen File Manager
+                            // after the user has already navigated to another page.
+                            if (screenHost.getChildAt(0)?.tag == "eshare-file-manager") {
+                                afterDismiss()
+                            }
+                        }, 220L)
                     }
                 }
             }
