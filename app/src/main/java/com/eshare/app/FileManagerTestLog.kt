@@ -34,7 +34,10 @@ internal object FileManagerTestLog {
         "List — tekan lama untuk masuk mode seleksi",
         "Refresh — tidak ada tap susulan atau ghost touch",
         "Scroll cepat — item tidak tertukar, lompat, atau bertumpuk",
-        "Hapus file — tidak ada ghost touch setelah dialog progres ditutup"
+        "Hapus file — tidak ada ghost touch setelah dialog progres ditutup",
+        "Seleksi tengah/bawah — posisi scroll tidak meloncat ke atas",
+        "Chip filter ujung — posisi horizontal tetap setelah memilih",
+        "Salin/tempel — layar File Manager tetap terbuka dan progres bertambah"
     )
     private val statuses = listOf("Belum dites", "LULUS", "BUG")
 
