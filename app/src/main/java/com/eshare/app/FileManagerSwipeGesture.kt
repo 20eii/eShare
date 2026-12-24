@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
 import java.util.WeakHashMap
+import java.lang.ref.WeakReference
 
 /**
  * Owns horizontal swipe-to-select for File Manager rows.
@@ -41,14 +42,17 @@ internal object FileManagerSwipeGesture {
         var swipeTracking = false
         var swipeConsumed = false
 
+        val rowReference = WeakReference(row)
         val resetState = {
-            row.parent?.requestDisallowInterceptTouchEvent(false)
-            row.background = rowBackground
-            row.translationX = 0f
-            row.isPressed = false
-            row.isSelected = isFileSelected()
-            row.cancelLongPress()
-            row.refreshDrawableState()
+            rowReference.get()?.let { target ->
+                target.parent?.requestDisallowInterceptTouchEvent(false)
+                target.background = rowBackground
+                target.translationX = 0f
+                target.isPressed = false
+                target.isSelected = isFileSelected()
+                target.cancelLongPress()
+                target.refreshDrawableState()
+            }
             swipeTracking = false
             swipeConsumed = false
         }
