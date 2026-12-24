@@ -2966,6 +2966,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             showDashboard()
         }
 
+        var fmStatusInsetPx = 0
+        var fmNavigationInsetPx = 0
+        var fmImeInsetPx = 0
+        var fmInsetDebugView: TextView? = null
+        fun updateFmInsetDebugView() {
+            fmInsetDebugView?.text =
+                "DIAG INSET  status=$fmStatusInsetPx px  nav=$fmNavigationInsetPx px  ime=$fmImeInsetPx px"
+        }
+
         var pillHeaderForTouch: View? = null
         var pendingSelectionRender = false
         var pendingSelectionActions = false
@@ -3030,6 +3039,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val statusBarTop = insets.getInsets(
                 WindowInsetsCompat.Type.statusBars()
             ).top
+            fmStatusInsetPx = statusBarTop
+            updateFmInsetDebugView()
             view.setPadding(
                 view.paddingLeft,
                 eshareDp(10) + statusBarTop,
@@ -3678,6 +3689,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 // IME sudah mencakup area bawah saat keyboard tampil pada perangkat
                 // modern; gunakan nilai terbesar agar navigation bar tidak dihitung dua kali.
                 val systemBottom = maxOf(navigationBottom, imeBottom)
+                fmNavigationInsetPx = navigationBottom
+                fmImeInsetPx = imeBottom
+                updateFmInsetDebugView()
                 if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                     Log.d(
                         "FM_INSET",
@@ -3720,6 +3734,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             marginStart = eshareDp(-6)
             marginEnd = eshareDp(-6)
         })
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            fmInsetDebugView = TextView(this).apply {
+                text = "DIAG INSET  menunggu WindowInsets..."
+                setTextColor(Color.parseColor("#FFD166"))
+                textSize = 10f
+                setPadding(eshareDp(8), eshareDp(5), eshareDp(8), eshareDp(5))
+                setBackgroundColor(Color.parseColor("#332A2100"))
+                isClickable = false
+                isFocusable = false
+            }
+            root.addView(
+                fmInsetDebugView,
+                root.indexOfChild(list),
+                LinearLayout.LayoutParams(-1, -2)
+            )
+            updateFmInsetDebugView()
+        }
 
                 // File Manager menggunakan ruang penuh; seluruh aksi tersedia lewat menu kontekstual.
 
