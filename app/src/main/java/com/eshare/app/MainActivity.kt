@@ -7090,7 +7090,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Dialog berisi kartu saja. Backdrop dibatasi di area ring agar tidak
         // memaksa jendela dialog membesar hampir setinggi layar.
         val dialog = android.app.Dialog(this).apply {
-            setContentView(panel)
+            // Paksa konten wrap-content. setContentView(view) default-nya dapat
+            // memberi MATCH_PARENT pada tinggi kartu dan menghasilkan bidang kosong.
+            setContentView(
+                panel,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
             setCancelable(false)
             setCanceledOnTouchOutside(false)
         }
