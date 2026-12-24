@@ -17,10 +17,10 @@ App Android native (Kotlin) buat transfer file lokal tanpa internet, mirip SHARE
 2. Upload **isi folder eShare ini** ke root repo. Bukan folder eShare-nya,
    tapi isinya: `app`, `settings.gradle.kts`, `build.gradle.kts`, dan seterusnya.
 3. Pastikan folder `.github` ikut ke-upload. Di root repo harus ada
-   `.github/workflows/build.yml`. Kalau folder `.github` tidak kelihatan di
+   `.github/workflows/android.yml`. Kalau folder `.github` tidak kelihatan di
    file manager HP, buat file itu manual di GitHub lalu copy isi `build.yml`
-   yang ada di root zip ini.
-4. Buka tab **Actions**, tunggu workflow **Build eShare APK** hijau.
+   yang ada di repo ini.
+4. Buka tab **Actions**, tunggu workflow **Android CI** hijau.
 5. Download artifact **eShare-debug-apk**, extract, install `app-debug.apk`
    di 2 HP.
 
