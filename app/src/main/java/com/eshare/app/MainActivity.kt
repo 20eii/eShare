@@ -8334,6 +8334,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 Log.w("eShare-Session", "Sharing session disconnected; preserving transfer history. cause=${cause?.javaClass?.simpleName}: ${cause?.message}")
                 EShareDiagnosticLog.record("disconnect", "Sharing session disconnected", cause)
                 unregisterNetworkCallback()
+                // Hapus daftar penerima dari sesi lama agar tidak bisa dipilih setelah putus.
+                if (!receiving) sharingMembers.clear()
                 // Simpan catatan 30 hari, tetapi cabut akses buka file dari kartu riwayat.
                 expireHistoryFileAccess()
                 selectedUris.clear()
