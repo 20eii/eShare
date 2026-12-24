@@ -3012,7 +3012,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                     }
                 }
-                return super.dispatchTouchEvent(event)
+                return handled
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
