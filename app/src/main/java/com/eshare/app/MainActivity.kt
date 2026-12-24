@@ -9097,9 +9097,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 updateFileText()
                 if (sendCancelled) {
-                    setStatus("Pengiriman dibatalkan. Pilihan file dipertahankan; sambungkan ulang lalu coba lagi.")
+                    setStatus("Pengiriman dibatalkan. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
                 } else {
-                    setStatus("Pengiriman gagal: ${e.message}. Pilihan file dipertahankan untuk dicoba lagi.")
+                    setStatus("Pengiriman tidak terkonfirmasi: ${e.message}. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
                 }
             } finally {
                 sending = connectionAttemptActive
