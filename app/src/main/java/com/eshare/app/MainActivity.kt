@@ -3635,7 +3635,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setBackgroundColor(Color.parseColor("#0D1512"))
             // Gunakan cache dan recycled pool default RecyclerView agar scroll grid
             // tidak terus-menerus membuat holder baru; ukuran span tetap diatur LayoutManager.
-            itemAnimator = null
             adapter = FileManagerAdapter(renderItems) { view ->
                 disableManagerItemTransitions(view)
             }
