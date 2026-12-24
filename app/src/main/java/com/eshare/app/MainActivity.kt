@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var activeSendSession: SharingSession? = null
     @Volatile private var activeSendInputStream: java.io.InputStream? = null
     @Volatile private var activeSendWorkerThread: Thread? = null
+    @Volatile private var activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     // Serializes name-check + MediaStore insert across concurrent peer sessions.
     private val receiveNameLock = Any()
@@ -687,12 +688,9 @@ class MainActivity : ComponentActivity() {
         // menangani perubahan konfigurasi. Itu bukan perintah keluar dari Area.
         // Jangan tutup socket/SoftAP atau lease Wi-Fi selama Activity belum finishing.
         if (isFinishing) {
-            // Jika Activity benar-benar ditutup, hentikan worker pengiriman yang
-            // masih berjalan. Perubahan konfigurasi/background tidak masuk jalur ini.
-            activeSendSession?.let { session ->
-                sendCancelled = true
-                try { session.disconnect() } catch (_: Exception) {}
-            }
+            // Gunakan jalur pembatalan yang sama dengan tombol Batal agar stream,
+            // worker, token dan socket dibersihkan konsisten saat Activity ditutup.
+            if (activeSendSession != null) requestActiveSendCancellation()
             stopReceive(showStatus = false)
             unregisterNetworkCallback()
         }
@@ -2317,7 +2315,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         .setPositiveButton(exitLabel) { _, _ ->
                             suppressDisconnectPopup = true
                             val transferWorkerActive = activeSendSession != null
-                            sendCancelled = true
+                            if (transferWorkerActive) requestActiveSendCancellation()
+                            else sendCancelled = true
                             try {
                                 if (receiving) stopReceive(showStatus = false)
                                 else { sharingSession?.disconnect(); sharingSession = null; releaseSenderResources() }
@@ -8946,30 +8945,25 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun cancelActiveSend() {
-        if (!sending) return
+    private fun requestActiveSendCancellation() {
+        // Per-transfer token tidak pernah di-reset; provider open yang terlambat
+        // tetap mengetahui bahwa operasi asalnya sudah dibatalkan.
+        activeSendCancellation?.set(true)
         sendCancelled = true
-        setStatus("Membatalkan pengiriman...")
-        // Protokol transfer saat ini memakai stream tanpa frame pembatalan.
-        // Menutup sesi adalah satu-satunya cara aman menghentikan transfer di tengah file.
         val activeSession = activeSendSession
-        // Close the source stream too: disconnecting the socket alone cannot
-        // unblock a worker currently waiting inside a ContentResolver read().
         val sourceStream = activeSendInputStream
-        // Interrupt a worker waiting for a source-open operation or an interruptible read.
         activeSendWorkerThread?.interrupt()
         if (sourceStream != null) {
-            Thread({
-                try { sourceStream.close() } catch (_: Exception) { }
-            }, "eShare-Cancel-Source").apply { isDaemon = true }.start()
+            Thread({ runCatching { sourceStream.close() } }, "eShare-Cancel-Source")
+                .apply { isDaemon = true }.start()
         }
         if (activeSession === sharingSession) sharingSession = null
-        try {
-            activeSession?.disconnect()
-        } catch (_: Exception) {
-        }
-        // Status sending dan flag pembatalan dibersihkan oleh finally pada worker.
-        // Jangan membuka peluang transfer kedua saat worker lama masih menutup stream.
+        runCatching { activeSession?.disconnect() }
+    }
+
+    private fun cancelActiveSend() {
+        if (!sending) return
+        requestActiveSendCancellation()
         showSharingAreaPage()
         setStatus("Pengiriman dibatalkan. Menutup sesi transfer...")
     }
@@ -9051,6 +9045,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         selectedUris.clear()
         autoSendAfterInitialJoin = false
         sendCancelled = false
+        val transferCancellation = java.util.concurrent.atomic.AtomicBoolean(false)
+        activeSendCancellation = transferCancellation
         sending = true
         activeSendSession = session
         setProgress(0, "Menyalin ${urisToSend.size} file...")
@@ -9059,7 +9055,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             activeSendWorkerThread = Thread.currentThread()
             var sendItems: List<EShareReceivedFile> = emptyList()
             try {
-                val infos = urisToSend.map { queryFileInfo(it) }
+                if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
+                val infos = urisToSend.map { uri ->
+                    if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
+                    queryFileInfo(uri)
+                }
                 if (infos.any { it.size < 0L }) throw IOException("Ukuran file tidak diketahui. Pilih file lain.")
                 val totalSize = infos.fold(0L) { total, info ->
                     if (Long.MAX_VALUE - total < info.size) {
@@ -9093,7 +9093,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 val opened = contentResolver.openInputStream(uri)
                                 // If cancellation arrives while the provider is opening,
                                 // close the descriptor as soon as the provider returns it.
-                                if (sendCancelled || Thread.currentThread().isInterrupted) {
+                                if (transferCancellation.get() || Thread.currentThread().isInterrupted) {
                                     runCatching { opened?.close() }
                                     throw IOException("Pembukaan file dibatalkan.")
                                 }
@@ -9119,7 +9119,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                         // Publish the active source so Cancel can close a blocked read.
                         activeSendInputStream = stream
-                        if (sendCancelled) {
+                        if (transferCancellation.get()) {
                             if (activeSendInputStream === stream) activeSendInputStream = null
                             runCatching { stream.close() }
                             throw IOException("Pengiriman dibatalkan.")
@@ -9132,14 +9132,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             // Kirim tepat sejumlah byte tersebut; membaca sampai EOF
                             // dapat mengirim byte ekstra dan merusak header frame berikutnya.
                             while (fileSent < info.size) {
-                                if (sendCancelled) throw IOException("Pengiriman dibatalkan.")
+                                if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
                                 val wanted = minOf(buffer.size.toLong(), info.size - fileSent).toInt()
                                 val read = input.read(buffer, 0, wanted)
                                 if (read < 0) {
                                     throw EOFException("File ${info.name} berakhir sebelum ukuran yang diumumkan.")
                                 }
                                 if (read == 0) continue
-                                if (sendCancelled) throw IOException("Pengiriman dibatalkan.")
+                                if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
                                 output.write(buffer, 0, read)
                                 fileSent += read
                                 totalSent += read
@@ -9193,7 +9193,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         // ACK batch hanya memberi hasil keseluruhan. Jika gagal,
                         // sebagian file mungkin sudah tersimpan di penerima sehingga
                         // status per-file tidak boleh dipastikan "Gagal".
-                        item.status = if (sendCancelled) "Dibatalkan" else "Perlu dicek"
+                        item.status = if (transferCancellation.get()) "Dibatalkan" else "Perlu dicek"
                     }
                     item.speed = 0.0
                 }
@@ -9205,7 +9205,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     selectedUris.addAll(urisToSend)
                 }
                 updateFileText()
-                if (sendCancelled) {
+                if (transferCancellation.get()) {
                     setStatus("Pengiriman dibatalkan. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
                 } else {
                     setStatus("Pengiriman tidak terkonfirmasi: ${e.message}. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
@@ -9218,6 +9218,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 sending = connectionAttemptActive
                 activeSendSession = null
                 activeSendWorkerThread = null
+                if (activeSendCancellation === transferCancellation) activeSendCancellation = null
                 sendCancelled = false
                 runOnUiThread {
                     if (::progressContainer.isInitialized) progressContainer.visibility = View.GONE
