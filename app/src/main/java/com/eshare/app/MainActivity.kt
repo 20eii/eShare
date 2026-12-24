@@ -2936,8 +2936,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         sortDialog.window?.setLayout(resources.displayMetrics.widthPixels - eshareDp(36), -2)
     }
 
-    private fun showFileManager() {
-        captureManagerScrollState()
+    private fun showFileManager(preserveScroll: Boolean = true) {
+        if (preserveScroll) captureManagerScrollState()
         stopSharingOrbitAnimation()
         val muted = Color.parseColor("#8FA69B")
         val accent = Color.parseColor("#1ED39A")
@@ -2952,7 +2952,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             managerSearchVisible = false
             managerQuickFilter = null
             if (!sendSelectionMode) selectedManagerFiles.clear()
-            showFileManager()
+            // Jangan biarkan posisi scroll direktori lama menimpa reset posisi folder baru.
+            // Jadwalkan pergantian halaman setelah dispatch tap selesai.
+            screenHost.post {
+                if (::screenHost.isInitialized && screenHost.getChildAt(0)?.tag == "eshare-file-manager") {
+                    showFileManager(preserveScroll = false)
+                }
+            }
         }
 
         fun exitToParentOrSharing() {
@@ -3629,7 +3635,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     managerDisplayMode = option.second
                     getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
                         .edit().putInt("display_mode", option.second).apply()
-                    showFileManager()
+                    root.post {
+                        if (screenHost.getChildAt(0) === root) showFileManager()
+                    }
                 }
             }
             viewSegment.addView(choice)
@@ -4154,7 +4162,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             }
                             managerRangeAnchorIndex = -1
                             selectedManagerFiles.clear()
-                            renderList()
+                            list.post { renderList() }
                         }
                     })
                 }
@@ -4173,7 +4181,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         layoutParams = LinearLayout.LayoutParams(-1, -2)
                         setOnClickListener {
                             managerHiddenExpanded = !managerHiddenExpanded
-                            renderList()
+                            list.post { renderList() }
                         }
                     }
                     hiddenHeader.addView(eshareUiLabel(
@@ -4381,7 +4389,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         layoutParams = LinearLayout.LayoutParams(-1, -2)
                         setOnClickListener {
                             managerHiddenExpanded = !managerHiddenExpanded
-                            renderList()
+                            list.post { renderList() }
                         }
                     }
                     hiddenHeader.addView(eshareUiLabel("TERSEMBUNYI (${hiddenEntries.size})", 10f, muted, true).apply {
