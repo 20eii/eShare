@@ -8403,7 +8403,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     override fun onStopped() {
                         startingReceive = false
                         hotspotReservation = null
-                        setStatus("Hotspot lokal berhenti.")
+                        // A system-stopped SoftAP invalidates the invite and its TCP listener.
+                        // Reuse the normal teardown path so peers, socket and QR state cannot linger.
+                        if (receiving || currentInvitePayload.isNotEmpty()) {
+                            stopReceive(showStatus = false)
+                        }
+                        setStatus("Hotspot lokal berhenti. Buat Sharing Area baru untuk menerima file lagi.")
                     }
 
                     override fun onFailed(reason: Int) {
