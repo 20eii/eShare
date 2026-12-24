@@ -7095,7 +7095,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val visited = HashSet<String>()
         fun measure(node: File): Long {
             if (!managerPathExists(node)) return 0L
-            if (java.nio.file.Files.isSymbolicLink(node.toPath())) return 0L
+            val isSymbolicLink = try {
+                java.nio.file.Files.isSymbolicLink(node.toPath())
+            } catch (_: Exception) { true }
+            if (isSymbolicLink) return 0L
             val canonical = try { node.canonicalPath } catch (_: Exception) { node.absolutePath }
             if (!visited.add(canonical)) return 0L
             if (!node.isDirectory) return if (node.isFile) node.length().coerceAtLeast(0L) else 0L
@@ -7109,7 +7112,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val visited = HashSet<String>()
         fun count(node: File): Int {
             if (!managerPathExists(node)) return 0
-            if (java.nio.file.Files.isSymbolicLink(node.toPath())) return 1
+            val isSymbolicLink = try {
+                java.nio.file.Files.isSymbolicLink(node.toPath())
+            } catch (_: Exception) { true }
+            if (isSymbolicLink) return 1
             val canonical = try { node.canonicalPath } catch (_: Exception) { node.absolutePath }
             if (!visited.add(canonical)) return 0
             if (!node.isDirectory) return 1
