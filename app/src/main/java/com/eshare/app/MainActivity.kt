@@ -8646,6 +8646,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
             override fun onPeerDisconnected(session: SharingSession, cause: Throwable?) {
                 hostSessions.remove(session)
+                // Saat host menutup area, HOST_EXIT sudah dikirim sebelum socket
+                // diputus. Jangan mengirim PEER_EXIT tambahan untuk tiap anggota.
+                if (receiving && suppressDisconnectPopup) return
                 if (receiving) broadcastSharingEvent("PEER_EXIT", session.remotePeerName)
                 if (sharingSession === session) {
                     sharingSession = hostSessions.firstOrNull { it.isConnected() }
