@@ -3646,22 +3646,25 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             itemAnimator = null
             setHasFixedSize(false)
             overScrollMode = View.OVER_SCROLL_NEVER
-            // Daftar tidak menggambar item melewati area padding; bottom bar
-            // adalah sibling di bawah RecyclerView, bukan overlay di atasnya.
-            clipToPadding = true
-            // Sisakan ruang scroll untuk gesture/navigation bar sistem.
-            // Padding dasar tetap ada; inset ditambahkan agar item terakhir
-            // bisa digulir sepenuhnya ke atas area navigation bar di List/Grid 2/Grid 4.
+            // Item terakhir boleh bergulir melewati area padding bawah.
+            // Ini penting agar konten tidak berhenti tepat di belakang gesture bar.
+            clipToPadding = false
             setPadding(0, eshareDp(6), 0, eshareDp(16))
             ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
                 val navigationBottom = insets.getInsets(
                     WindowInsetsCompat.Type.navigationBars()
                 ).bottom
+                val imeBottom = insets.getInsets(
+                    WindowInsetsCompat.Type.ime()
+                ).bottom
+                // IME sudah mencakup area bawah saat keyboard tampil pada perangkat
+                // modern; gunakan nilai terbesar agar navigation bar tidak dihitung dua kali.
+                val systemBottom = maxOf(navigationBottom, imeBottom)
                 view.setPadding(
                     view.paddingLeft,
                     view.paddingTop,
                     view.paddingRight,
-                    eshareDp(16) + navigationBottom
+                    eshareDp(16) + systemBottom
                 )
                 insets
             }
