@@ -8137,19 +8137,28 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun createSessionListener(): SharingSession.Listener =
         object : SharingSession.Listener {
             override fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) {
-                if (receiving) publishSharingMembers()
-                else {
+                if (receiving) {
+                    publishSharingMembers()
+                } else {
+                    // Abaikan identitas dari socket lama yang terlambat menyelesaikan handshake.
+                    if (sharingSession !== session) return
                     lastConnectedHostName = displayName.ifBlank { "Perangkat host" }
                     sharingMembers.clear()
                     sharingMembers.add(SharingSession.PeerInfo("host", displayName))
                 }
-                runOnUiThread { showSharingAreaPage() }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showSharingAreaPage()
+                }
             }
 
             override fun onMembersChanged(session: SharingSession, members: List<SharingSession.PeerInfo>) {
+                // Paket anggota dari koneksi lama tidak boleh menimpa daftar koneksi baru.
+                if (!receiving && sharingSession !== session) return
                 sharingMembers.clear()
                 sharingMembers.addAll(members.filter { it.id != session.localPeerId })
-                runOnUiThread { showSharingAreaPage() }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showSharingAreaPage()
+                }
             }
 
             override fun onSharingEvent(session: SharingSession, event: String, deviceName: String) {
@@ -8294,6 +8303,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (receiving) broadcastSharingEvent("PEER_EXIT", session.remotePeerName)
                 if (sharingSession === session) {
                     sharingSession = hostSessions.firstOrNull { it.isConnected() }
+                } else if (!receiving) {
+                    // Callback disconnect dari socket lama tidak boleh memutus join baru,
+                    // menghapus antrean baru, atau membatalkan NetworkCallback aktif.
+                    return
                 }
                 val remainingHostPeers = hostSessions.count { it.isConnected() }
                 if (receiving) {
