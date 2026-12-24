@@ -196,6 +196,11 @@ class MainActivity : ComponentActivity() {
     private var pendingJoinAfterWifi = false
 
     private val selectedUris = mutableListOf<Uri>()
+    private var pendingSendBatchId: String = java.util.UUID.randomUUID().toString()
+
+    private fun resetPendingSendBatchId() {
+        pendingSendBatchId = java.util.UUID.randomUUID().toString()
+    }
     // Tujuan transfer terakhir disimpan agar retry tidak berubah menjadi broadcast.
     private var retrySendTargetPeerId: String? = null
     private var retrySendDirectSession: SharingSession? = null
@@ -205,12 +210,16 @@ class MainActivity : ComponentActivity() {
         val canPersist = fileUris.size == selectedUris.size
         getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE).edit()
             .putStringSet("uris", if (canPersist) fileUris.map { it.toString() }.toSet() else emptySet())
+            .putString("batch_id", pendingSendBatchId)
             .apply()
     }
 
     private fun restorePendingSendQueue() {
         val prefs = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE)
         val saved = prefs.getStringSet("uris", emptySet()).orEmpty()
+        pendingSendBatchId = prefs.getString("batch_id", null)
+            ?.takeIf { it.isNotBlank() && it.length <= 128 }
+            ?: java.util.UUID.randomUUID().toString()
         val restored = saved.mapNotNull { raw ->
             runCatching { Uri.parse(raw) }.getOrNull()?.takeIf { uri ->
                 uri.scheme == "file" && uri.path?.let { File(it).isFile && File(it).canRead() } == true
@@ -381,6 +390,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         selectedUris.clear()
+        resetPendingSendBatchId()
         persistPendingSendQueue()
         retrySendTargetPeerId = null
         retrySendDirectSession = null
@@ -403,6 +413,7 @@ class MainActivity : ComponentActivity() {
         fun continueWithUris(uris: List<Uri>) {
             selectedUris.clear()
             selectedUris.addAll(uris)
+            resetPendingSendBatchId()
             persistPendingSendQueue()
             updateFileText()
             if (hasAnyTransferPeer()) {
@@ -591,6 +602,7 @@ class MainActivity : ComponentActivity() {
                     }
                     selectedUris.clear()
                     selectedUris.addAll(incomingUris)
+                    resetPendingSendBatchId()
                     persistPendingSendQueue()
                     selectedManagerFiles.clear()
                     sendSelectionMode = false
@@ -8413,7 +8425,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             }
                         }), senderName = session.incomingSenderName,
                             recipientName = target.remotePeerName,
-                            transferTimestamp = session.incomingTransferTimestamp)
+                            transferTimestamp = session.incomingTransferTimestamp,
+                            batchId = session.incomingBatchId)
                     } catch (e: Exception) {
                         val buffer = ByteArray(BUFFER_SIZE)
                         while (remaining > 0L) {
@@ -9322,6 +9335,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val urisToSend = selectedUris.toList()
         if (urisToSend.isEmpty()) return
         val transferTimestamp = System.currentTimeMillis()
+        val transferBatchId = pendingSendBatchId
         val recipientName = directSession?.remotePeerName?.takeIf { it.isNotBlank() }
             ?: sharingMembers.firstOrNull { it.id == (targetPeerId ?: "host") }?.name
             ?: "Perangkat tujuan"
@@ -9476,7 +9490,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }
                     }
                 }
-                session.sendBatch(outgoing, targetPeerId, localDeviceLabel, recipientName, transferTimestamp)
+                session.sendBatch(outgoing, targetPeerId, localDeviceLabel, recipientName, transferTimestamp, transferBatchId)
                 sendItems.forEach { item ->
                     item.status = "Selesai"
                     item.progress = 100
@@ -9484,6 +9498,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 retrySendTargetPeerId = null
                 retrySendDirectSession = null
+                resetPendingSendBatchId()
                 persistPendingSendQueue()
                 // Hapus ZIP sementara hanya setelah penerima mengirim ACK sukses.
                 urisToSend.filter { uri ->
