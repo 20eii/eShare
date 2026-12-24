@@ -6861,7 +6861,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     net.lingala.zip4j.ZipFile(archive, password.toCharArray())
                 else net.lingala.zip4j.ZipFile(archive)
                 if (items.isEmpty()) throw IOException("Tidak ada item untuk dikompres.")
-                items.forEach { source ->
+                // Zip4j menjalankan setiap entri di worker agar ProgressMonitor
+                // dapat melaporkan persentase nyata selama kompresi berlangsung.
+                zip.setRunInThread(true)
+                items.forEachIndexed { index, source ->
                     if (!source.exists() || !source.canRead()) throw IOException("Sumber tidak bisa dibaca: ${source.name}")
                     val sourcePath = source.canonicalPath
                     val archivePath = archive.canonicalPath
@@ -6891,6 +6894,25 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         parameters.fileNameInZip = source.name
                         zip.addFile(source, parameters)
                     }
+                    val monitor = zip.progressMonitor
+                    while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+                        val itemPercent = monitor.percentDone.coerceIn(0, 99)
+                        val overallPercent = ((index * 100L + itemPercent) / items.size).toInt().coerceIn(0, 99)
+                        updateManagerOperationProgress(
+                            progress,
+                            overallPercent,
+                            "Mengompres ${source.name} • ${itemPercent}%"
+                        )
+                        Thread.sleep(100L)
+                    }
+                    if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR) {
+                        throw IOException(monitor.exception?.message ?: "Kompresi arsip gagal.")
+                    }
+                    updateManagerOperationProgress(
+                        progress,
+                        (((index + 1) * 100L) / items.size).coerceAtMost(99),
+                        "Selesai: ${source.name}"
+                    )
                 }
             } catch (e: Exception) {
                 error = e
@@ -7172,6 +7194,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         afterDismiss: (() -> Unit)? = null
     ) {
         runOnUiThread {
+            // Flush update terakhir sebelum dialog ditutup. Tanpa ini, callback
+            // salin/tempel yang masih menunggu throttle 90 ms bisa hilang dan
+            // pengguna hanya melihat dialog langsung selesai.
+            ui.pendingUpdate.getAndSet(null)?.let { latest ->
+                if (ui.dialog.isShowing && activeManagerProgressUi === ui) {
+                    ui.detail.text = latest.second
+                    ui.ring.progressValue = latest.first
+                    ui.percent.text = "${latest.first}%"
+                }
+            }
             if (success) { ui.ring.progressValue = 100; ui.percent.text = "100%" }
             managerOperationAnimator?.cancel(); managerOperationAnimator = null
             managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
