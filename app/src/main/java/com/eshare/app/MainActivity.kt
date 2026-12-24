@@ -277,14 +277,14 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE)
         val orderedRaw = prefs.getString("uris_ordered", null)
         val legacySaved = prefs.getStringSet("uris", emptySet()).orEmpty()
-        val saved = if (orderedRaw != null) {
+        val parsedOrdered = orderedRaw?.let { raw ->
             runCatching {
-                val array = org.json.JSONArray(orderedRaw)
+                val array = org.json.JSONArray(raw)
                 (0 until array.length()).map { index -> array.getString(index) }
-            }.getOrDefault(legacySaved.toList())
-        } else {
-            legacySaved.toList()
+            }.getOrNull()
         }
+        val usedLegacyOrder = parsedOrdered == null
+        val saved = parsedOrdered ?: legacySaved.toList()
         pendingSendBatchId = prefs.getString("batch_id", null)
             ?.takeIf { it.isNotBlank() && it.length <= 128 }
             ?: java.util.UUID.randomUUID().toString()
@@ -298,7 +298,7 @@ class MainActivity : ComponentActivity() {
         pendingManagerSendReturn = restored.isNotEmpty()
         // Migrasi antrean lama dari StringSet dapat mengubah urutan; buang batch ID
         // lama agar dedupe tidak menganggap file pada indeks berbeda sebagai duplikat.
-        if (restored.size != saved.size || (orderedRaw == null && saved.isNotEmpty())) {
+        if (restored.size != saved.size || (usedLegacyOrder && saved.isNotEmpty())) {
             resetPendingSendBatchId()
             startupArchiveCleanupNotice = true
             persistPendingSendQueue()
