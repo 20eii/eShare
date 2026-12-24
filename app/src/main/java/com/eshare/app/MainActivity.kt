@@ -7122,7 +7122,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val itemProgress = completedSources * 10 / sources.size
                     updateManagerOperationProgress(ui, maxOf(byteProgress, itemProgress).coerceAtMost(99),
                         "Melewati item tidak tersedia: ${source.name}")
-                    return@forEachIndexed
+                    return@forEachIndexedIndexed
                 }
                 var target: File? = null
                 var keepTargetOnFailure = false
@@ -7132,7 +7132,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (destinationCanonical.path == sourceCanonical.path ||
                         destinationCanonical.path.startsWith(sourceCanonical.path + File.separator)) {
                         failed++
-                        return@forEach
+                        return@forEachIndexed
                     }
                     val originalTarget = File(destination, source.name)
                     var candidate = originalTarget
@@ -7145,7 +7145,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             candidate = File(destination, candidateName)
                             suffix++
                         } while (managerPathExists(candidate) && suffix < 10000)
-                        if (managerPathExists(candidate)) { failed++; return@forEach }
+                        if (managerPathExists(candidate)) { failed++; return@forEachIndexed }
                     }
                     target = candidate
                     val progressCallback: (Long) -> Unit = { delta ->
