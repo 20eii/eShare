@@ -12,11 +12,25 @@ import androidx.recyclerview.widget.RecyclerView
  * owns only holder lifecycle and preserves GridLayoutManager's measured width.
  */
 internal class FileManagerAdapter(
-    private val items: List<FileManagerRenderItem>,
     private val prepareItemView: (View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
+    // Adapter reads an immutable snapshot; the Activity may rebuild its working list
+    // without exposing a half-cleared dataset to RecyclerView during a fling.
+    private var items: List<FileManagerRenderItem> = emptyList()
+
+    init {
+        setHasStableIds(true)
+    }
+
+    fun submitItems(newItems: List<FileManagerRenderItem>) {
+        items = newItems.toList()
+        notifyDataSetChanged()
+    }
+
     override fun getItemCount(): Int = items.size
+
+    override fun getItemId(position: Int): Long = items[position].key
 
     override fun getItemViewType(position: Int): Int =
         if (items[position].fullSpan) TYPE_FULL_SPAN else TYPE_FILE_ITEM
@@ -37,6 +51,14 @@ internal class FileManagerAdapter(
 
         frame.animate().cancel()
         frame.clearAnimation()
+        frame.isPressed = false
+        frame.isSelected = false
+        frame.isActivated = false
+        frame.isClickable = false
+        frame.isFocusable = false
+        frame.translationX = 0f
+        frame.translationY = 0f
+        frame.alpha = 1f
         frame.removeAllViews()
         frame.tag = item.key.toString()
 
