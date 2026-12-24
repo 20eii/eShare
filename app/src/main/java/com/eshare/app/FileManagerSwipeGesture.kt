@@ -78,13 +78,17 @@ internal object FileManagerSwipeGesture {
                             dx > abs(dy) * 1.25f
                         row.parent?.requestDisallowInterceptTouchEvent(false)
                         row.background = rowBackground
-                        row.isSelected = isFileSelected() || shouldSelect
-                        row.refreshDrawableState()
                         if (shouldSelect) {
                             row.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                             onSelectRange()
                             onSelectionChanged()
                         }
+                        // This listener consumes ACTION_UP for a swipe, so View.onTouchEvent
+                        // cannot clear the pressed state for us. Always restore it here.
+                        row.isPressed = false
+                        row.isSelected = isFileSelected()
+                        row.refreshDrawableState()
+                        row.cancelLongPress()
                         swipeTracking = false
                         swipeConsumed = false
                         true
@@ -95,6 +99,12 @@ internal object FileManagerSwipeGesture {
                         swipeConsumed = false
                         if (isLongPress) {
                             onLongPress()
+                            // The manual long-press path consumes ACTION_UP. Clear the
+                            // pressed state explicitly or recycled/visible rows can stay lit.
+                            row.isPressed = false
+                            row.isSelected = isFileSelected()
+                            row.refreshDrawableState()
+                            row.cancelLongPress()
                             true
                         } else consumed
                     }
@@ -103,8 +113,10 @@ internal object FileManagerSwipeGesture {
                     if (swipeTracking || swipeConsumed) {
                         row.parent?.requestDisallowInterceptTouchEvent(false)
                         row.background = rowBackground
+                        row.isPressed = false
                         row.isSelected = isFileSelected()
                         row.refreshDrawableState()
+                        row.cancelLongPress()
                     }
                     swipeTracking = false
                     moved = true
