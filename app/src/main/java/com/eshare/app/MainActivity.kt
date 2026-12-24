@@ -111,11 +111,6 @@ class MainActivity : ComponentActivity() {
         private const val PORT = 8888
         private const val BUFFER_SIZE = 64 * 1024
         private const val SHARING_HISTORY_RETENTION_MS = 30L * 24L * 60L * 60L * 1000L
-        // Batas defensif ekstraksi untuk mencegah ZIP bomb dan kehabisan ruang.
-        private const val MAX_ARCHIVE_ENTRIES = 10_000
-        private const val MAX_ARCHIVE_ENTRY_BYTES = 512L * 1024L * 1024L
-        private const val MAX_ARCHIVE_TOTAL_BYTES = 2L * 1024L * 1024L * 1024L
-        private const val MAX_ARCHIVE_COMPRESSION_RATIO = 200.0
     }
 
     private val plusJakartaTypeface by lazy(LazyThreadSafetyMode.NONE) {
@@ -7398,60 +7393,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         } else runArchiveExtraction(archives, "")
     }
 
-    private fun validateArchiveForExtraction(
-        zip: net.lingala.zip4j.ZipFile,
-        destination: File
-    ) {
-        val headers = zip.fileHeaders
-        if (headers.size > MAX_ARCHIVE_ENTRIES) {
-            throw IOException("Arsip berisi terlalu banyak item (maksimal $MAX_ARCHIVE_ENTRIES).")
-        }
-
-        val rootPath = destination.canonicalPath + File.separator
-        val outputPaths = HashSet<String>()
-        var totalUncompressedBytes = 0L
-
-        headers.forEach { header ->
-            val entryName = header.fileName
-            if (entryName.isBlank() || entryName.startsWith("/") ||
-                entryName.contains('\\') ||
-                entryName.any { it.code < 0x20 } ||
-                entryName.split('/').any { it == ".." }) {
-                throw IOException("Arsip berisi jalur file yang tidak aman.")
-            }
-
-            val uncompressedBytes = header.uncompressedSize
-            val compressedBytes = header.compressedSize
-            if (uncompressedBytes < 0L || compressedBytes < 0L) {
-                throw IOException("Ukuran item arsip tidak valid.")
-            }
-            if (!header.isDirectory && uncompressedBytes > MAX_ARCHIVE_ENTRY_BYTES) {
-                throw IOException("Satu file di dalam arsip melebihi batas 512 MB.")
-            }
-            if (uncompressedBytes > MAX_ARCHIVE_TOTAL_BYTES - totalUncompressedBytes) {
-                throw IOException("Total isi arsip melebihi batas 2 GB.")
-            }
-            totalUncompressedBytes += uncompressedBytes
-
-            if (uncompressedBytes > 0L && compressedBytes == 0L) {
-                throw IOException("Ukuran kompresi item arsip tidak valid.")
-            }
-            if (compressedBytes > 0L &&
-                uncompressedBytes.toDouble() / compressedBytes.toDouble() >
-                MAX_ARCHIVE_COMPRESSION_RATIO) {
-                throw IOException("Rasio kompresi arsip terlalu tinggi.")
-            }
-
-            val outputPath = File(destination, entryName).canonicalPath
-            if (!outputPath.startsWith(rootPath)) {
-                throw IOException("Arsip berisi jalur file yang tidak aman.")
-            }
-            if (!outputPaths.add(outputPath)) {
-                throw IOException("Arsip berisi nama tujuan yang duplikat.")
-            }
-        }
-    }
-
     private fun runArchiveExtraction(archives: List<File>, password: String) {
         val progress = showManagerOperationProgress("Mengekstrak arsip", "Memeriksa dan mengekstrak file…")
         Thread {
@@ -7484,7 +7425,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val zip = if (password.isNotEmpty())
                         net.lingala.zip4j.ZipFile(archive, password.toCharArray())
                     else net.lingala.zip4j.ZipFile(archive)
-                    validateArchiveForExtraction(zip, staging)
+                    EShareArchiveValidator.validate(zip, staging)
                     zip.setRunInThread(true)
                     zip.extractAll(staging.absolutePath)
                     val monitor = zip.progressMonitor
