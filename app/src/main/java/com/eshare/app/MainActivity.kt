@@ -7195,9 +7195,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             var completedSources = 0
             var failed = 0
             var preservedCopies = 0
+            val failedSources = mutableListOf<File>()
             sources.forEachIndexed { _, source ->
                 if (!managerPathExists(source)) {
                     failed++
+                    failedSources.add(source)
                     completedSources++
                     val byteProgress = (copiedBytes * 90L / totalBytes).toInt()
                     val itemProgress = completedSources * 10 / sources.size
@@ -7213,6 +7215,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (destinationCanonical.path == sourceCanonical.path ||
                         destinationCanonical.path.startsWith(sourceCanonical.path + File.separator)) {
                         failed++
+                        failedSources.add(source)
                         return@forEachIndexed
                     }
                     val originalTarget = File(destination, source.name)
@@ -7226,7 +7229,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             candidate = File(destination, candidateName)
                             suffix++
                         } while (managerPathExists(candidate) && suffix < 10000)
-                        if (managerPathExists(candidate)) { failed++; return@forEachIndexed }
+                        if (managerPathExists(candidate)) { failed++; failedSources.add(source); return@forEachIndexed }
                     }
                     target = candidate
                     val progressCallback: (Long) -> Unit = { delta ->
@@ -7253,10 +7256,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     } else copyManagerFile(source, candidate, progressCallback)
                     if (!success) {
                         failed++
+                        failedSources.add(source)
                         if (!keepTargetOnFailure && managerPathExists(candidate)) deleteManagerFile(candidate)
                     }
                 } catch (_: Exception) {
                     failed++
+                    failedSources.add(source)
                     val cleanup = target
                     if (!keepTargetOnFailure && cleanup != null && managerPathExists(cleanup)) deleteManagerFile(cleanup)
                 } finally {
@@ -7272,14 +7277,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             runOnUiThread {
                 val finishOperation = {
                     finishManagerOperationProgress(ui, failed == 0) {
-                    managerClipboard = emptyList()
-                    managerClipboardMove = false
+                    // Jangan hilangkan antrean yang gagal: item sumber yang masih ada
+                    // tetap bisa dicoba ulang setelah pengguna memeriksa penyebabnya.
+                    managerClipboard = failedSources.filter { managerPathExists(it) }
+                    managerClipboardMove = moveItems && managerClipboard.isNotEmpty()
                     selectedManagerFiles.clear()
                     invalidateManagerIndexes()
                     val message = when {
                         failed == 0 -> "Operasi file selesai."
                         preservedCopies > 0 -> "$failed item gagal dipindahkan; salinan cadangan dipertahankan di tujuan ($preservedCopies item). Periksa sumber dan tujuan."
-                        else -> "$failed item gagal diproses."
+                        else -> "$failed item gagal diproses. Item yang masih tersedia tetap ada di antrean Tempel untuk dicoba ulang."
                     }
                     setStatus(message)
                     showFileManager()
