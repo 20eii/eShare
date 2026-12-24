@@ -9090,7 +9090,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             // Provider dokumen pihak ketiga dapat macet saat membuka stream.
                             // Isolasi operasi open di thread daemon dan batasi waktu tunggunya.
                             val openTask = java.util.concurrent.FutureTask<java.io.InputStream?> {
-                                contentResolver.openInputStream(uri)
+                                val opened = contentResolver.openInputStream(uri)
+                                // If cancellation arrives while the provider is opening,
+                                // close the descriptor as soon as the provider returns it.
+                                if (sendCancelled || Thread.currentThread().isInterrupted) {
+                                    runCatching { opened?.close() }
+                                    throw IOException("Pembukaan file dibatalkan.")
+                                }
+                                opened
                             }
                             Thread(openTask, "eShare-Source-Open").apply {
                                 isDaemon = true
