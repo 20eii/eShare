@@ -8592,11 +8592,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (read == 0) continue
                 if (storageFailure == null) {
                     try {
-                        output?.write(buffer, 0, read)
+                        val destination = output ?: throw IOException("Stream tujuan $safeName tidak tersedia.")
+                        receiveStorageCall("Penulisan file $safeName") {
+                            destination.write(buffer, 0, read)
+                        }
                     } catch (e: Exception) {
                         storageFailure = e
-                        try { output?.close() } catch (_: Exception) { }
+                        val failedOutput = output
                         output = null
+                        // Jangan biarkan close() provider menghambat reader TCP.
+                        // Payload tetap dibaca sampai habis agar framing batch terjaga.
+                        if (failedOutput != null) {
+                            Thread({ runCatching { failedOutput.close() } }, "eShare-Receive-Stream-Cleanup")
+                                .apply { isDaemon = true; start() }
+                        }
                     }
                 }
                 remaining -= read
@@ -8629,8 +8638,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             if (storageFailure == null) {
                 try {
-                    output?.flush()
-                    output?.close()
+                    val completedOutput = output
+                    if (completedOutput != null) {
+                        receiveStorageCall("Flush file $safeName") { completedOutput.flush() }
+                        receiveStorageCall("Penutupan file $safeName") { completedOutput.close() }
+                    }
                     output = null
                     val doneValues = ContentValues().apply {
                         put(MediaStore.Downloads.IS_PENDING, 0)
@@ -8654,7 +8666,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             throw IOException("Gagal menyimpan $safeName: ${storageFailure?.message ?: "penyimpanan tidak tersedia"}", storageFailure)
         } catch (e: Exception) {
-            try { output?.close() } catch (_: Exception) { }
+            val failedOutput = output
+            output = null
+            if (failedOutput != null) {
+                Thread({ runCatching { failedOutput.close() } }, "eShare-Receive-Final-Cleanup")
+                    .apply { isDaemon = true; start() }
+            }
             uri?.let { failedUri ->
                 Thread({
                     runCatching { contentResolver.delete(failedUri, null, null) }
