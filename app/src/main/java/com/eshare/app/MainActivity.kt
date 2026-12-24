@@ -590,6 +590,7 @@ class MainActivity : ComponentActivity() {
                     }
                     selectedUris.clear()
                     selectedUris.addAll(incomingUris)
+                    persistPendingSendQueue()
                     selectedManagerFiles.clear()
                     sendSelectionMode = false
                     updateFileText()
@@ -616,6 +617,7 @@ class MainActivity : ComponentActivity() {
                         java.io.FileOutputStream(stagedFile).use { target -> source.copyTo(target) }
                     }
                     selectedUris.clear()
+                    persistPendingSendQueue()
                     selectedManagerFiles.clear()
                     showDashboard()
                     openManagerFile(stagedFile)
@@ -936,6 +938,7 @@ class MainActivity : ComponentActivity() {
                 isFocusable = true
                 setOnClickListener {
                     selectedUris.clear()
+                    persistPendingSendQueue()
                     pendingManagerSendReturn = false
                     sendSelectionMode = true
                     setStatus("Kembali ke pilihan file.")
@@ -6658,6 +6661,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             return
         }
         selectedUris.clear()
+        persistPendingSendQueue()
         selectedManagerFiles.clear()
         selectedManagerFiles.add(file)
         managerRangeAnchorIndex = -1
