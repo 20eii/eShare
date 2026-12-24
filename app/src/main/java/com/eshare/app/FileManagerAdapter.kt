@@ -28,9 +28,17 @@ internal class FileManagerAdapter(
         notifyDataSetChanged()
     }
 
-    /** Rebind selection visuals without replacing the dataset or resetting scroll. */
-    fun refreshItems() {
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, PAYLOAD_SELECTION)
+    /**
+     * Rebind only currently attached rows/tiles. A full-range payload rebinds every
+     * holder and can invalidate grid measurements while the user is selecting.
+     * Off-screen items pick up the latest selection state naturally when bound.
+     */
+    fun refreshVisibleItems(recyclerView: RecyclerView) {
+        val positions = (0 until recyclerView.childCount)
+            .map { recyclerView.getChildAdapterPosition(recyclerView.getChildAt(it)) }
+            .filter { it != RecyclerView.NO_POSITION }
+            .distinct()
+        positions.forEach { notifyItemChanged(it, PAYLOAD_SELECTION) }
     }
 
     override fun onBindViewHolder(
