@@ -8449,6 +8449,63 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         showSharingAreaPage()
     }
 
+    private fun <T> receiveStorageCall(
+        label: String,
+        timeoutMs: Long = 15_000L,
+        lateResultCleanup: ((T) -> Unit)? = null,
+        operation: () -> T
+    ): T {
+        val gate = Any()
+        var abandoned = false
+        var operationCompleted = false
+        val task = java.util.concurrent.FutureTask<T> {
+            val result = operation()
+            val cleanupLateResult = synchronized(gate) {
+                if (abandoned) true else {
+                    operationCompleted = true
+                    false
+                }
+            }
+            if (cleanupLateResult) {
+                runCatching { lateResultCleanup?.invoke(result) }
+                throw IOException("$label selesai setelah batas waktu dan hasilnya dibersihkan.")
+            }
+            result
+        }
+        Thread(task, "eShare-Receive-Storage").apply {
+            isDaemon = true
+            start()
+        }
+        try {
+            return task.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            val completedBeforeTimeout = synchronized(gate) {
+                if (operationCompleted) true else {
+                    abandoned = true
+                    false
+                }
+            }
+            if (completedBeforeTimeout) {
+                return try {
+                    task.get()
+                } catch (wrapped: Exception) {
+                    throw IOException("$label gagal: ${wrapped.cause?.message ?: wrapped.message}", wrapped.cause ?: wrapped)
+                }
+            }
+            task.cancel(true)
+            throw IOException("$label terlalu lama (batas ${timeoutMs / 1000} detik).", e)
+        } catch (e: InterruptedException) {
+            synchronized(gate) { abandoned = true }
+            task.cancel(true)
+            Thread.currentThread().interrupt()
+            throw IOException("$label dibatalkan.", e)
+        } catch (e: java.util.concurrent.ExecutionException) {
+            val cause = e.cause ?: e
+            if (cause is IOException) throw cause
+            throw IOException("$label gagal: ${cause.message ?: cause.javaClass.simpleName}", cause)
+        }
+    }
+
     private fun receiveOneFile(
         input: DataInputStream,
         name: String,
@@ -8473,31 +8530,55 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         var output: java.io.OutputStream? = null
         var storageFailure: Exception? = null
         try {
+            val storage = android.os.StatFs(Environment.getExternalStorageDirectory().absolutePath)
+            val reserveBytes = 5L * 1024L * 1024L
+            if (storage.availableBytes < reserveBytes || size > storage.availableBytes - reserveBytes) {
+                throw IOException("Ruang penyimpanan tidak cukup untuk menerima $safeName.")
+            }
+
             // Hindari tabrakan nama file, termasuk transfer bersamaan dari beberapa peer.
-            // Suffix ditambahkan sebelum ekstensi: laporan.pdf -> laporan (1).pdf.
+            // Setiap panggilan provider dibatasi waktunya agar reader tidak tertahan selamanya.
             val dot = safeName.lastIndexOf('.').takeIf { it > 0 } ?: safeName.length
             val baseName = safeName.substring(0, dot)
             val extension = safeName.substring(dot)
             synchronized(receiveNameLock) {
                 var suffix = 1
                 while (true) {
-                    val cursor = contentResolver.query(
-                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                        arrayOf(MediaStore.Downloads.DISPLAY_NAME),
-                        "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
-                        arrayOf(relativePath, chosenName), null
-                    ) ?: throw IOException("Tidak bisa memeriksa nama file tujuan $chosenName")
+                    val queryName = chosenName
+                    val cursor = receiveStorageCall(
+                        "Pemeriksaan nama $queryName",
+                        lateResultCleanup = { lateCursor -> runCatching { lateCursor.close() } }
+                    ) {
+                        contentResolver.query(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            arrayOf(MediaStore.Downloads.DISPLAY_NAME),
+                            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                            arrayOf(relativePath, queryName), null
+                        ) ?: throw IOException("Tidak bisa memeriksa nama file tujuan $queryName")
+                    }
                     val exists = cursor.use { it.moveToFirst() }
                     if (!exists) break
                     chosenName = "$baseName ($suffix)$extension"
                     suffix++
                 }
                 values.put(MediaStore.Downloads.DISPLAY_NAME, chosenName)
-                uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IOException("Tidak bisa membuat file $chosenName di Download/eShare")
+                val insertName = chosenName
+                uri = receiveStorageCall(
+                    "Pembuatan file $insertName",
+                    lateResultCleanup = { lateUri -> runCatching { contentResolver.delete(lateUri, null, null) } }
+                ) {
+                    contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IOException("Tidak bisa membuat file $insertName di Download/eShare")
+                }
             }
-            output = contentResolver.openOutputStream(uri!!)
-                ?: throw IOException("Tidak bisa membuka file tujuan $chosenName")
+            val destinationUri = uri ?: throw IOException("URI tujuan $chosenName tidak tersedia")
+            output = receiveStorageCall(
+                "Pembukaan file tujuan $chosenName",
+                lateResultCleanup = { lateOutput -> runCatching { lateOutput.close() } }
+            ) {
+                contentResolver.openOutputStream(destinationUri)
+                    ?: throw IOException("Tidak bisa membuka file tujuan $chosenName")
+            }
         } catch (e: Exception) {
             storageFailure = e
         }
@@ -8558,7 +8639,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         put(MediaStore.Downloads.IS_PENDING, 0)
                     }
                     val savedUri = uri ?: throw IOException("URI penyimpanan $safeName tidak tersedia")
-                    if (contentResolver.update(savedUri, doneValues, null, null) <= 0) {
+                    val updated = receiveStorageCall(
+                        "Penyelesaian penyimpanan $safeName",
+                        lateResultCleanup = {
+                            runCatching { contentResolver.delete(savedUri, null, null) }
+                        }
+                    ) {
+                        contentResolver.update(savedUri, doneValues, null, null)
+                    }
+                    if (updated <= 0) {
                         throw IOException("Tidak bisa menyelesaikan penyimpanan $safeName")
                     }
                     return savedUri to chosenName
@@ -8569,7 +8658,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             throw IOException("Gagal menyimpan $safeName: ${storageFailure?.message ?: "penyimpanan tidak tersedia"}", storageFailure)
         } catch (e: Exception) {
             try { output?.close() } catch (_: Exception) { }
-            uri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
+            uri?.let { failedUri ->
+                Thread({
+                    runCatching { contentResolver.delete(failedUri, null, null) }
+                }, "eShare-Receive-Cleanup").apply { isDaemon = true; start() }
+            }
             throw e
         }
     }
