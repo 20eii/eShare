@@ -329,10 +329,8 @@ class MainActivity : ComponentActivity() {
     private var pendingManagerSendReturn = false
 
     private fun startSendFileSelection() {
-        if (!hasAnyTransferPeer()) {
-            setStatus("Tunggu perangkat lain bergabung ke Sharing Area sebelum memilih file.")
-            return
-        }
+        // File boleh dipilih sebelum peer tersedia. finishSendFileSelection()
+        // menyimpan pilihan dan mengembalikan pengguna ke alur Buat/Gabung Area.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             pendingFileManagerPermission = true
