@@ -3639,47 +3639,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             recycledViewPool.setMaxRecycledViews(0, 0)
             recycledViewPool.setMaxRecycledViews(1, 0)
             itemAnimator = null
-            adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
-                init { setHasStableIds(false) }
-                override fun getItemCount(): Int = renderItems.size
-                override fun getItemViewType(position: Int): Int =
-                    if (renderItems[position].second) 1 else 0
-                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder {
-                    return object : androidx.recyclerview.widget.RecyclerView.ViewHolder(
-                        FrameLayout(parent.context).apply {
-                            layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2)
-                        }
-                    ) {}
-                }
-                override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) {
-                    val frame = holder.itemView as FrameLayout
-                    frame.tag = renderItems.getOrNull(position)?.first?.toString()
-                    frame.animate().cancel()
-                    frame.clearAnimation()
-                    frame.removeAllViews()
-                    val content = renderItems[position].third()
-                    disableManagerItemTransitions(content)
-                    val contentParams = content.layoutParams as? FrameLayout.LayoutParams
-                        ?: FrameLayout.LayoutParams(-1, -2)
-                    // Lock holder height to the actual grid cell height; list rows stay wrap-content.
-                    val itemHeight = contentParams.height.takeIf { it > 0 }
-                        ?: FrameLayout.LayoutParams.WRAP_CONTENT
-                    val holderParams = (frame.layoutParams as? androidx.recyclerview.widget.RecyclerView.LayoutParams)
-                        ?: androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, itemHeight)
-                    // Jangan sentuh width: GridLayoutManager menghitung lebar cell
-                    // sesuai span. MATCH_PARENT di sini membuat item melebar dan hitbox bertumpuk.
-                    holderParams.height = itemHeight
-                    frame.layoutParams = holderParams
-                    frame.addView(content, contentParams)
-                    disableManagerItemTransitions(frame)
-                }
-
-                override fun onViewRecycled(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder) {
-                    holder.itemView.animate().cancel()
-                    holder.itemView.clearAnimation()
-                    (holder.itemView as? ViewGroup)?.removeAllViews()
-                    super.onViewRecycled(holder)
-                }
+            adapter = FileManagerAdapter(renderItems) { view ->
+                disableManagerItemTransitions(view)
             }
             addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
