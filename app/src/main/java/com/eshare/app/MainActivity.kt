@@ -6910,7 +6910,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     updateManagerOperationProgress(
                         progress,
-                        (((index + 1) * 100L) / items.size).coerceAtMost(99),
+                        (((index + 1) * 100L) / items.size).toInt().coerceAtMost(99),
                         "Selesai: ${source.name}"
                     )
                 }
