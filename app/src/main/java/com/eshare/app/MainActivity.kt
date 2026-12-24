@@ -3225,6 +3225,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         var fmListHeightPx = 0
         var fmListBottomPx = 0
         var fmRootTopPaddingPx = 0
+        var fmRootBottomInsetPx = 0
         var fmListBottomPaddingPx = 0
         var fmInsetDebugView: TextView? = null
         fun updateFmInsetDebugView() {
@@ -3234,7 +3235,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 (if (fmListInsetCallback) "OK" else "BELUM") +
                 " nav=$fmNavigationInsetPx px ime=$fmImeInsetPx px\n" +
                 "rootH=$fmRootHeightPx topPad=$fmRootTopPaddingPx " +
-                "listH=$fmListHeightPx bottom=$fmListBottomPx listPadB=$fmListBottomPaddingPx"
+                "rootBottomInset=$fmRootBottomInsetPx listH=$fmListHeightPx " +
+                "bottom=$fmListBottomPx listPadB=$fmListBottomPaddingPx"
         }
 
         var pillHeaderForTouch: View? = null
@@ -3304,14 +3306,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val statusBarTop = insets.getInsets(
                 WindowInsetsCompat.Type.statusBars()
             ).top
+            val navigationBottom = insets.getInsets(
+                WindowInsetsCompat.Type.navigationBars()
+            ).bottom
+            val imeBottom = insets.getInsets(
+                WindowInsetsCompat.Type.ime()
+            ).bottom
+            val systemBottom = maxOf(navigationBottom, imeBottom)
             fmRootInsetCallback = true
             fmStatusInsetPx = statusBarTop
+            fmRootBottomInsetPx = systemBottom
             updateFmInsetDebugView()
+            // Footer adalah anak langsung root, bukan bagian RecyclerView.
+            // Beri ruang inset di root agar tombol Kirim tidak tertutup gesture bar/keyboard.
             view.setPadding(
                 view.paddingLeft,
                 eshareDp(10) + statusBarTop,
                 view.paddingRight,
-                view.paddingBottom
+                eshareDp(4) + systemBottom
             )
             insets
         }
@@ -4003,7 +4015,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     view.paddingLeft,
                     view.paddingTop,
                     view.paddingRight,
-                    eshareDp(120) + systemBottom
+                    eshareDp(120)
                 )
                 insets
             }
