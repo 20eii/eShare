@@ -9042,12 +9042,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 if (now - lastSpeedSampleAt >= 300L || fileSent == info.size) {
                                     val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
                                     val speed = (totalSent - lastSpeedSampleBytes) * 1000.0 / intervalMs
-                                    val percent = if (totalSize > 0L) (totalSent * 100 / totalSize).toInt() else 100
+                                    val percent = if (totalSize > 0L) ((totalSent.toDouble() / totalSize.toDouble()) * 100.0).toInt().coerceIn(0, 100) else 100
                                     val remaining = (totalSize - totalSent).coerceAtLeast(0L)
                                     val eta = if (speed > 0.0) (remaining / speed).toLong() else 0L
                                     val item = sendItems[index]
                                     item.progress = if (info.size > 0L) {
-                                        (fileSent * 100 / info.size).toInt().coerceIn(0, 100)
+                                        ((fileSent.toDouble() / info.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
                                     } else 100
                                     item.speed = speed
                                     updateTransferTile(item)
