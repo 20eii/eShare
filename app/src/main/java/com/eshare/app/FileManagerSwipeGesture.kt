@@ -77,7 +77,16 @@ internal object FileManagerSwipeGesture {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!swipeTracking) {
-                        // Preserve View.onTouchEvent's normal click/pressed cleanup.
+                        // Let View.onTouchEvent finish click dispatch first. Then explicitly
+                        // clear any stale transient pressed state left by nested RecyclerView
+                        // touch cancellation, without suppressing performClick().
+                        row.post {
+                            if (row.isAttachedToWindow) {
+                                row.isPressed = false
+                                row.isSelected = isFileSelected()
+                                row.refreshDrawableState()
+                            }
+                        }
                         false
                     } else {
                         val dx = event.x - downX
