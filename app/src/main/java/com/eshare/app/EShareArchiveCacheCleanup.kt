@@ -24,4 +24,55 @@ internal object EShareArchiveCacheCleanup {
             runCatching { directory.delete() }
         }
     }
+    /**
+     * Removes expired or excess retry archives. The callback updates the
+     * Activity-owned pending queue only when a matching archive was removed.
+     */
+    fun cleanupSendArchives(
+        cacheDir: File,
+        now: Long = System.currentTimeMillis(),
+        onArchiveRemoved: (String) -> Boolean
+    ): Boolean {
+        val directory = File(cacheDir, "manager-send")
+        if (!directory.isDirectory) return false
+
+        val maxAgeMs = 3L * 24L * 60L * 60L * 1000L
+        val maxCacheBytes = 500L * 1024L * 1024L
+        fun archives() = directory.listFiles()?.filter { file ->
+            file.isFile && file.name.startsWith("eShare-folder-") &&
+                file.extension.equals("zip", ignoreCase = true)
+        } ?: emptyList()
+
+        var queueChanged = false
+        fun removeArchive(file: File): Boolean {
+            val canonicalPath = runCatching { file.canonicalPath }.getOrNull()
+            if (!file.delete()) return false
+            if (canonicalPath != null && onArchiveRemoved(canonicalPath)) {
+                queueChanged = true
+            }
+            return true
+        }
+
+        archives().sortedBy { it.lastModified() }.forEach { file ->
+            val modified = file.lastModified()
+            if (modified > 0L && now - modified >= maxAgeMs) removeArchive(file)
+        }
+
+        var totalBytes = archives().sumOf { it.length() }
+        if (totalBytes > maxCacheBytes) {
+            for (file in archives().sortedBy { it.lastModified() }) {
+                if (totalBytes <= maxCacheBytes) break
+                val size = file.length()
+                if (removeArchive(file)) {
+                    totalBytes = (totalBytes - size).coerceAtLeast(0L)
+                }
+            }
+        }
+
+        if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
+            runCatching { directory.delete() }
+        }
+        return queueChanged
+    }
+
 }
