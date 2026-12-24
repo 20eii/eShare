@@ -471,6 +471,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (topLevelFolders.isEmpty()) throw IOException("Tidak ada folder yang bisa dikemas.")
+                if (archive?.isFile != true || (archive?.length() ?: 0L) <= 0L) {
+                    throw IOException("Arsip ZIP kosong atau tidak terbentuk.")
+                }
             } catch (error: Exception) {
                 failure = error
                 archive?.delete()
