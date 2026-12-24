@@ -6577,6 +6577,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         actions += Triple("Batal pilih", android.R.drawable.ic_menu_close_clear_cancel) {
             selectedManagerFiles.clear()
             managerRangeAnchorIndex = -1
+            // Action sheet's dismiss callback runs before this action. Hide the
+            // header again after clearing selection so it cannot remain orphaned.
+            val activeRoot = if (::screenHost.isInitialized)
+                screenHost.getChildAt(0) as? ViewGroup else null
+            activeRoot
+                ?.findViewWithTag<View>("eshare-manager-selection-header")
+                ?.visibility = if (isManagerSelectionMode()) View.VISIBLE else View.GONE
             refreshManagerSelectionViews()
         }
 
