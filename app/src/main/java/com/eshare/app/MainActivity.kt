@@ -196,6 +196,37 @@ class MainActivity : ComponentActivity() {
     private var pendingJoinAfterWifi = false
 
     private val selectedUris = mutableListOf<Uri>()
+    private val receivedTransferIdsLock = Any()
+
+    private fun receivedTransferKey(batchId: String, fileIndex: Int): String =
+        "$batchId:$fileIndex".take(256)
+
+    private fun isReceivedTransferComplete(key: String): Boolean =
+        getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
+            .getStringSet("completed", emptySet()).orEmpty().contains(key)
+
+    private fun markReceivedTransferComplete(key: String) {
+        synchronized(receivedTransferIdsLock) {
+            val prefs = getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
+            val completed = prefs.getStringSet("completed", emptySet()).orEmpty().toMutableSet()
+            completed.add(key)
+            // Batasi ledger agar preferensi tidak tumbuh tanpa batas.
+            while (completed.size > 2000) completed.remove(completed.first())
+            prefs.edit().putStringSet("completed", completed).commit()
+        }
+    }
+
+    private fun drainIncomingPayload(input: DataInputStream, size: Long) {
+        var remaining = size
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (remaining > 0L) {
+            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (read < 0) throw EOFException("Koneksi putus saat melewati file duplikat.")
+            if (read == 0) continue
+            remaining -= read
+        }
+    }
+
     private var pendingSendBatchId: String = java.util.UUID.randomUUID().toString()
 
     private fun resetPendingSendBatchId() {
@@ -8409,6 +8440,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 name: String, mime: String, size: Long, input: DataInputStream
             ) {
                 val targetId = session.incomingTargetPeerId
+                val fileIndex = session.incomingFileIndex
+                val transferKey = receivedTransferKey(session.incomingBatchId, fileIndex)
+                if (isReceivedTransferComplete(transferKey)) {
+                    drainIncomingPayload(input, size)
+                    EShareDiagnosticLog.record("receive", "Duplicate file payload skipped id=$transferKey")
+                    return
+                }
                 if (receiving && targetId != "host") {
                     var remaining = size
                     try {
@@ -8426,7 +8464,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         }), senderName = session.incomingSenderName,
                             recipientName = target.remotePeerName,
                             transferTimestamp = session.incomingTransferTimestamp,
-                            batchId = session.incomingBatchId)
+                            batchId = "$transferKey:relay")
+                        markReceivedTransferComplete(transferKey)
                     } catch (e: Exception) {
                         val buffer = ByteArray(BUFFER_SIZE)
                         while (remaining > 0L) {
@@ -8442,7 +8481,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     return
                 }
                 receiveIncomingFileLocally(name, mime, size, input, session.incomingSenderName,
-                    session.incomingRecipientName, session.incomingTransferTimestamp)
+                    session.incomingRecipientName, session.incomingTransferTimestamp, transferKey)
             }
 
             override fun onIncomingFile(
@@ -8453,7 +8492,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
             private fun receiveIncomingFileLocally(
                 name: String, mime: String, size: Long, input: DataInputStream,
-                senderName: String, recipientName: String, transferTimestamp: Long
+                senderName: String, recipientName: String, transferTimestamp: Long,
+                dedupeKey: String? = null
             ) {
                 val safeName = File(name).name.ifBlank { "file.bin" }
                 EShareDiagnosticLog.record("receive", "Incoming file started size=$size mime=$mime")
@@ -8478,6 +8518,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     EShareDiagnosticLog.record("receive", "File persisted successfully size=$size mime=$mime")
                     item.progress = 100
                     item.speed = 0.0
+                    dedupeKey?.let(::markReceivedTransferComplete)
                 } catch (e: Exception) {
                     item.status = "Gagal"
                     item.speed = 0.0
