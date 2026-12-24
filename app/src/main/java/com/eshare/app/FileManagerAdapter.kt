@@ -11,6 +11,10 @@ import androidx.recyclerview.widget.RecyclerView
  * The activity owns file operations and creates row/tile views. This adapter
  * owns only holder lifecycle and preserves GridLayoutManager's measured width.
  */
+internal fun interface FileManagerSelectionBinder {
+    fun bindSelection()
+}
+
 internal class FileManagerAdapter(
     private val prepareItemView: (View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -28,40 +32,25 @@ internal class FileManagerAdapter(
         notifyDataSetChanged()
     }
 
-    /**
-     * Rebind only currently attached rows/tiles. A full-range payload rebinds every
-     * holder and can invalidate grid measurements while the user is selecting.
-     * Off-screen items pick up the latest selection state naturally when bound.
-     */
+    /** Update selection visuals in-place; never rebuild a touched row or grid tile. */
     fun refreshVisibleItems(recyclerView: RecyclerView) {
-        val positions = (0 until recyclerView.childCount)
-            .map { recyclerView.getChildAdapterPosition(recyclerView.getChildAt(it)) }
-            .filter { it != RecyclerView.NO_POSITION }
-            .distinct()
-        positions.forEach { notifyItemChanged(it, PAYLOAD_SELECTION) }
-    }
-
-    /** Rebind only the item whose selection state changed; never rebuild neighboring grid cells. */
-    fun refreshItem(recyclerView: RecyclerView, itemView: View) {
-        val holderView = itemView.parent as? View ?: return
-        val position = recyclerView.getChildAdapterPosition(holderView)
-        if (position != RecyclerView.NO_POSITION) {
-            notifyItemChanged(position, PAYLOAD_SELECTION)
+        for (index in 0 until recyclerView.childCount) {
+            val holder = recyclerView.getChildAt(index) as? ViewGroup ?: continue
+            val content = holder.getChildAt(0) ?: continue
+            (content.tag as? FileManagerSelectionBinder)?.bindSelection()
         }
     }
 
-    override fun onBindViewHolder(
-        holder: RecyclerView.ViewHolder,
-        position: Int,
-        payloads: MutableList<Any>
-    ) {
-        if (payloads.contains(PAYLOAD_SELECTION)) {
-            // The existing child view captures selection state, so rebuild only this
-            // holder's content while preserving the LayoutManager's current position.
-            onBindViewHolder(holder, position)
+    /** Update one row/tile without triggering RecyclerView rebind or layout churn. */
+    fun refreshItem(recyclerView: RecyclerView, itemView: View) {
+        val direct = itemView.tag as? FileManagerSelectionBinder
+        if (direct != null) {
+            direct.bindSelection()
             return
         }
-        onBindViewHolder(holder, position)
+        val holder = itemView.parent as? ViewGroup ?: return
+        val content = holder.getChildAt(0) ?: return
+        (content.tag as? FileManagerSelectionBinder)?.bindSelection()
     }
 
     override fun getItemCount(): Int = items.size
@@ -132,6 +121,5 @@ internal class FileManagerAdapter(
     companion object {
         const val TYPE_FILE_ITEM = 0
         const val TYPE_FULL_SPAN = 1
-        private const val PAYLOAD_SELECTION = "selection-visual-refresh"
     }
 }
