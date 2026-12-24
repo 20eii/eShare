@@ -8456,7 +8456,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 senderName: String, recipientName: String, transferTimestamp: Long,
                 dedupeKey: String? = null
             ) {
-                val safeName = File(name).name.ifBlank { "file.bin" }
+                val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
                 EShareDiagnosticLog.record("receive", "Incoming file started size=$size mime=$mime")
                 val item = EShareReceivedFile(
                     safeName, size, mime, null, senderName,
@@ -8665,8 +8665,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         mime: String,
         onProgress: ((Int, Double) -> Unit)? = null
     ): Pair<Uri, String> {
-        require(size >= 0L) { "Ukuran file tidak valid." }
-        val safeName = File(name).name.ifBlank { "file.bin" }
+        EShareIncomingFilePolicy.requireValidSize(size)
+        val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/eShare"
         val values = ContentValues().apply {
             if (mime.isNotBlank()) put(MediaStore.Downloads.MIME_TYPE, mime)
