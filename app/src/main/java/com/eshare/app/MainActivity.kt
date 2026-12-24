@@ -7106,15 +7106,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         if (sources.isEmpty()) return
         val destination = managerDirectory
         val ui = showManagerOperationProgress(if (moveItems) "Memindahkan file" else "Menyalin file", "Memeriksa ${sources.size} item…")
+        val operationStartedAt = android.os.SystemClock.elapsedRealtime()
+        updateManagerOperationProgress(ui, 0, "Menyiapkan ${sources.size} item…")
         Thread {
             val totalBytes = sources.sumOf { managerTreeBytes(it) }.coerceAtLeast(1L)
             var copiedBytes = 0L
+            var completedSources = 0
             var failed = 0
             var preservedCopies = 0
-            sources.forEach { source ->
+            sources.forEachIndexed { sourceIndex, source ->
                 if (!managerPathExists(source)) {
                     failed++
-                    return@forEach
+                    completedSources++
+                    val byteProgress = (copiedBytes * 90L / totalBytes).toInt()
+                    val itemProgress = completedSources * 10 / sources.size
+                    updateManagerOperationProgress(ui, maxOf(byteProgress, itemProgress).coerceAtMost(99),
+                        "Melewati item tidak tersedia: ${source.name}")
+                    return@forEachIndexed
                 }
                 var target: File? = null
                 var keepTargetOnFailure = false
@@ -7170,10 +7178,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     failed++
                     val cleanup = target
                     if (!keepTargetOnFailure && cleanup != null && managerPathExists(cleanup)) deleteManagerFile(cleanup)
+                } finally {
+                    completedSources++
+                    // Byte progress accounts for most of the work; completed-item
+                    // progress keeps empty/tiny files and directory operations visible.
+                    val byteProgress = (copiedBytes * 90L / totalBytes).toInt()
+                    val itemProgress = completedSources * 10 / sources.size
+                    val visibleProgress = maxOf(byteProgress, itemProgress).coerceAtMost(99)
+                    updateManagerOperationProgress(ui, visibleProgress, "Memproses ${source.name}")
                 }
             }
             runOnUiThread {
-                finishManagerOperationProgress(ui, failed == 0) {
+                val finishOperation = {
+                    finishManagerOperationProgress(ui, failed == 0) {
                     managerClipboard = emptyList()
                     managerClipboardMove = false
                     selectedManagerFiles.clear()
@@ -7185,7 +7202,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     setStatus(message)
                     showFileManager()
+                    }
                 }
+                // Keep the progress surface visible long enough to be perceived,
+                // even when a small file finishes in a single read.
+                val minimumVisibleMs = 450L
+                val remainingMs = (minimumVisibleMs -
+                    (android.os.SystemClock.elapsedRealtime() - operationStartedAt)).coerceAtLeast(0L)
+                if (remainingMs > 0L) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                        { finishOperation() }, remainingMs
+                    )
+                } else finishOperation()
             }
         }.start()
     }
