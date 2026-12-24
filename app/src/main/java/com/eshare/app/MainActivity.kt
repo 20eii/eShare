@@ -3638,9 +3638,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setOnClickListener {
                 val current = managerVisibleEntries
                 if (current.isNotEmpty() && current.all { selectedManagerFiles.contains(it) }) {
-                    selectedManagerFiles.clear()
-                    // Jangan keluar dari mode kirim saat pengguna hanya membatalkan
-                    // pilihan semua item; footer Kirim harus tetap tersedia.
+                    // Batalkan hanya item yang sedang terlihat. Pilihan dari folder
+                    // atau filter lain tetap dipertahankan.
+                    current.forEach { selectedManagerFiles.remove(it) }
+                    // Mode kirim tetap aktif agar footer Kirim tidak menghilang.
                     managerRangeAnchorIndex = -1
                 } else {
                     current.forEach { selectedManagerFiles.add(it) }
