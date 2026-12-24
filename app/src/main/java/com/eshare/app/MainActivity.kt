@@ -9077,16 +9077,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             pendingUris.forEach { rawUri ->
                 val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return@forEach
                 try {
-                    val isPending = contentResolver.query(
+                    val cursor = contentResolver.query(
                         uri,
                         arrayOf(MediaStore.Downloads.IS_PENDING),
                         null,
                         null,
                         null
-                    )?.use { cursor ->
-                        if (!cursor.moveToFirst()) false
-                        else cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)) == 1
-                    } ?: continue
+                    ) ?: throw IOException("Status file pending tidak dapat dibaca.")
+                    val isPending = cursor.use {
+                        if (!it.moveToFirst()) false
+                        else it.getInt(it.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)) == 1
+                    }
                     // Hanya URI yang sebelumnya dibuat dan dicatat oleh eShare yang disentuh.
                     // File yang sudah dipublikasikan tidak dihapus.
                     if (isPending) contentResolver.delete(uri, null, null)
