@@ -3833,10 +3833,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 row.setOnClickListener {
                     if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
-                        if (selectedManagerFiles.isEmpty()) { sendSelectionMode = false; showFileManager() }
-                        else {
-                            (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
-                                        }
+                        // Update only attached cards; selection must never rebuild the page.
+                        (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
                     } else if (file.isDirectory) {
                         navigateTo(file)
                     } else {
@@ -3883,10 +3881,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
                         setOnClickListener {
                             toggleManagerFileSelection(file)
-                            if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
-                            else {
                             (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
-                        }
                         }
                     })
                 } else {
@@ -4256,10 +4251,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             toggleManagerFileSelection(file)
                             // Jangan rebuild/rebind RecyclerView di tengah dispatch tap.
                             tileFrame.post {
-                                if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
-                                else {
-                            (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
-                        }
+                                (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
                             }
                         } else if (file.isDirectory) {
                             navigateTo(file)
