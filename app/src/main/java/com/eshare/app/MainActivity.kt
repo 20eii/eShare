@@ -6734,25 +6734,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }
                 if (topLevelFolders.isEmpty()) throw IOException("Tidak ada folder yang bisa dikemas.")
-                val standaloneFiles = files.filter { file ->
-                    val path = canonicalPath(file)
-                    folders.none { folder ->
-                        path.startsWith(canonicalPath(folder).trimEnd(File.separatorChar) + File.separator)
-                    }
-                }
-                standaloneFiles.forEachIndexed { index, file ->
-                    if (!file.isFile || !file.canRead()) throw IOException("File tidak bisa dibaca: ${file.name}")
-                    parameters.fileNameInZip = file.name
-                    zip.addFile(file, parameters)
-                    val overall = (((topLevelFolders.size + index + 1) * 100L) /
-                        (topLevelFolders.size + standaloneFiles.size)).toInt().coerceAtMost(99)
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            progress.progress = overall
-                            progress.setMessage("Menambahkan ${file.name}")
-                        }
-                    }
-                }
                 if (archive?.isFile != true || (archive?.length() ?: 0L) <= 0L) {
                     throw IOException("Arsip ZIP kosong atau tidak terbentuk.")
                 }
