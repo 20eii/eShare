@@ -3935,9 +3935,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
                         // Jangan rebind holder saat RecyclerView masih menyelesaikan tap.
-                        row.post {
-                            (list.adapter as? FileManagerAdapter)?.refreshItem(list, row)
-                        }
+                        row.post { refreshManagerSelectionViews() }
                     } else if (file.isDirectory) {
                         navigateTo(file)
                     } else {
@@ -3984,7 +3982,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
                     setOnClickListener {
                         toggleManagerFileSelection(file)
-                        row.post { (list.adapter as? FileManagerAdapter)?.refreshItem(list, row) }
+                        row.post { refreshManagerSelectionViews() }
                     }
                 }.also { row.addView(it) }
                 row.tag = FileManagerSelectionBinder {
@@ -4366,9 +4364,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
                             // Jangan rebuild/rebind RecyclerView di tengah dispatch tap.
-                            tileFrame.post {
-                                (list.adapter as? FileManagerAdapter)?.refreshItem(list, tileFrame)
-                            }
+                            tileFrame.post { refreshManagerSelectionViews() }
                         } else if (file.isDirectory) {
                             navigateTo(file)
                         } else {
