@@ -1246,17 +1246,8 @@ class MainActivity : ComponentActivity() {
         navItem(R.drawable.eshare_ic_user, "Saya", false) { showProfileTab() }
         root.addView(nav)
 
-        // Terapkan inset navigasi sistem hanya pada bottom navigation.
-        // Root tidak menambah padding bawah, jadi nav tidak terangkat dua kali.
-        ViewCompat.setOnApplyWindowInsetsListener(nav) { view, insets ->
-            val bottomInset = insets.getInsets(
-                WindowInsetsCompat.Type.navigationBars()
-            ).bottom
-            val params = view.layoutParams as ViewGroup.MarginLayoutParams
-            params.bottomMargin = eshareDp(12) + bottomInset
-            view.layoutParams = params
-            insets
-        }
+        // Jaga bottom navigation tetap di atas tombol navigasi Android.
+        applyBottomNavigationInsets(nav)
 
         screenHost.removeAllViews()
         applyAppTypography(root)
@@ -1464,6 +1455,39 @@ class MainActivity : ComponentActivity() {
         item(R.drawable.eshare_ic_home, "Beranda", "home") { showDashboard() }
         item(R.drawable.eshare_ic_user, "Saya", "me") { showProfileTab() }
         root.addView(nav)
+        applyBottomNavigationInsets(nav)
+    }
+
+    /**
+     * Edge-to-edge membuat konten bisa digambar di belakang system navigation bar.
+     * Inset diterapkan sebagai bottom margin pada nav (bukan padding root) agar
+     * konten halaman tidak ikut bergeser dan inset tidak terhitung dua kali.
+     */
+    private fun applyBottomNavigationInsets(nav: View) {
+        ViewCompat.setOnApplyWindowInsetsListener(nav) { view, insets ->
+            val bottomInset = insets.getInsets(
+                WindowInsetsCompat.Type.navigationBars()
+            ).bottom
+            val params = view.layoutParams as? ViewGroup.MarginLayoutParams
+            if (params != null) {
+                val desiredMargin = eshareDp(12) + bottomInset
+                if (params.bottomMargin != desiredMargin) {
+                    params.bottomMargin = desiredMargin
+                    view.layoutParams = params
+                }
+            }
+            insets
+        }
+        nav.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                ViewCompat.requestApplyInsets(view)
+                view.removeOnAttachStateChangeListener(this)
+            }
+            override fun onViewDetachedFromWindow(view: View) = Unit
+        })
+        if (ViewCompat.isAttachedToWindow(nav)) {
+            ViewCompat.requestApplyInsets(nav)
+        }
     }
 
     private fun showReceiveQrPage(message: String) {
