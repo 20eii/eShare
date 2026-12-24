@@ -32,7 +32,7 @@ internal object FileManagerSwipeGesture {
 
         // Let Android schedule/cancel long press through the normal View lifecycle.
         row.setOnLongClickListener {
-            row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            // Haptic feedback is issued once by the Activity's selection callback.
             onLongPress()
             true
         }
