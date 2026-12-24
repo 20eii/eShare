@@ -236,94 +236,27 @@ class MainActivity : ComponentActivity() {
     private var retrySendTargetPeerId: String? = null
     private var retrySendDirectSession: SharingSession? = null
 
+    private val pendingSendQueue by lazy(LazyThreadSafetyMode.NONE) {
+        ESharePendingSendQueue(applicationContext)
+    }
+
     private fun persistPendingSendQueue() {
-        // Simpan semua URI, termasuk content://. URI provider hanya bisa
-        // dipulihkan setelah restart jika izin baca memang masih tersedia.
-        val prefs = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE)
-        val previousUris = runCatching {
-            val ordered = prefs.getString("uris_ordered", null)
-            if (ordered != null) {
-                val array = org.json.JSONArray(ordered)
-                (0 until array.length()).map { array.getString(it) }
-            } else {
-                prefs.getStringSet("uris", emptySet()).orEmpty().toList()
-            }
-        }.getOrDefault(emptyList()).toSet()
-        val savedUris = selectedUris.map { it.toString() }
-        val saved = prefs.edit()
-            // Simpan urutan eksplisit: StringSet tidak menjamin urutan iterasi,
-            // sedangkan identitas dedupe per file memakai indeks dalam batch.
-            .putString("uris_ordered", org.json.JSONArray(savedUris).toString())
-            // Tetap tulis key lama agar versi aplikasi sebelumnya bisa membaca antrean.
-            .putStringSet("uris", savedUris.toSet())
-            .putString("batch_id", pendingSendBatchId)
-            .commit()
-        if (!saved) {
-            EShareDiagnosticLog.record(
-                "send-queue",
-                "WARNING: pending transfer queue could not be committed to persistent storage"
-            )
-            return
-        }
-        // Izin persisten hanya dipertahankan selama URI masih ada di antrean.
-        // Lepaskan grant yang tidak lagi dibutuhkan setelah antrean berhasil disimpan.
-        val retained = savedUris.toSet()
-        (previousUris - retained).forEach { raw ->
-            runCatching {
-                val uri = Uri.parse(raw)
-                if (uri.scheme == "content") {
-                    contentResolver.releasePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                }
-            }.onFailure { error ->
-                EShareDiagnosticLog.record(
-                    "send-queue",
-                    "Unable to release obsolete URI permission: " + error.message
-                )
-            }
-        }
+        pendingSendQueue.persist(selectedUris, pendingSendBatchId)
     }
 
     private fun restorePendingSendQueue() {
-        val prefs = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE)
-        val orderedRaw = prefs.getString("uris_ordered", null)
-        val legacySaved = prefs.getStringSet("uris", emptySet()).orEmpty()
-        val parsedOrdered = orderedRaw?.let { raw ->
-            runCatching {
-                val array = org.json.JSONArray(raw)
-                (0 until array.length()).map { index -> array.getString(index) }
-            }.getOrNull()
-        }
-        val usedLegacyOrder = parsedOrdered == null
-        val saved = parsedOrdered ?: legacySaved.toList()
-        pendingSendBatchId = prefs.getString("batch_id", null)
+        val restored = pendingSendQueue.restore()
+        pendingSendBatchId = restored.batchId
             ?.takeIf { it.isNotBlank() && it.length <= 128 }
             ?: java.util.UUID.randomUUID().toString()
-        val restored = saved.mapNotNull { raw ->
-            runCatching { Uri.parse(raw) }.getOrNull()?.takeIf { uri ->
-                when (uri.scheme) {
-                    "file" -> uri.path?.let { File(it).isFile && File(it).canRead() } == true
-                    "content" -> {
-                        val temporaryGrant = checkUriPermission(
-                            uri, android.os.Process.myPid(), android.os.Process.myUid(),
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        ) == PackageManager.PERMISSION_GRANTED
-                        val persistedGrant = contentResolver.persistedUriPermissions.any {
-                            it.uri == uri && it.isReadPermission
-                        }
-                        temporaryGrant || persistedGrant
-                    }
-                    else -> false
-                }
-            }
-        }
         selectedUris.clear()
-        selectedUris.addAll(restored)
-        pendingManagerSendReturn = restored.isNotEmpty()
+        selectedUris.addAll(restored.uris)
+        pendingManagerSendReturn = restored.uris.isNotEmpty()
         // Migrasi antrean lama dari StringSet dapat mengubah urutan; buang batch ID
         // lama agar dedupe tidak menganggap file pada indeks berbeda sebagai duplikat.
-        if (restored.size != saved.size || (usedLegacyOrder && saved.isNotEmpty())) {
+        if (restored.uris.size != restored.savedCount ||
+            (restored.usedLegacyOrder && restored.savedCount > 0)
+        ) {
             resetPendingSendBatchId()
             startupArchiveCleanupNotice = true
             persistPendingSendQueue()
