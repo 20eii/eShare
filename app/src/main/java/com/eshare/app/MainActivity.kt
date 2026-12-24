@@ -3024,6 +3024,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
 
+        // Edge-to-edge: lindungi seluruh header File Manager dari status bar.
+        // Padding dasar 10dp dipertahankan dan inset selalu dihitung absolut (anti akumulasi).
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val statusBarTop = insets.getInsets(
+                WindowInsetsCompat.Type.statusBars()
+            ).top
+            view.setPadding(
+                view.paddingLeft,
+                eshareDp(10) + statusBarTop,
+                view.paddingRight,
+                view.paddingBottom
+            )
+            insets
+        }
+
         // Header: back kapsul, judul, ikon cari dan urutkan.
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
