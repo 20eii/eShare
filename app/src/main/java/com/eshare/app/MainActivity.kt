@@ -254,9 +254,9 @@ class MainActivity : ComponentActivity() {
     private var retrySendDirectSession: SharingSession? = null
 
     private fun persistPendingSendQueue() {
-        val fileUris = selectedUris.filter { it.scheme == "file" }
-        val canPersist = fileUris.size == selectedUris.size
-        val savedUris = if (canPersist) fileUris.map { it.toString() } else emptyList()
+        // Simpan semua URI, termasuk content://. URI provider hanya bisa
+        // dipulihkan setelah restart jika izin baca memang masih tersedia.
+        val savedUris = selectedUris.map { it.toString() }
         val saved = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE).edit()
             // Simpan urutan eksplisit: StringSet tidak menjamin urutan iterasi,
             // sedangkan identitas dedupe per file memakai indeks dalam batch.
@@ -290,7 +290,20 @@ class MainActivity : ComponentActivity() {
             ?: java.util.UUID.randomUUID().toString()
         val restored = saved.mapNotNull { raw ->
             runCatching { Uri.parse(raw) }.getOrNull()?.takeIf { uri ->
-                uri.scheme == "file" && uri.path?.let { File(it).isFile && File(it).canRead() } == true
+                when (uri.scheme) {
+                    "file" -> uri.path?.let { File(it).isFile && File(it).canRead() } == true
+                    "content" -> {
+                        val temporaryGrant = checkUriPermission(
+                            uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val persistedGrant = contentResolver.persistedUriPermissions.any {
+                            it.uri == uri && it.isReadPermission
+                        }
+                        temporaryGrant || persistedGrant
+                    }
+                    else -> false
+                }
             }
         }
         selectedUris.clear()
@@ -642,7 +655,7 @@ class MainActivity : ComponentActivity() {
         showDashboard()
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
         if (startupArchiveCleanupNotice) {
-            setStatus("Arsip ZIP lama dibersihkan untuk menghemat penyimpanan. Pilih ulang folder yang kedaluwarsa jika masih ingin dikirim.")
+            setStatus("Antrean lama diperbarui. Jika file dari aplikasi lain tidak bisa dipulihkan, bagikan ulang file tersebut.")
             startupArchiveCleanupNotice = false
         }
         handleIncomingFileIntent(intent)
@@ -678,6 +691,18 @@ class MainActivity : ComponentActivity() {
                     if (incomingUris.isEmpty()) {
                         setStatus("Aplikasi sumber tidak menyertakan file yang bisa dibagikan.")
                         return
+                    }
+                    // Minta izin persisten bila penyedia membagikan URI dengan
+                    // flag persistable. Jika tidak, antrean hanya dapat dipulihkan
+                    // selama izin sementara Android masih berlaku.
+                    if (incoming.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+                        incomingUris.filter { it.scheme == "content" }.forEach { uri ->
+                            runCatching {
+                                contentResolver.takePersistableUriPermission(
+                                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                            }
+                        }
                     }
                     selectedUris.clear()
                     selectedUris.addAll(incomingUris)
