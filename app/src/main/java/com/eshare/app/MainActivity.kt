@@ -4561,8 +4561,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     tileFrame.setOnClickListener {
                         if (file.isDirectory) {
-                            // Tap folder selalu membuka isi folder, termasuk saat mode Kirim.
-                            // Folder dipilih lewat long-press agar tap tidak mengunci navigasi.
+                            // Samakan perilaku List: tap tetap membuka folder, tetapi
+                            // folder yang sebelumnya dipilih dilepas agar tidak terkirim
+                            // diam-diam saat pengguna berpindah direktori.
+                            if (isManagerSelectionMode()) {
+                                selectedManagerFiles.remove(file)
+                                sendSelectionMode = true
+                            }
                             navigateTo(file)
                         } else if (isManagerSelectionMode()) {
                             toggleManagerFileSelection(file)
