@@ -8467,7 +8467,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             recipientName = target.remotePeerName,
                             transferTimestamp = session.incomingTransferTimestamp,
                             batchId = "$transferKey:relay")
-                        markReceivedTransferComplete(transferKey)
+                        if (!markReceivedTransferComplete(transferKey)) {
+                            throw IOException(
+                                "File sudah diteruskan, tetapi penanda deduplikasi relay gagal disimpan."
+                            )
+                        }
                     } catch (e: Exception) {
                         val buffer = ByteArray(BUFFER_SIZE)
                         while (remaining > 0L) {
