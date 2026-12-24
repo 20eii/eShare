@@ -6,7 +6,7 @@ package com.eshare.app
  */
 internal object EShareOutgoingFramePolicy {
 
-    fun requireValidFiles(files: List<OutgoingFile>, maxFiles: Int) {
+    fun requireValidFiles(files: List<SharingSession.OutgoingFile>, maxFiles: Int) {
         require(files.isNotEmpty()) { "Pilih minimal satu file." }
         require(files.size <= maxFiles) { "Terlalu banyak file dalam satu batch." }
         files.forEach { file ->
@@ -14,7 +14,7 @@ internal object EShareOutgoingFramePolicy {
         }
     }
 
-    fun loggedTotalBytes(files: List<OutgoingFile>): Long =
+    fun loggedTotalBytes(files: List<SharingSession.OutgoingFile>): Long =
         files.fold(0L) { total, file ->
             val size = file.size
             if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
