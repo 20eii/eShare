@@ -205,13 +205,15 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
             .getStringSet("completed", emptySet()).orEmpty().contains(key)
 
-    private fun markReceivedTransferComplete(key: String) {
-        synchronized(receivedTransferIdsLock) {
+    private fun markReceivedTransferComplete(key: String): Boolean {
+        return synchronized(receivedTransferIdsLock) {
             val prefs = getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
             val completed = prefs.getStringSet("completed", emptySet()).orEmpty().toMutableSet()
             completed.add(key)
             // Batasi ledger agar preferensi tidak tumbuh tanpa batas.
             while (completed.size > 2000) completed.remove(completed.first())
+            // commit() bersifat sinkron; laporkan kegagalan agar tidak diam-diam
+            // menganggap penanda deduplikasi sudah tersimpan permanen.
             prefs.edit().putStringSet("completed", completed).commit()
         }
     }
@@ -8518,7 +8520,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     EShareDiagnosticLog.record("receive", "File persisted successfully size=$size mime=$mime")
                     item.progress = 100
                     item.speed = 0.0
-                    dedupeKey?.let(::markReceivedTransferComplete)
+                    if (dedupeKey != null && !markReceivedTransferComplete(dedupeKey)) {
+                        EShareDiagnosticLog.record(
+                            "receive",
+                            "WARNING: file saved but dedupe marker was not persisted id=$dedupeKey"
+                        )
+                    }
                 } catch (e: Exception) {
                     item.status = "Gagal"
                     item.speed = 0.0
