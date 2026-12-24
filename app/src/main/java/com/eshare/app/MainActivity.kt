@@ -3652,7 +3652,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setBackgroundColor(Color.parseColor("#0D1512"))
             // Gunakan cache dan recycled pool default RecyclerView agar scroll grid
             // tidak terus-menerus membuat holder baru; ukuran span tetap diatur LayoutManager.
-            adapter = FileManagerAdapter(renderItems) { view ->
+            adapter = FileManagerAdapter { view ->
                 disableManagerItemTransitions(view)
             }
             addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
@@ -4209,7 +4209,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val columns = if (managerDisplayMode == 2) 2 else 4
                 val requestedThumbnailPx = eshareDp(if (columns == 2) 320 else 46).coerceIn(46, 512)
                 val imageHeightDp = if (columns == 2) 48 else 46
-                val tileHeightDp = if (columns == 2) 118 else 112
+                // Grid 2 media tiles need room for thumbnail, filename and metadata.
+                // Keep a little spare height so the last text line is never clipped.
+                val tileHeightDp = if (columns == 2) 130 else 112
 
                 fun createGridTile(file: File, dimmed: Boolean): View {
                     val selected = selectedManagerFiles.contains(file)
@@ -4420,7 +4422,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             list.stopScroll()
             list.itemAnimator = null
             // Pertahankan recycled pool antar-refresh agar holder dapat dipakai ulang.
-            list.adapter?.notifyDataSetChanged()
+            (list.adapter as? FileManagerAdapter)?.submitItems(renderItems)
             list.requestLayout()
             if (managerScrollPosition > 0 || managerScrollAnchorKey != null) {
                 list.post {
@@ -6934,11 +6936,30 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun finishManagerOperationProgress(ui: ManagerProgressUi, success: Boolean) {
+    private fun finishManagerOperationProgress(
+        ui: ManagerProgressUi,
+        success: Boolean,
+        afterDismiss: (() -> Unit)? = null
+    ) {
         runOnUiThread {
             if (success) { ui.ring.progressValue = 100; ui.percent.text = "100%" }
             managerOperationAnimator?.cancel(); managerOperationAnimator = null
             managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
+            if (afterDismiss != null) {
+                // Do not replace the page in the same UI frame that dismisses the
+                // modal progress window; that can leak the final pointer event to
+                // the newly attached File Manager underneath it.
+                ui.dialog.setOnDismissListener {
+                    if (activeManagerProgressUi === ui) activeManagerProgressUi = null
+                    managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
+                    managerOperationAnimator?.cancel(); managerOperationAnimator = null
+                    if (::screenHost.isInitialized) {
+                        screenHost.postDelayed({ afterDismiss() }, 220L)
+                    } else {
+                        afterDismiss()
+                    }
+                }
+            }
             ui.dialog.dismiss()
         }
     }
@@ -6989,14 +7010,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (!success) failed++
             }
             runOnUiThread {
-                finishManagerOperationProgress(ui, failed == 0)
-                invalidateManagerIndexes()
-                if (onComplete != null) {
-                    if (failed == 0) onComplete() else setStatus("$failed item gagal dihapus. Periksa izin penyimpanan.")
-                } else {
-                    selectedManagerFiles.clear()
-                    setStatus(if (failed == 0) "Item berhasil dihapus." else "$failed item gagal dihapus.")
-                    showFileManager()
+                finishManagerOperationProgress(ui, failed == 0) {
+                    invalidateManagerIndexes()
+                    if (onComplete != null) {
+                        if (failed == 0) onComplete() else setStatus("$failed item gagal dihapus. Periksa izin penyimpanan.")
+                    } else {
+                        selectedManagerFiles.clear()
+                        setStatus(if (failed == 0) "Item berhasil dihapus." else "$failed item gagal dihapus.")
+                        showFileManager()
+                    }
                 }
             }
         }.start()
