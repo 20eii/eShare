@@ -3960,6 +3960,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     },
                     onLongPress = {
                         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        managerRangeAnchorIndex = -1
                         selectedManagerFiles.clear()
                         selectedManagerFiles.add(file)
                         pendingSelectionActions = true
@@ -4397,6 +4398,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         },
                         onLongPress = {
                             tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                            managerRangeAnchorIndex = -1
                             selectedManagerFiles.clear()
                             selectedManagerFiles.add(file)
                             pendingSelectionActions = true
