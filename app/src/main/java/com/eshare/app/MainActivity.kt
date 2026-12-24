@@ -3007,7 +3007,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val root = object : LinearLayout(this) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 val handled = super.dispatchTouchEvent(event)
-                if (event.actionMasked == MotionEvent.ACTION_UP && pendingSelectionRender
+                // Native long-press may be followed by ACTION_CANCEL when a parent,
+                // RecyclerView, or window takes over the pointer. Flush the queued
+                // selection on either terminal event so it cannot leak into the next tap.
+                if ((event.actionMasked == MotionEvent.ACTION_UP ||
+                        event.actionMasked == MotionEvent.ACTION_CANCEL) &&
+                    pendingSelectionRender
                 ) {
                     val showActions = pendingSelectionActions
                     pendingSelectionRender = false
@@ -3017,9 +3022,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             screenHost.getChildAt(0)?.tag == "eshare-file-manager"
                         ) {
                             managerContextSheetVisible = showActions
-                            // Seleksi cukup memperbarui header dan holder yang terlihat.
-                            // Membangun ulang seluruh layar saat ACTION_UP dapat menggeser
-                            // RecyclerView dan membuat pressed state tampak seperti ghost touch.
+                            // Update visible holders in place; do not rebuild RecyclerView
+                            // during touch dispatch or after a cancelled pointer sequence.
                             refreshManagerSelectionViews()
                             if (showActions) showManagerSelectionActions()
                         }
