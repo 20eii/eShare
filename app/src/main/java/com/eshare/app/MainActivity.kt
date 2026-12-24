@@ -3885,7 +3885,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             toggleManagerFileSelection(file)
                             if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
                             else {
-                            (list.adapter as? FileManagerAdapter)?.refreshItems()
+                            (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
                         }
                         }
                     })
@@ -4260,7 +4260,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             tileFrame.post {
                                 if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
                                 else {
-                            (list.adapter as? FileManagerAdapter)?.refreshItems()
+                            (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
                         }
                             }
                         } else if (file.isDirectory) {
