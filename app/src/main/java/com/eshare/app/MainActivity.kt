@@ -4081,9 +4081,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         scaleType = ImageView.ScaleType.CENTER_INSIDE
                         layoutParams = LinearLayout.LayoutParams(eshareDp(28), eshareDp(34))
                         contentDescription = "Buka folder ${file.name}"
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener { navigateTo(file) }
+                        // The row owns click and long-press handling. A separate
+                        // clickable chevron creates a second touch target that can
+                        // bypass the row's native long-press / swipe gesture lifecycle.
+                        isClickable = false
+                        isFocusable = false
                     })
                 }
                 val rowContainer = LinearLayout(this).apply {
