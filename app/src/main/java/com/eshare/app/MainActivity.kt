@@ -4212,11 +4212,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val imageHeightDp = if (columns == 2) 48 else 46
                 // Grid 2 media tiles need room for thumbnail, filename and metadata.
                 // Keep a little spare height so the last text line is never clipped.
-                fun createGridTile(file: File, dimmed: Boolean): View {
+                fun createGridTile(file: File, index: Int, dimmed: Boolean): View {
                     val selected = selectedManagerFiles.contains(file)
                     val tileMargin = if (columns == 2) 6 else 5
                     val tileFrame = FrameLayout(this@MainActivity).apply {
                         clipChildren = false
+                        background = eshareRounded(Color.TRANSPARENT, 13)
                         clipToPadding = false
                         // tileFrame adalah child langsung FrameLayout itemView holder,
                         // jadi FrameLayout.LayoutParams memang tepat di level ini.
@@ -4375,21 +4376,34 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             openManagerFile(file)
                         }
                     }
-                    // Gunakan long-click native Android agar lifecycle tap, scroll,
-                    // cancel, dan long-press dimiliki satu mekanisme saja.
-                    tileFrame.setOnLongClickListener {
-                        tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        selectedManagerFiles.clear()
-                        selectedManagerFiles.add(file)
-                        pendingSelectionActions = true
-                        pendingSelectionRender = true
-                        true
-                    }
+                    // Samakan gesture List dan Grid: long-press native + swipe rentang.
+                    FileManagerSwipeGesture.attach(
+                        row = tileFrame,
+                        accent = accent,
+                        rowBackground = tileFrame.background,
+                        touchSlop = android.view.ViewConfiguration.get(this@MainActivity).scaledTouchSlop,
+                        swipeCommitDistance = eshareDp(52).toFloat(),
+                        swipeVisualLimit = eshareDp(76).toFloat(),
+                        isFileSelected = { selectedManagerFiles.contains(file) },
+                        onSelectRange = { selectManagerRange(index, visibleEntries) },
+                        onSelectionChanged = {
+                            list.post {
+                                (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
+                            }
+                        },
+                        onLongPress = {
+                            tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                            selectedManagerFiles.clear()
+                            selectedManagerFiles.add(file)
+                            pendingSelectionActions = true
+                            pendingSelectionRender = true
+                        }
+                    )
                     return tileFrame
                 }
 
-                normalEntries.forEach { file ->
-                    appendRenderItem("grid:${file.absolutePath}") { createGridTile(file, dimmed = false) }
+                normalEntries.forEachIndexed { index, file ->
+                    appendRenderItem("grid:${file.absolutePath}") { createGridTile(file, index, dimmed = false) }
                 }
                 if (hiddenEntries.isNotEmpty()) {
                     val hiddenHeader = LinearLayout(this@MainActivity).apply {
@@ -4412,9 +4426,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     ))
                     appendRenderItem("hidden-grid-header", true) { hiddenHeader }
                     if (managerHiddenExpanded) {
-                        hiddenEntries.forEach { file ->
+                        hiddenEntries.forEachIndexed { hiddenIndex, file ->
                             appendRenderItem("hidden-grid:${file.absolutePath}") {
-                                createGridTile(file, dimmed = true)
+                                createGridTile(file, normalEntries.size + hiddenIndex, dimmed = true)
                             }
                         }
                     }
