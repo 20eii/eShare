@@ -171,6 +171,8 @@ class MainActivity : ComponentActivity() {
     @Volatile private var sharingSession: SharingSession? = null
     @Volatile private var activeSendSession: SharingSession? = null
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
+    // Serializes name-check + MediaStore insert across concurrent peer sessions.
+    private val receiveNameLock = Any()
     private val sharingMembers = java.util.concurrent.CopyOnWriteArrayList<SharingSession.PeerInfo>()
     @Volatile private var suppressDisconnectPopup = false
     @Volatile private var lastConnectedHostName: String = "Perangkat host"
@@ -8225,12 +8227,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 currentTransferPercent = 0
                 refreshReceivedFiles()
                 try {
-                    val uri = receiveOneFile(input, safeName, size, mime) { percent, speed ->
+                    val savedFile = receiveOneFile(input, safeName, size, mime) { percent, speed ->
                         item.progress = percent
                         item.speed = speed
                         updateTransferTile(item)
                     }
-                    item.uri = uri
+                    item.uri = savedFile.first
+                    item.name = savedFile.second
                     item.status = "Selesai"
                     EShareDiagnosticLog.record("receive", "File persisted successfully size=$size mime=$mime")
                     item.progress = 100
@@ -8366,13 +8369,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         size: Long,
         mime: String,
         onProgress: ((Int, Double) -> Unit)? = null
-    ): Uri {
+    ): Pair<Uri, String> {
         require(size >= 0L) { "Ukuran file tidak valid." }
         val safeName = File(name).name.ifBlank { "file.bin" }
+        val relativePath = Environment.DIRECTORY_DOWNLOADS + "/eShare"
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
             if (mime.isNotBlank()) put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/eShare")
+            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
 
@@ -8383,10 +8386,32 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         var output: java.io.OutputStream? = null
         var storageFailure: Exception? = null
         try {
-            uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("Tidak bisa membuat file $safeName di Download/eShare")
+            // Hindari tabrakan nama file, termasuk transfer bersamaan dari beberapa peer.
+            // Suffix ditambahkan sebelum ekstensi: laporan.pdf -> laporan (1).pdf.
+            val dot = safeName.lastIndexOf('.').takeIf { it > 0 } ?: safeName.length
+            val baseName = safeName.substring(0, dot)
+            val extension = safeName.substring(dot)
+            var chosenName = safeName
+            synchronized(receiveNameLock) {
+                var suffix = 1
+                while (true) {
+                    val cursor = contentResolver.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        arrayOf(MediaStore.Downloads.DISPLAY_NAME),
+                        "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                        arrayOf(relativePath, chosenName), null
+                    ) ?: throw IOException("Tidak bisa memeriksa nama file tujuan $chosenName")
+                    val exists = cursor.use { it.moveToFirst() }
+                    if (!exists) break
+                    chosenName = "$baseName ($suffix)$extension"
+                    suffix++
+                }
+                values.put(MediaStore.Downloads.DISPLAY_NAME, chosenName)
+                uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException("Tidak bisa membuat file $chosenName di Download/eShare")
+            }
             output = contentResolver.openOutputStream(uri)
-                ?: throw IOException("Tidak bisa membuka file tujuan $safeName")
+                ?: throw IOException("Tidak bisa membuka file tujuan $chosenName")
         } catch (e: Exception) {
             storageFailure = e
         }
@@ -8435,7 +8460,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (uri == null || contentResolver.update(uri!!, doneValues, null, null) <= 0) {
                         throw IOException("Tidak bisa menyelesaikan penyimpanan $safeName")
                     }
-                    return uri!!
+                    return uri!! to chosenName
                 } catch (e: Exception) {
                     storageFailure = e
                 }
