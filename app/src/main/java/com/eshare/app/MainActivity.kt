@@ -2937,7 +2937,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun showFileManager(preserveScroll: Boolean = true) {
-        if (preserveScroll) captureManagerScrollState()
+        if (preserveScroll) {
+            // Read the live chip viewport before the old page is detached.
+            // A detached HorizontalScrollView can emit a final scroll-to-zero callback.
+            val oldRoot = if (::screenHost.isInitialized) screenHost.getChildAt(0) as? ViewGroup else null
+            oldRoot?.findViewWithTag<HorizontalScrollView>("eshare-manager-category-chips-scroll")?.let {
+                managerChipScrollX = it.scrollX
+            }
+            captureManagerScrollState()
+        }
         stopSharingOrbitAnimation()
         val muted = Color.parseColor("#8FA69B")
         val accent = Color.parseColor("#1ED39A")
@@ -3183,6 +3191,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
         // Quick access chips.
         fun makeChipScroll(): HorizontalScrollView = HorizontalScrollView(this).apply {
+            tag = "eshare-manager-category-chips-scroll"
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isHorizontalFadingEdgeEnabled = true
@@ -3190,8 +3199,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             clipChildren = false
             clipToPadding = false
             setPadding(eshareDp(2), eshareDp(2), eshareDp(22), eshareDp(2))
-            setOnScrollChangeListener { _, scrollX, _, _, _ ->
-                managerChipScrollX = scrollX
+            setOnScrollChangeListener { view, scrollX, _, _, _ ->
+                val currentRoot = if (::screenHost.isInitialized) screenHost.getChildAt(0) as? ViewGroup else null
+                if (currentRoot?.findViewWithTag<View>("eshare-manager-category-chips-scroll") === view) {
+                    managerChipScrollX = scrollX
+                }
             }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(6) }
         }
