@@ -2953,25 +2953,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
 
         fun exitToParentOrSharing() {
-            val parent = managerDirectory.parentFile
-            if (!isManagerRoot() && parent != null && parent.canRead()) {
-                managerDirectory = parent
-                managerScrollPosition = 0
-                managerScrollOffset = 0
-                managerRangeAnchorIndex = -1
-                managerSearchQuery = ""
-                managerSearchVisible = false
-                managerQuickFilter = null
-                selectedManagerFiles.clear()
-                showFileManager()
-            } else {
-                sendSelectionMode = false
-                selectedManagerFiles.clear()
-                managerSearchQuery = ""
-                managerSearchVisible = false
-                managerQuickFilter = null
-                if (sharingSession?.isConnected() == true) showSharingAreaPage() else showDashboard()
-            }
+            sendSelectionMode = false
+            selectedManagerFiles.clear()
+            managerRangeAnchorIndex = -1
+            managerSearchQuery = ""
+            managerSearchVisible = false
+            managerQuickFilter = null
+            managerContextSheetVisible = false
+            showDashboard()
         }
 
         var pillHeaderForTouch: View? = null
@@ -3858,8 +3847,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 row.setOnLongClickListener {
                     row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    val showActions = file.isFile &&
-                        file.extension.lowercase(Locale.US) in setOf("apk", "zip")
+                    val showActions = true
                     if (showActions) {
                         selectedManagerFiles.clear()
                         selectedManagerFiles.add(file)
@@ -4291,8 +4279,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     tileFrame.setOnLongClickListener {
                         tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        val showActions = file.isFile &&
-                            file.extension.lowercase(Locale.US) in setOf("apk", "zip")
+                        val showActions = true
                         if (showActions) {
                             selectedManagerFiles.clear()
                             selectedManagerFiles.add(file)
