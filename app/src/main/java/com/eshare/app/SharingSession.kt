@@ -30,7 +30,8 @@ internal class SharingSession private constructor(
     private val socket: Socket,
     private val listener: Listener,
     val peerId: String = UUID.randomUUID().toString(),
-    private val hostSide: Boolean = false
+    private val hostSide: Boolean = false,
+    private val onClosed: (() -> Unit)? = null
 ) {
     data class PeerInfo(val id: String, val name: String)
     class TargetRouteException(message: String) : IOException(message)
@@ -105,7 +106,9 @@ internal class SharingSession private constructor(
     init {
         socket.tcpNoDelay = true
         socket.keepAlive = true
-        socket.soTimeout = 0
+        // Batasi koneksi yang belum menyelesaikan handshake agar socket mentah
+        // tidak bisa menahan reader thread tanpa batas.
+        socket.soTimeout = HANDSHAKE_TIMEOUT_MS
     }
 
     private fun start(deviceName: String = "Android") {
@@ -293,7 +296,12 @@ internal class SharingSession private constructor(
         var failure: Throwable? = null
         try {
             while (!closed.get()) {
-                when (val command = input.readUTF()) {
+                val command = input.readUTF()
+                val expectedHandshake = if (hostSide) CMD_HELLO else CMD_WELCOME
+                if (!handshakeComplete && command != expectedHandshake) {
+                    throw IOException("Perintah diterima sebelum handshake selesai.")
+                }
+                when (command) {
                     CMD_HELLO -> {
                         if (!hostSide) throw IOException("Handshake HELLO tidak valid.")
                         remotePeerName = input.readUTF().take(80).ifBlank { "Perangkat" }
@@ -304,7 +312,9 @@ internal class SharingSession private constructor(
                             output.writeUTF(localDeviceName)
                             output.flush()
                         }
+                        if (handshakeComplete) throw IOException("Handshake HELLO duplikat.")
                         handshakeComplete = true
+                        socket.soTimeout = 0
                         listener.onConnected(this)
                         listener.onPeerIdentity(this, remotePeerId, remotePeerName)
                         handshakeLatch.countDown()
@@ -314,7 +324,9 @@ internal class SharingSession private constructor(
                         localPeerId = input.readUTF().take(128)
                         remotePeerId = "host"
                         remotePeerName = input.readUTF().take(80).ifBlank { "Host" }
+                        if (handshakeComplete) throw IOException("Handshake WELCOME duplikat.")
                         handshakeComplete = true
+                        socket.soTimeout = 0
                         listener.onConnected(this)
                         listener.onPeerIdentity(this, localPeerId, remotePeerName)
                         handshakeLatch.countDown()
@@ -469,6 +481,11 @@ internal class SharingSession private constructor(
         // callback failure must not escape closeInternal and mask the original
         // transport error or interrupt cleanup initiated by send/receive workers.
         try {
+            onClosed?.invoke()
+        } catch (e: Exception) {
+            Log.w(TAG, "Session close hook failed", e)
+        }
+        try {
             listener.onPeerDisconnected(this, cause)
         } catch (e: Exception) {
             Log.w(TAG, "Peer-disconnect callback failed after socket cleanup", e)
@@ -491,6 +508,7 @@ internal class SharingSession private constructor(
         private const val BUFFER_SIZE = 64 * 1024
         private const val MAX_FILES = 1000
         private const val ACK_TIMEOUT_SECONDS = 180L
+        private const val HANDSHAKE_TIMEOUT_MS = 15_000
         private const val PAYLOAD_IDLE_TIMEOUT_MS = 120_000L
         private const val PAYLOAD_IDLE_CHECK_MS = 5_000L
         private const val CMD_BATCH = "BATCH"
@@ -511,11 +529,28 @@ internal class SharingSession private constructor(
          * Host accepts peers concurrently; each peer has independent I/O state.
          */
         fun host(server: ServerSocket, listener: Listener, deviceName: String = "Android") {
+            val activePeers = java.util.concurrent.atomic.AtomicInteger(0)
             Thread({
                 while (!server.isClosed) {
                     try {
                         val peer = server.accept()
-                        SharingSession(peer, listener, hostSide = true).start(deviceName)
+                        if (activePeers.incrementAndGet() > MAX_PEERS) {
+                            activePeers.decrementAndGet()
+                            runCatching { peer.close() }
+                            continue
+                        }
+                        try {
+                            SharingSession(
+                                peer,
+                                listener,
+                                hostSide = true,
+                                onClosed = { activePeers.decrementAndGet() }
+                            ).start(deviceName)
+                        } catch (error: Throwable) {
+                            activePeers.decrementAndGet()
+                            runCatching { peer.close() }
+                            throw error
+                        }
                     } catch (e: Throwable) {
                         if (!server.isClosed) {
                             Log.e(TAG, "Host accept failed", e)
