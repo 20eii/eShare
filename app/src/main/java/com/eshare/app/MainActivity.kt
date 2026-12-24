@@ -256,8 +256,13 @@ class MainActivity : ComponentActivity() {
     private fun persistPendingSendQueue() {
         val fileUris = selectedUris.filter { it.scheme == "file" }
         val canPersist = fileUris.size == selectedUris.size
+        val savedUris = if (canPersist) fileUris.map { it.toString() } else emptyList()
         val saved = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE).edit()
-            .putStringSet("uris", if (canPersist) fileUris.map { it.toString() }.toSet() else emptySet())
+            // Simpan urutan eksplisit: StringSet tidak menjamin urutan iterasi,
+            // sedangkan identitas dedupe per file memakai indeks dalam batch.
+            .putString("uris_ordered", org.json.JSONArray(savedUris).toString())
+            // Tetap tulis key lama agar versi aplikasi sebelumnya bisa membaca antrean.
+            .putStringSet("uris", savedUris.toSet())
             .putString("batch_id", pendingSendBatchId)
             .commit()
         if (!saved) {
@@ -270,7 +275,16 @@ class MainActivity : ComponentActivity() {
 
     private fun restorePendingSendQueue() {
         val prefs = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE)
-        val saved = prefs.getStringSet("uris", emptySet()).orEmpty()
+        val orderedRaw = prefs.getString("uris_ordered", null)
+        val legacySaved = prefs.getStringSet("uris", emptySet()).orEmpty()
+        val saved = if (orderedRaw != null) {
+            runCatching {
+                val array = org.json.JSONArray(orderedRaw)
+                (0 until array.length()).map { index -> array.getString(index) }
+            }.getOrDefault(legacySaved.toList())
+        } else {
+            legacySaved.toList()
+        }
         pendingSendBatchId = prefs.getString("batch_id", null)
             ?.takeIf { it.isNotBlank() && it.length <= 128 }
             ?: java.util.UUID.randomUUID().toString()
@@ -282,7 +296,13 @@ class MainActivity : ComponentActivity() {
         selectedUris.clear()
         selectedUris.addAll(restored)
         pendingManagerSendReturn = restored.isNotEmpty()
-        if (restored.size != saved.size) persistPendingSendQueue()
+        // Migrasi antrean lama dari StringSet dapat mengubah urutan; buang batch ID
+        // lama agar dedupe tidak menganggap file pada indeks berbeda sebagai duplikat.
+        if (restored.size != saved.size || (orderedRaw == null && saved.isNotEmpty())) {
+            resetPendingSendBatchId()
+            startupArchiveCleanupNotice = true
+            persistPendingSendQueue()
+        }
     }
     // Satu sumber kebenaran pilihan: path absolut, bukan warna/highlight View.
     private val selectedPaths = linkedSetOf<String>()
