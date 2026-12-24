@@ -8526,10 +8526,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (now - lastSpeedSampleAt >= 300L || remaining == 0L) {
                     val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
                     val speed = (received - lastSpeedSampleBytes) * 1000.0 / intervalMs
-                    val percent = if (size > 0L) (received * 100 / size).toInt() else 100
-                    onProgress?.invoke(percent, speed)
-                    setProgress(percent,
-                        "Menerima $safeName • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(size)}\nTulis & terima: ${eshareFormatSpeed(speed)}")
+                    // Gunakan Double agar received * 100 tidak overflow pada file sangat besar.
+                    val percent = if (size > 0L) {
+                        ((received.toDouble() / size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                    } else 100
+
+                    // Progress hanya pelengkap UI. Kegagalan callback/tampilan tidak
+                    // boleh menghentikan pembacaan payload dan merusak framing TCP.
+                    try {
+                        onProgress?.invoke(percent, speed)
+                    } catch (e: Exception) {
+                        Log.w("eShare-Transfer", "Callback progres penerimaan gagal; transfer tetap dilanjutkan.", e)
+                    }
+                    try {
+                        setProgress(percent,
+                            "Menerima $safeName • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(size)}\\nTulis & terima: ${eshareFormatSpeed(speed)}")
+                    } catch (e: Exception) {
+                        Log.w("eShare-Transfer", "Pembaruan tampilan progres gagal; transfer tetap dilanjutkan.", e)
+                    }
                     lastSpeedSampleAt = now
                     lastSpeedSampleBytes = received
                 }
