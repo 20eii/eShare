@@ -8383,6 +8383,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Tetap baca seluruh payload file, lalu laporkan kegagalan agar batch dapat
         // mengirim ACK ERROR dan koneksi tetap bisa dipakai.
         var uri: Uri? = null
+        var chosenName = safeName
         var output: java.io.OutputStream? = null
         var storageFailure: Exception? = null
         try {
@@ -8391,7 +8392,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val dot = safeName.lastIndexOf('.').takeIf { it > 0 } ?: safeName.length
             val baseName = safeName.substring(0, dot)
             val extension = safeName.substring(dot)
-            var chosenName = safeName
             synchronized(receiveNameLock) {
                 var suffix = 1
                 while (true) {
@@ -8410,7 +8410,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: throw IOException("Tidak bisa membuat file $chosenName di Download/eShare")
             }
-            output = contentResolver.openOutputStream(uri)
+            output = contentResolver.openOutputStream(uri!!)
                 ?: throw IOException("Tidak bisa membuka file tujuan $chosenName")
         } catch (e: Exception) {
             storageFailure = e
@@ -8457,10 +8457,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val doneValues = ContentValues().apply {
                         put(MediaStore.Downloads.IS_PENDING, 0)
                     }
-                    if (uri == null || contentResolver.update(uri!!, doneValues, null, null) <= 0) {
+                    val savedUri = uri ?: throw IOException("URI penyimpanan $safeName tidak tersedia")
+                    if (contentResolver.update(savedUri, doneValues, null, null) <= 0) {
                         throw IOException("Tidak bisa menyelesaikan penyimpanan $safeName")
                     }
-                    return uri!! to chosenName
+                    return savedUri to chosenName
                 } catch (e: Exception) {
                     storageFailure = e
                 }
