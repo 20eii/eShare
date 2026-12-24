@@ -218,6 +218,7 @@ class MainActivity : ComponentActivity() {
         }
         selectedUris.clear()
         selectedUris.addAll(restored)
+        pendingManagerSendReturn = restored.isNotEmpty()
         if (restored.size != saved.size) persistPendingSendQueue()
     }
     // Satu sumber kebenaran pilihan: path absolut, bukan warna/highlight View.
@@ -914,7 +915,7 @@ class MainActivity : ComponentActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
             pendingCopy.addView(TextView(this).apply {
-                text = "${selectedManagerFiles.count { it.exists() }} item dipilih"
+                text = "${selectedUris.size} item tersimpan"
                 textSize = 13f
                 setTextColor(Color.WHITE)
                 typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
