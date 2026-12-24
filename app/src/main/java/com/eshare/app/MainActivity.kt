@@ -3628,6 +3628,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 bottomMargin = eshareDp(10)
             }
         }
+        val displayModeChoices = mutableListOf<Triple<Int, LinearLayout, ImageView>>()
         listOf(
             Triple("List", 0, R.drawable.eshare_ic_list_view),
             Triple("Grid 2", 2, R.drawable.eshare_ic_grid_2),
@@ -3653,7 +3654,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 isClickable = true
                 isFocusable = true
             }
-            choice.addView(ImageView(this).apply {
+            val modeIcon = ImageView(this).apply {
                 setImageResource(option.third)
                 imageTintList = ColorStateList.valueOf(
                     if (selectedMode) Color.parseColor("#041A11") else muted
@@ -3662,14 +3663,33 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 layoutParams = LinearLayout.LayoutParams(eshareDp(15), eshareDp(15)).apply {
                     marginEnd = eshareDp(5)
                 }
-            })
-            choice.addView(eshareUiLabel(
+            }
+            choice.addView(modeIcon)
+            displayModeChoices.add(Triple(option.second, choice, modeIcon))
+            val modeLabel = eshareUiLabel(
                 option.first, 11f,
                 if (selectedMode) Color.parseColor("#041A11") else muted, true
-            ))
+            )
+            choice.addView(modeLabel)
+            choice.tag = modeLabel
             choice.setOnClickListener {
                 if (managerDisplayMode != option.second) {
                     managerDisplayMode = option.second
+                    displayModeChoices.forEach { (mode, item, icon) ->
+                        val active = mode == option.second
+                        item.background = if (active) {
+                            GradientDrawable(
+                                GradientDrawable.Orientation.LEFT_RIGHT,
+                                intArrayOf(Color.parseColor("#27E2A8"), Color.parseColor("#12B98A"))
+                            ).apply { cornerRadius = eshareDp(10).toFloat() }
+                        } else eshareRounded(Color.TRANSPARENT, 10)
+                        icon.imageTintList = ColorStateList.valueOf(
+                            if (active) Color.parseColor("#041A11") else muted
+                        )
+                        (item.tag as? TextView)?.setTextColor(
+                            if (active) Color.parseColor("#041A11") else muted
+                        )
+                    }
                     getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
                         .edit().putInt("display_mode", option.second).apply()
                     root.post {
@@ -6954,7 +6974,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (!outputPath.startsWith(rootPath))
                             throw IOException("Arsip berisi jalur file yang tidak aman.")
                     }
+                    zip.setRunInThread(true)
                     zip.extractAll(destination.absolutePath)
+                    val monitor = zip.progressMonitor
+                    while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+                        updateManagerOperationProgress(
+                            progress,
+                            monitor.percentDone.coerceIn(0, 99),
+                            "Mengekstrak ${archive.name} • ${monitor.percentDone}%"
+                        )
+                        Thread.sleep(100L)
+                    }
+                    if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR) {
+                        throw IOException(monitor.exception?.message ?: "Ekstraksi arsip gagal.")
+                    }
                     extracted++
                 } catch (e: Exception) {
                     failed++
@@ -7026,12 +7059,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             background = eshareRounded(Color.argb(224, 17, 26, 22), 18, Color.parseColor("#2A6652"))
         }
         val ringFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(eshareDp(56), eshareDp(56)).apply { marginEnd = eshareDp(12) }
+            layoutParams = LinearLayout.LayoutParams(eshareDp(64), eshareDp(64)).apply { marginEnd = eshareDp(12) }
         }
         val ring = EShareOrbitRingView(this).apply {
             ringColor = Color.parseColor("#1ED39A"); strokeWidthDp = 4.5f
             progressValue = 0; contentDescription = "Progres operasi file"
         }
+        ringFrame.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
         ringFrame.addView(ring, FrameLayout.LayoutParams(-1, -1))
         val percent = eshareUiLabel("0%", 14f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER; tag = "eshare_mono"
@@ -7053,17 +7087,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
         })
         panel.addView(details)
-        val root = FrameLayout(this).apply {
-            // Pastikan konten dialog benar-benar mengambil lebar jendela,
-            // bukan mengukur dirinya hanya dari ukuran teks dan ring progres.
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            background = eshareRounded(Color.parseColor("#111A16"), 18, Color.parseColor("#2A6652"))
-            addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-            addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        // Dialog berisi kartu saja. Backdrop dibatasi di area ring agar tidak
+        // memaksa jendela dialog membesar hampir setinggi layar.
+        val dialog = android.app.Dialog(this).apply {
+            setContentView(panel)
+            setCancelable(false)
+            setCanceledOnTouchOutside(false)
         }
-        val dialog = AlertDialog.Builder(this).setView(root).setCancelable(false).create()
         val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop)
         activeManagerProgressUi = ui
         dialog.setOnDismissListener {
@@ -7077,7 +7107,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             // Gunakan lebar layar yang konsisten; jangan bergantung pada lebar
             // AlertDialog bawaan tema yang bisa membuat kartu progres tampak sempit.
             val dialogWidth = minOf(
-                (resources.displayMetrics.widthPixels * 0.84f).toInt(), eshareDp(400)
+                (resources.displayMetrics.widthPixels * 0.88f).toInt(), eshareDp(380)
             )
             setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
