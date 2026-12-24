@@ -4447,17 +4447,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             (list.adapter as? FileManagerAdapter)?.submitItems(renderItems)
             list.requestLayout()
             if (managerScrollPosition > 0 || managerScrollAnchorKey != null) {
+                // Apply the saved anchor once after the new adapter snapshot is laid out.
+                // A second delayed restore can override a fresh user swipe/tap and make
+                // the list appear to jump back to an earlier position.
                 list.post {
+                    if (!list.isAttachedToWindow) return@post
                     val anchorIndex = managerScrollAnchorKey?.toLongOrNull()?.let { id ->
                         renderItems.indexOfFirst { it.key == id }.takeIf { it >= 0 }
                     } ?: managerScrollPosition
                     if (anchorIndex in renderItems.indices) {
                         (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
                             ?.scrollToPositionWithOffset(anchorIndex, managerScrollOffset)
-                        list.post {
-                            (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
-                                ?.scrollToPositionWithOffset(anchorIndex, managerScrollOffset)
-                        }
                     }
                 }
             }
