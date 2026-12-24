@@ -7349,6 +7349,37 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }.start()
     }
+    private fun showRenameDialog(file: File) {
+        val nameInput = eshareInput("Nama baru").apply {
+            setText(file.name)
+            setSelection(text.length)
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50))
+        }
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(eshareDp(20), eshareDp(8), eshareDp(20), 0)
+            addView(nameInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ganti nama")
+            .setView(wrapper)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                if (name.isBlank() || name == "." || name == ".." || name.contains(File.separator)) {
+                    setStatus("Nama tidak valid.")
+                } else {
+                    val target = File(file.parentFile, name)
+                    if (target.exists()) setStatus("Nama tersebut sudah digunakan.")
+                    else if (file.renameTo(target)) {
+                        invalidateManagerIndexes()
+                        selectedManagerFiles.remove(file)
+                        showFileManager()
+                    } else setStatus("Gagal mengganti nama. Periksa izin penyimpanan.")
+                }
+            }.show()
+    }
+
     private data class ManagerProgressUi(
         val dialog: android.app.Dialog, val ring: EShareOrbitRingView,
         val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
