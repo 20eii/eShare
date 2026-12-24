@@ -3649,7 +3649,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             // Daftar tidak menggambar item melewati area padding; bottom bar
             // adalah sibling di bawah RecyclerView, bukan overlay di atasnya.
             clipToPadding = true
+            // Sisakan ruang scroll untuk gesture/navigation bar sistem.
+            // Padding dasar tetap ada; inset ditambahkan agar item terakhir
+            // bisa digulir sepenuhnya ke atas area navigation bar di List/Grid 2/Grid 4.
             setPadding(0, eshareDp(6), 0, eshareDp(16))
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val navigationBottom = insets.getInsets(
+                    WindowInsetsCompat.Type.navigationBars()
+                ).bottom
+                view.setPadding(
+                    view.paddingLeft,
+                    view.paddingTop,
+                    view.paddingRight,
+                    eshareDp(16) + navigationBottom
+                )
+                insets
+            }
             setBackgroundColor(Color.parseColor("#0D1512"))
             // Gunakan cache dan recycled pool default RecyclerView agar scroll grid
             // tidak terus-menerus membuat holder baru; ukuran span tetap diatur LayoutManager.
