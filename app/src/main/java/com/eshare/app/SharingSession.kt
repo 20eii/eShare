@@ -183,6 +183,11 @@ internal class SharingSession private constructor(
             val response = ack.get(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             Log.i(TAG, "Batch ACK completed id=$id result=$response")
             if (response != ACK_OK) throw IOException("Penerima menolak batch: $response")
+        } catch (e: java.util.concurrent.TimeoutException) {
+            val timeout = IOException("Penerima tidak memberi konfirmasi dalam 180 detik. Koneksi ditutup agar transfer berikutnya tidak salah sinkron.", e)
+            EShareDiagnosticLog.record("send", "Batch ACK timed out; closing session id=$id", timeout)
+            closeInternal(timeout)
+            throw timeout
         } catch (e: Throwable) {
             EShareDiagnosticLog.record("send", "Batch send/ACK failed id=$id", e)
             throw e
