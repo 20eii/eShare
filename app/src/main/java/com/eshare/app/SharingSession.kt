@@ -154,6 +154,9 @@ internal class SharingSession private constructor(
         val id = UUID.randomUUID().toString()
         val ack = CompletableFuture<String>()
         pendingAcks[id] = ack
+        // Jika penulisan berhenti sebelum seluruh frame ter-flush, socket tidak
+        // boleh dipakai lagi: peer masih menunggu sisa payload batch ini.
+        var payloadComplete = false
         EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=${files.sumOf { it.size }}")
         try {
             synchronized(writerLock) {
@@ -177,6 +180,7 @@ internal class SharingSession private constructor(
                     file.writeTo(output)
                 }
                 output.flush()
+                payloadComplete = true
             }
             Log.i(TAG, "Batch payload flushed id=$id files=${files.size}; waiting for receiver ACK")
             EShareDiagnosticLog.record("send", "Payload flushed id=$id files=${files.size}; waiting for ACK")
@@ -190,6 +194,13 @@ internal class SharingSession private constructor(
             throw timeout
         } catch (e: Throwable) {
             EShareDiagnosticLog.record("send", "Batch send/ACK failed id=$id", e)
+            if (!payloadComplete) {
+                val interrupted = IOException(
+                    "Penulisan batch terhenti sebelum payload lengkap. Koneksi ditutup agar data berikutnya tidak salah dibaca.",
+                    e
+                )
+                closeInternal(interrupted)
+            }
             throw e
         } finally {
             pendingAcks.remove(id)
