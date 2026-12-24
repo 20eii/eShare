@@ -7954,8 +7954,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun refreshReceivedFiles() {
-        persistSharingHistory()
-        if (sharingSession?.isConnected() == true || isSharingAreaHost()) showSharingAreaPage()
+        // History/UI refresh is secondary to the socket protocol. A local
+        // persistence or rendering failure must never abort an active receive callback.
+        try {
+            persistSharingHistory()
+        } catch (e: Exception) {
+            Log.e("eShare-History", "Gagal memperbarui riwayat; transfer tetap dilanjutkan.", e)
+            EShareDiagnosticLog.record("history", "History refresh failed; transfer continues", e)
+        }
+        try {
+            if (sharingSession?.isConnected() == true || isSharingAreaHost()) showSharingAreaPage()
+        } catch (e: Exception) {
+            Log.e("eShare-UI", "Gagal memperbarui tampilan Sharing Area; transfer tetap dilanjutkan.", e)
+            EShareDiagnosticLog.record("receive-ui", "Sharing Area refresh failed; transfer continues", e)
+        }
     }
 
     private fun openReceivedFile(item: EShareReceivedFile) {
