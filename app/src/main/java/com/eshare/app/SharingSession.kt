@@ -90,6 +90,8 @@ internal class SharingSession private constructor(
         private set
     @Volatile var incomingTargetPeerId: String = "host"
         private set
+    @Volatile var incomingBatchId: String = ""
+        private set
     @Volatile var incomingSenderName: String = "Perangkat"
         private set
     @Volatile var incomingRecipientName: String = "Perangkat"
@@ -149,7 +151,8 @@ internal class SharingSession private constructor(
         targetPeerId: String? = null,
         senderName: String = "Perangkat",
         recipientName: String = "Perangkat",
-        transferTimestamp: Long = System.currentTimeMillis()
+        transferTimestamp: Long = System.currentTimeMillis(),
+        batchId: String? = null
     ) {
         check(!closed.get()) { "Sharing Area sudah terputus." }
         require(files.isNotEmpty()) { "Pilih minimal satu file." }
@@ -176,7 +179,7 @@ internal class SharingSession private constructor(
             throw IOException("Antrean transfer terlalu lama menunggu. Coba kirim kembali.")
         }
         try {
-            val id = UUID.randomUUID().toString()
+            val id = batchId?.takeIf { it.isNotBlank() && it.length <= 128 } ?: UUID.randomUUID().toString()
             val ack = CompletableFuture<String>()
             // Catat sebelum mendaftarkan ACK agar kegagalan logger tidak meninggalkan
             // future yatim di pendingAcks.
@@ -379,6 +382,7 @@ internal class SharingSession private constructor(
 
     private fun receiveBatch() {
         val id = input.readUTF()
+        incomingBatchId = id
         val count = input.readInt()
         EShareDiagnosticLog.record("receive", "Batch header received id=$id files=$count")
         if (count !in 1..MAX_FILES) throw IOException("Jumlah file tidak valid: $count")
@@ -430,6 +434,7 @@ internal class SharingSession private constructor(
             EShareDiagnosticLog.record("receive", "Batch notification callback failed after ACK", e)
         } finally {
             incomingTargetPeerId = "host"
+            incomingBatchId = ""
         }
     }
 
