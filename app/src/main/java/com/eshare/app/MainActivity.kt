@@ -3741,13 +3741,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     managerScrollOffset = manager?.findViewByPosition(managerScrollPosition)?.top ?: 0
                     managerScrollAnchorKey = renderItems.getOrNull(managerScrollPosition)?.key?.toString()
                     ?: managerScrollAnchorKey
-                    if (!isManagerSelectionMode()) {
-                        val collapse = dy > 0 && managerScrollPosition > 0
-                        normalHeaderCollapseViews.forEach { view ->
-                            val target = if (collapse) View.GONE else View.VISIBLE
-                            if (view.visibility != target) view.visibility = target
-                        }
-                    }
+                    // DIAGNOSTIC: keep header layout stable while scrolling.
+                    // The previous VISIBLE/GONE toggles resized the parent LinearLayout
+                    // during active RecyclerView gestures and could invalidate touch geometry.
+                    // Auto-collapse is temporarily disabled to isolate the ghost-touch source.
                 }
             })
         }
