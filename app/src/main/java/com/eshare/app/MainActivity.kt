@@ -1945,6 +1945,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             "Menerima" -> "MENERIMA"
             "Gagal" -> "GAGAL"
             "Dibatalkan" -> "DIBATALKAN"
+            "Perlu dicek" -> "CEK PENERIMA"
             "Terputus" -> "TERPUTUS"
             else -> if (item.outgoing) "TERKIRIM" else "DITERIMA"
         }
@@ -1953,6 +1954,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             when (item.status) {
                 "Gagal" -> Color.parseColor("#FCA5A5")
                 "Dibatalkan" -> Color.parseColor("#F0B35A")
+                "Perlu dicek" -> Color.parseColor("#F0B35A")
                 "Terputus" -> Color.parseColor("#F0B35A")
                 else -> accentSoft
             }, true
@@ -9079,7 +9081,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 EShareDiagnosticLog.record("send-failed", "Sender batch failed; sessionConnected=${session.isConnected()} fileCount=${sendItems.size}", e)
                 sendItems.forEach { item ->
                     if (item.status == "Mengirim") {
-                        item.status = if (sendCancelled) "Dibatalkan" else "Gagal"
+                        // ACK batch hanya memberi hasil keseluruhan. Jika gagal,
+                        // sebagian file mungkin sudah tersimpan di penerima sehingga
+                        // status per-file tidak boleh dipastikan "Gagal".
+                        item.status = if (sendCancelled) "Dibatalkan" else "Perlu dicek"
                     }
                     item.speed = 0.0
                 }
