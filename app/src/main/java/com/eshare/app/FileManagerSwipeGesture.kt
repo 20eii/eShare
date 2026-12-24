@@ -7,8 +7,9 @@ import android.view.View
 import kotlin.math.abs
 
 /**
- * Owns the horizontal swipe-to-select gesture for File Manager list rows.
- * Selection and rendering remain delegated to the activity.
+ * Owns horizontal swipe-to-select for File Manager rows.
+ * Android's native long-click detector owns long press so pressed/click
+ * lifecycle is not split between ACTION_UP and View.onTouchEvent.
  */
 internal object FileManagerSwipeGesture {
 
@@ -26,18 +27,21 @@ internal object FileManagerSwipeGesture {
     ) {
         var downX = 0f
         var downY = 0f
-        var downTime = 0L
-        var moved = false
         var swipeTracking = false
         var swipeConsumed = false
+
+        // Let Android schedule/cancel long press through the normal View lifecycle.
+        row.setOnLongClickListener {
+            row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            onLongPress()
+            true
+        }
 
         row.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
                     downY = event.y
-                    downTime = event.eventTime
-                    moved = false
                     swipeTracking = false
                     swipeConsumed = false
                     false
@@ -46,7 +50,7 @@ internal object FileManagerSwipeGesture {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
-                        moved = true
+                        // Movement cancels Android's pending native long press.
                         row.cancelLongPress()
                     }
                     if (!swipeTracking &&
@@ -54,6 +58,7 @@ internal object FileManagerSwipeGesture {
                         dx > abs(dy) * 1.25f
                     ) {
                         swipeTracking = true
+                        row.cancelLongPress()
                         row.parent?.requestDisallowInterceptTouchEvent(true)
                         row.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                     }
@@ -71,7 +76,10 @@ internal object FileManagerSwipeGesture {
                     } else false
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (swipeTracking) {
+                    if (!swipeTracking) {
+                        // Preserve View.onTouchEvent's normal click/pressed cleanup.
+                        false
+                    } else {
                         val dx = event.x - downX
                         val dy = event.y - downY
                         val shouldSelect = dx >= swipeCommitDistance &&
@@ -83,8 +91,6 @@ internal object FileManagerSwipeGesture {
                             onSelectRange()
                             onSelectionChanged()
                         }
-                        // This listener consumes ACTION_UP for a swipe, so View.onTouchEvent
-                        // cannot clear the pressed state for us. Always restore it here.
                         row.isPressed = false
                         row.isSelected = isFileSelected()
                         row.refreshDrawableState()
@@ -92,37 +98,20 @@ internal object FileManagerSwipeGesture {
                         swipeTracking = false
                         swipeConsumed = false
                         true
-                    } else {
-                        val consumed = swipeConsumed
-                        val isLongPress = !moved && !consumed &&
-                            event.eventTime - downTime >= android.view.ViewConfiguration.getLongPressTimeout()
-                        swipeConsumed = false
-                        if (isLongPress) {
-                            onLongPress()
-                            // The manual long-press path consumes ACTION_UP. Clear the
-                            // pressed state explicitly or recycled/visible rows can stay lit.
-                            row.isPressed = false
-                            row.isSelected = isFileSelected()
-                            row.refreshDrawableState()
-                            row.cancelLongPress()
-                            true
-                        } else consumed
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     if (swipeTracking || swipeConsumed) {
                         row.parent?.requestDisallowInterceptTouchEvent(false)
                         row.background = rowBackground
-                        row.isPressed = false
-                        row.isSelected = isFileSelected()
-                        row.refreshDrawableState()
-                        row.cancelLongPress()
                     }
+                    row.isPressed = false
+                    row.isSelected = isFileSelected()
+                    row.refreshDrawableState()
+                    row.cancelLongPress()
                     swipeTracking = false
-                    moved = true
-                    val consumed = swipeConsumed
                     swipeConsumed = false
-                    consumed
+                    false
                 }
                 else -> swipeTracking
             }
