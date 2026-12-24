@@ -7431,20 +7431,27 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             archives.forEachIndexed { archiveIndex, archive ->
                 val folderName = archive.nameWithoutExtension.ifBlank { "Hasil Ekstrak" }
                 var destination = File(managerDirectory, folderName)
+                var staging: File? = null
                 try {
                     var suffix = 1
                     while (managerPathExists(destination) && suffix < 10000) {
                         destination = File(managerDirectory, "$folderName ($suffix)")
                         suffix++
                     }
-                    if (managerPathExists(destination) || !destination.mkdir())
+                    if (managerPathExists(destination))
                         throw IOException("Folder tujuan gagal dibuat atau nama sudah digunakan.")
+                    staging = File(
+                        managerDirectory,
+                        ".$folderName.eshare-extract-part-${java.util.UUID.randomUUID()}"
+                    )
+                    if (!staging.mkdir())
+                        throw IOException("Folder sementara ekstraksi gagal dibuat.")
                     val zip = if (password.isNotEmpty())
                         net.lingala.zip4j.ZipFile(archive, password.toCharArray())
                     else net.lingala.zip4j.ZipFile(archive)
-                    validateArchiveForExtraction(zip, destination)
+                    validateArchiveForExtraction(zip, staging)
                     zip.setRunInThread(true)
-                    zip.extractAll(destination.absolutePath)
+                    zip.extractAll(staging.absolutePath)
                     val monitor = zip.progressMonitor
                     while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
                         val archivePercent = monitor.percentDone.coerceIn(0, 99)
@@ -7460,6 +7467,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR) {
                         throw IOException(monitor.exception?.message ?: "Ekstraksi arsip gagal.")
                     }
+                    // Publikasikan folder final hanya setelah ekstraksi selesai.
+                    // Files.move tanpa REPLACE_EXISTING melindungi tujuan yang muncul bersamaan.
+                    java.nio.file.Files.move(staging.toPath(), destination.toPath())
+                    staging = null
                     extracted++
                     val completedPercent = (((archiveIndex + 1) * 100L) / archives.size)
                         .toInt().coerceAtMost(99)
@@ -7471,7 +7482,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 } catch (e: Exception) {
                     failed++
                     lastError = e.message ?: e.javaClass.simpleName
-                    deleteManagerFile(destination)
+                    staging?.let { deleteManagerFile(it) }
                     Log.e("eShare-FileManager", "ZIP extraction failed: ${archive.name}", e)
                 }
             }
