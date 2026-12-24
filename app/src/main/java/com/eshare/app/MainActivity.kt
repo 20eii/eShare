@@ -1965,9 +1965,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (::screenHost.isInitialized) {
                     screenHost.findViewWithTag<TextView>("folder-stats-${file.absolutePath}")?.text =
                         EShareFolderStats.text(stats)
-                    if (selectedPaths.contains(file.absolutePath) &&
-                        screenHost.getChildAt(0)?.tag == "eshare-file-manager"
-                    ) showFileManager()
+                    if (selectedPaths.contains(file.absolutePath)) {
+                        refreshManagerSelectionSummary()
+                    }
                 }
             }
         }
@@ -3500,8 +3500,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val selectionTitle = eshareUiLabel("0 dipilih", 17f, Color.WHITE, true)
-        val selectionSubtitle = eshareUiLabel("Pilih file atau folder", 9.5f, Color.parseColor("#1ED39A"))
+        val selectionTitle = eshareUiLabel("0 dipilih", 17f, Color.WHITE, true).apply {
+            tag = "eshare-manager-selection-title"
+        }
+        val selectionSubtitle = eshareUiLabel("Pilih file atau folder", 9.5f, Color.parseColor("#1ED39A")).apply {
+            tag = "eshare-manager-selection-subtitle"
+        }
         selectionTitleWrap.addView(selectionTitle)
         selectionTitleWrap.addView(selectionSubtitle)
         selectionHeader.addView(selectionTitleWrap)
@@ -3963,7 +3967,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     onLongPress = {
                         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                         managerRangeAnchorIndex = -1
-                        selectedManagerFiles.clear()
+                        // Long-press pertama memulai seleksi; berikutnya menambahkan item.
+                        if (!isManagerSelectionMode()) selectedManagerFiles.clear()
                         selectedManagerFiles.add(file)
                         pendingSelectionActions = true
                         pendingSelectionRender = true
@@ -4401,7 +4406,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         onLongPress = {
                             tileFrame.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                             managerRangeAnchorIndex = -1
-                            selectedManagerFiles.clear()
+                            // Long-press pertama memulai seleksi; berikutnya menambahkan item.
+                            if (!isManagerSelectionMode()) selectedManagerFiles.clear()
                             selectedManagerFiles.add(file)
                             pendingSelectionActions = true
                             pendingSelectionRender = true
@@ -4632,6 +4638,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val root = screenHost.getChildAt(0) as? ViewGroup ?: return
         val list = root.findViewWithTag<androidx.recyclerview.widget.RecyclerView>("eshare-manager-list") ?: return
         (list.adapter as? FileManagerAdapter)?.refreshVisibleItems(list)
+    }
+
+    private fun refreshManagerSelectionSummary() {
+        if (!::screenHost.isInitialized) return
+        val selectedItems = selectedManagerFiles.filter { it.exists() }
+        val selectedBytes = selectedItems.sumOf {
+            if (it.isDirectory) EShareFolderStats.cachedSize(it.absolutePath)
+            else it.length().coerceAtLeast(0L)
+        }
+        val selectedEntries = selectedItems.sumOf {
+            if (it.isDirectory) (EShareFolderStats.cached(it.absolutePath)?.first ?: 0)
+            else 1
+        }
+        screenHost.findViewWithTag<TextView>("eshare-manager-selection-title")?.text =
+            "${selectedItems.size} dipilih"
+        screenHost.findViewWithTag<TextView>("eshare-manager-selection-subtitle")?.text =
+            if (selectedItems.isEmpty()) "Pilih file atau folder"
+            else "${String.format(Locale.US, "%,d", selectedEntries).replace(',', '.')} item • ${eshareFormatBytes(selectedBytes)}"
     }
 
     private fun toggleManagerFileSelection(file: File) {
