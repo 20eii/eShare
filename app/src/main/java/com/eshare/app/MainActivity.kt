@@ -7983,15 +7983,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
 
         return try {
-            // Tidak memakai REPLACE_EXISTING: jangan pernah menimpa file pengguna.
-            try {
-                java.nio.file.Files.move(
-                    staging.toPath(), target.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                java.nio.file.Files.move(staging.toPath(), target.toPath())
-            }
+            // Files.move tanpa REPLACE_EXISTING: jika target muncul saat proses
+            // berjalan, operasi gagal dan file pengguna yang sudah ada tetap aman.
+            java.nio.file.Files.move(staging.toPath(), target.toPath())
             managerPathExists(target) && !managerPathExists(staging)
         } catch (_: Exception) {
             deleteManagerFile(staging)
