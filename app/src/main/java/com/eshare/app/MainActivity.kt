@@ -3610,7 +3610,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val renderItems = mutableListOf<FileManagerRenderItem>()
         val list = androidx.recyclerview.widget.RecyclerView(this).apply {
             tag = "eshare-manager-list"
-            isVerticalScrollBarEnabled = true
+            isVerticalScrollBarEnabled = false
             isNestedScrollingEnabled = false
             scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
             layoutManager = if (managerDisplayMode == 0) {
@@ -3627,16 +3627,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             itemAnimator = null
             setHasFixedSize(false)
-            isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             // Daftar tidak menggambar item melewati area padding; bottom bar
             // adalah sibling di bawah RecyclerView, bukan overlay di atasnya.
             clipToPadding = true
             setPadding(0, eshareDp(6), 0, eshareDp(16))
             setBackgroundColor(Color.parseColor("#0D1512"))
-            setItemViewCacheSize(0)
-            recycledViewPool.setMaxRecycledViews(0, 0)
-            recycledViewPool.setMaxRecycledViews(1, 0)
+            // Gunakan cache dan recycled pool default RecyclerView agar scroll grid
+            // tidak terus-menerus membuat holder baru; ukuran span tetap diatur LayoutManager.
             itemAnimator = null
             adapter = FileManagerAdapter(renderItems) { view ->
                 disableManagerItemTransitions(view)
