@@ -4667,6 +4667,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
 
+    private fun selectionIndicatorBackground(selected: Boolean): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            if (selected) setColor(Color.parseColor("#315B48"))
+            else {
+                setColor(Color.TRANSPARENT)
+                setStroke(eshareDp(1), Color.parseColor("#3D5247"))
+            }
+        }
+
     // Ikon outline khusus mode seleksi, digambar dari path agar konsisten di semua versi Android.
     private fun createSelectionIcon(name: String, tint: Int, sizeDp: Int): ImageView {
         val icon = ImageView(this)
