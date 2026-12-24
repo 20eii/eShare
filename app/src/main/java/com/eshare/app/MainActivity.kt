@@ -7263,86 +7263,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val progress = showManagerOperationProgress("Mengompres file", "Menyiapkan arsip ZIP…")
         Thread {
             var error: Exception? = null
-            val staging = File(
-                archive.parentFile,
-                ".${archive.name}.eshare-part-${java.util.UUID.randomUUID()}"
-            )
-            var stagingRegistered = false
             try {
-                if (items.isEmpty()) throw IOException("Tidak ada item untuk dikompres.")
-                if (managerPathExists(archive)) throw IOException("Nama arsip sudah digunakan.")
-                if (!registerManagerStaging(staging))
-                    throw IOException("Jurnal pemulihan arsip sementara gagal disimpan.")
-                stagingRegistered = true
-                val zip = if (password.isNotEmpty())
-                    net.lingala.zip4j.ZipFile(staging, password.toCharArray())
-                else net.lingala.zip4j.ZipFile(staging)
-                // Zip4j menjalankan setiap entri di worker agar ProgressMonitor
-                // dapat melaporkan persentase nyata selama kompresi berlangsung.
-                zip.setRunInThread(true)
-                items.forEachIndexed { index, source ->
-                    if (!source.exists() || !source.canRead()) throw IOException("Sumber tidak bisa dibaca: ${source.name}")
-                    val sourcePath = source.canonicalPath
-                    val archivePath = archive.canonicalPath
-                    if (sourcePath == archivePath ||
-                        archivePath.startsWith(sourcePath + File.separator)) {
-                        throw IOException("Arsip tidak boleh dibuat di dalam sumber yang sedang dikompres.")
-                    }
-                    // Parameter baru untuk setiap item agar nama/opsi satu entri
-                    // tidak bocor ke entri berikutnya.
-                    val parameters = net.lingala.zip4j.model.ZipParameters().apply {
-                        compressionMethod = if (level == 0)
-                            net.lingala.zip4j.model.enums.CompressionMethod.STORE
-                        else net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE
-                        compressionLevel = when (level) {
-                            1 -> net.lingala.zip4j.model.enums.CompressionLevel.FAST
-                            2 -> net.lingala.zip4j.model.enums.CompressionLevel.NORMAL
-                            else -> net.lingala.zip4j.model.enums.CompressionLevel.MAXIMUM
-                        }
-                        if (password.isNotEmpty()) {
-                            isEncryptFiles = true
-                            encryptionMethod = net.lingala.zip4j.model.enums.EncryptionMethod.AES
-                            aesKeyStrength = net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256
-                        }
-                    }
-                    if (source.isDirectory) zip.addFolder(source, parameters)
-                    else {
-                        parameters.fileNameInZip = source.name
-                        zip.addFile(source, parameters)
-                    }
-                    val monitor = zip.progressMonitor
-                    while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
-                        val itemPercent = monitor.percentDone.coerceIn(0, 99)
-                        val overallPercent = ((index * 100L + itemPercent) / items.size).toInt().coerceIn(0, 99)
-                        updateManagerOperationProgress(
-                            progress,
-                            overallPercent,
-                            "Mengompres ${source.name} • ${itemPercent}%"
-                        )
-                        Thread.sleep(100L)
-                    }
-                    if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR) {
-                        throw IOException(monitor.exception?.message ?: "Kompresi arsip gagal.")
-                    }
-                    updateManagerOperationProgress(
-                        progress,
-                        (((index + 1) * 100L) / items.size).toInt().coerceAtMost(99),
-                        "Selesai: ${source.name}"
-                    )
+                EShareArchiveOperations.compress(
+                    items = items,
+                    archive = archive,
+                    password = password,
+                    level = level,
+                    registerStaging = ::registerManagerStaging,
+                    unregisterStaging = ::unregisterManagerStaging,
+                    deleteStaging = ::deleteManagerFile,
+                    pathExists = ::managerPathExists
+                ) { percent, detail ->
+                    updateManagerOperationProgress(progress, percent, detail)
                 }
-                if (!staging.isFile || staging.length() <= 0L)
-                    throw IOException("Arsip sementara kosong atau tidak terbentuk.")
-                // Terbitkan arsip final hanya setelah seluruh kompresi selesai.
-                // Files.move tanpa REPLACE_EXISTING melindungi file yang muncul bersamaan.
-                java.nio.file.Files.move(staging.toPath(), archive.toPath())
-                unregisterManagerStaging(staging)
-                stagingRegistered = false
             } catch (e: Exception) {
                 error = e
-                if (deleteManagerFile(staging) && stagingRegistered) {
-                    unregisterManagerStaging(staging)
-                    stagingRegistered = false
-                }
             }
             runOnUiThread {
                 finishManagerOperationProgress(progress, error == null) {
@@ -7358,7 +7293,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }.start()
     }
-
     private fun extractManagerArchives(items: List<File>) {
         val archives = items.filter {
             it.isFile && (it.extension.equals("zip", true) || it.extension.equals("apk", true))
@@ -7392,119 +7326,29 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun runArchiveExtraction(archives: List<File>, password: String) {
         val progress = showManagerOperationProgress("Mengekstrak arsip", "Memeriksa dan mengekstrak file…")
         Thread {
-            var extracted = 0
-            var failed = 0
-            var lastError = ""
-            archives.forEachIndexed { archiveIndex, archive ->
-                val folderName = archive.nameWithoutExtension.ifBlank { "Hasil Ekstrak" }
-                var destination = File(managerDirectory, folderName)
-                var staging: File? = null
-                try {
-                    var suffix = 1
-                    while (managerPathExists(destination) && suffix < 10000) {
-                        destination = File(managerDirectory, "$folderName ($suffix)")
-                        suffix++
-                    }
-                    if (managerPathExists(destination))
-                        throw IOException("Folder tujuan gagal dibuat atau nama sudah digunakan.")
-                    val stagingFolder = File(
-                        managerDirectory,
-                        ".$folderName.eshare-extract-part-${java.util.UUID.randomUUID()}"
-                    )
-                    staging = stagingFolder
-                    if (!registerManagerStaging(stagingFolder))
-                        throw IOException("Jurnal pemulihan folder sementara gagal disimpan.")
-                    if (!stagingFolder.mkdir()) {
-                        unregisterManagerStaging(stagingFolder)
-                        throw IOException("Folder sementara ekstraksi gagal dibuat.")
-                    }
-                    val zip = if (password.isNotEmpty())
-                        net.lingala.zip4j.ZipFile(archive, password.toCharArray())
-                    else net.lingala.zip4j.ZipFile(archive)
-                    EShareArchiveValidator.validate(zip, staging)
-                    zip.setRunInThread(true)
-                    zip.extractAll(staging.absolutePath)
-                    val monitor = zip.progressMonitor
-                    while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
-                        val archivePercent = monitor.percentDone.coerceIn(0, 99)
-                        val overallPercent = ((archiveIndex * 100L + archivePercent) / archives.size)
-                            .toInt().coerceIn(0, 99)
-                        updateManagerOperationProgress(
-                            progress,
-                            overallPercent,
-                            "Mengekstrak ${archive.name} • ${archivePercent}%"
-                        )
-                        Thread.sleep(100L)
-                    }
-                    if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR) {
-                        throw IOException(monitor.exception?.message ?: "Ekstraksi arsip gagal.")
-                    }
-                    // Publikasikan folder final hanya setelah ekstraksi selesai.
-                    // Files.move tanpa REPLACE_EXISTING melindungi tujuan yang muncul bersamaan.
-                    val completedStaging = staging
-                        ?: throw IOException("Folder sementara ekstraksi tidak tersedia.")
-                    java.nio.file.Files.move(completedStaging.toPath(), destination.toPath())
-                    staging = null
-                    unregisterManagerStaging(completedStaging)
-                    extracted++
-                    val completedPercent = (((archiveIndex + 1) * 100L) / archives.size)
-                        .toInt().coerceAtMost(99)
-                    updateManagerOperationProgress(
-                        progress,
-                        completedPercent,
-                        "Selesai: ${archive.name}"
-                    )
-                } catch (e: Exception) {
-                    failed++
-                    lastError = e.message ?: e.javaClass.simpleName
-                    staging?.let { if (deleteManagerFile(it)) unregisterManagerStaging(it) }
-                    Log.e("eShare-FileManager", "ZIP extraction failed: ${archive.name}", e)
-                }
+            val result = EShareArchiveOperations.extract(
+                archives = archives,
+                destinationRoot = managerDirectory,
+                password = password,
+                registerStaging = ::registerManagerStaging,
+                unregisterStaging = ::unregisterManagerStaging,
+                deleteStaging = ::deleteManagerFile,
+                pathExists = ::managerPathExists
+            ) { percent, detail ->
+                updateManagerOperationProgress(progress, percent, detail)
             }
             runOnUiThread {
-                finishManagerOperationProgress(progress, failed == 0) {
+                finishManagerOperationProgress(progress, result.failed == 0) {
                     selectedManagerFiles.clear()
                     managerRangeAnchorIndex = -1
-                    val summary = if (failed == 0) "$extracted arsip berhasil diekstrak."
-                        else "$extracted arsip berhasil, $failed gagal. ${lastError.take(120)}"
+                    val summary = if (result.failed == 0) "${result.extracted} arsip berhasil diekstrak."
+                        else "${result.extracted} arsip berhasil, ${result.failed} gagal. ${result.lastError.take(120)}"
                     setStatus(summary)
                     showFileManager()
                 }
             }
         }.start()
     }
-
-    private fun showRenameDialog(file: File) {
-        val nameInput = eshareInput("Nama baru").apply {
-            setText(file.name)
-            setSelection(text.length)
-            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50))
-        }
-        val wrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(eshareDp(20), eshareDp(8), eshareDp(20), 0)
-            addView(nameInput)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Ganti nama")
-            .setView(wrapper)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Simpan") { _, _ ->
-                val name = nameInput.text.toString().trim()
-                if (name.isBlank() || name == "." || name == ".." || name.contains(File.separator)) {
-                    setStatus("Nama tidak valid.")
-                } else {
-                    val target = File(file.parentFile, name)
-                    if (target.exists()) setStatus("Nama tersebut sudah digunakan.")
-                    else if (file.renameTo(target)) {
-                        invalidateManagerIndexes()
-                        selectedManagerFiles.remove(file)
-                        showFileManager()
-                    } else setStatus("Gagal mengganti nama. Periksa izin penyimpanan.")
-                }
-            }.show()
-    }
-
     private data class ManagerProgressUi(
         val dialog: android.app.Dialog, val ring: EShareOrbitRingView,
         val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
