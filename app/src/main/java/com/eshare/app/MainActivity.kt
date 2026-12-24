@@ -3663,7 +3663,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 // IME sudah mencakup area bawah saat keyboard tampil pada perangkat
                 // modern; gunakan nilai terbesar agar navigation bar tidak dihitung dua kali.
                 val systemBottom = maxOf(navigationBottom, imeBottom)
-                if (BuildConfig.DEBUG) {
+                if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                     Log.d(
                         "FM_INSET",
                         "nav=$navigationBottom ime=$imeBottom max=$systemBottom decorFits=false"
