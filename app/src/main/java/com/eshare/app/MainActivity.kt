@@ -7869,16 +7869,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun cleanupStaleManagerSendArchives() {
-        // ZIP di cache hanya dibuat oleh fitur kirim folder. Antrean URI tidak
-        // dipulihkan setelah proses aplikasi mati, jadi arsip lama tidak lagi
-        // bisa dipakai untuk retry dan aman dibersihkan setelah masa tenggang.
+        // Jangan hapus ZIP yang masih direferensikan antrean kirim tersimpan.
+        // Antrean file:// dipulihkan saat onCreate sebelum pembersihan dijalankan.
+        val queuedPaths = selectedUris.asSequence()
+            .filter { it.scheme == "file" }
+            .mapNotNull { it.path?.let { path -> runCatching { File(path).canonicalPath }.getOrNull() } }
+            .toSet()
         val directory = File(cacheDir, "manager-send")
         if (!directory.isDirectory) return
         val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
         directory.listFiles()?.forEach { file ->
+            val canonicalPath = runCatching { file.canonicalPath }.getOrNull()
             if (file.isFile && file.name.startsWith("eShare-folder-") &&
                 file.extension.equals("zip", ignoreCase = true) &&
-                file.lastModified() in 1L until cutoff) {
+                file.lastModified() in 1L until cutoff &&
+                canonicalPath != null && canonicalPath !in queuedPaths) {
                 runCatching { file.delete() }
             }
         }
