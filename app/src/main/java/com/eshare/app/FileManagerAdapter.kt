@@ -12,18 +12,14 @@ import androidx.recyclerview.widget.RecyclerView
  * owns only holder lifecycle and preserves GridLayoutManager's measured width.
  */
 internal class FileManagerAdapter(
-    private val items: List<Triple<Long, Boolean, () -> View>>,
+    private val items: List<FileManagerRenderItem>,
     private val prepareItemView: (View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-
-    init {
-        setHasStableIds(false)
-    }
 
     override fun getItemCount(): Int = items.size
 
     override fun getItemViewType(position: Int): Int =
-        if (items[position].second) TYPE_FULL_SPAN else TYPE_FILE_ITEM
+        if (items[position].fullSpan) TYPE_FULL_SPAN else TYPE_FILE_ITEM
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val holder = FrameLayout(parent.context).apply {
@@ -42,9 +38,9 @@ internal class FileManagerAdapter(
         frame.animate().cancel()
         frame.clearAnimation()
         frame.removeAllViews()
-        frame.tag = item.first.toString()
+        frame.tag = item.key.toString()
 
-        val content = item.third()
+        val content = item.createView()
         prepareItemView(content)
 
         val contentParams = content.layoutParams as? FrameLayout.LayoutParams
