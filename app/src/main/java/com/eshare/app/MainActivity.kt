@@ -3148,6 +3148,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             clipChildren = false
             clipToPadding = false
             setPadding(eshareDp(2), eshareDp(2), eshareDp(22), eshareDp(2))
+            setOnScrollChangeListener { _, scrollX, _, _, _ ->
+                managerChipScrollX = scrollX
+            }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(6) }
         }
         fun addChip(container: LinearLayout, label: String, active: Boolean, onClick: () -> Unit) {
@@ -3214,6 +3217,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             )
             categories.forEach { (label, category) ->
                 addChip(categoryChips, label, managerQuickFilter == category) {
+                    managerChipScrollX = categoryChipsScroll.scrollX
                     managerQuickFilter = category
                     managerDirectory = storageRoot
                     managerSearchQuery = ""
@@ -3227,7 +3231,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(categoryChipsScroll)
             selectionHiddenViews.add(categoryChipsScroll)
             normalHeaderCollapseViews.add(categoryChipsScroll)
-            revealActiveChip(categoryChipsScroll, categoryChips)
+            categoryChipsScroll.post {
+                val maxScroll = (categoryChips.width - categoryChipsScroll.width +
+                    categoryChipsScroll.paddingLeft + categoryChipsScroll.paddingRight).coerceAtLeast(0)
+                categoryChipsScroll.scrollTo(managerChipScrollX.coerceIn(0, maxScroll), 0)
+                revealActiveChip(categoryChipsScroll, categoryChips)
+            }
 
             // Ringkasan kapasitas penyimpanan internal, selalu dihitung dari volume perangkat.
             val storageStats = runCatching { StatFs(storageRoot.absolutePath) }.getOrNull()
@@ -3793,6 +3802,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
 
         fun renderList() {
+            // Ambil anchor langsung dari LayoutManager sebelum dataset disentuh.
+            // Ini mencegah posisi lama/stale mengirim pengguna kembali ke item pertama.
+            (list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)?.let { manager ->
+                val firstVisible = manager.findFirstVisibleItemPosition()
+                if (firstVisible != androidx.recyclerview.widget.RecyclerView.NO_POSITION) {
+                    managerScrollPosition = firstVisible.coerceAtLeast(0)
+                    managerScrollOffset = manager.findViewByPosition(firstVisible)?.top ?: managerScrollOffset
+                    managerScrollAnchorKey = manager.findViewByPosition(firstVisible)?.tag as? String
+                        ?: renderItems.getOrNull(firstVisible)?.key?.toString()
+                        ?: managerScrollAnchorKey
+                }
+            }
             // Rebuild satu-satunya container daftar secara sinkron; jangan biarkan
             // child lama atau transition tertinggal saat filter/pencarian berubah.
             renderItems.clear()
@@ -3933,7 +3954,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
                         if (selectedManagerFiles.isEmpty()) { sendSelectionMode = false; showFileManager() }
-                        else { renderList(); updateBottomBar() }
+                        else {
+                            (list.adapter as? FileManagerAdapter)?.refreshItems()
+                            updateBottomBar()
+                        }
                     } else if (file.isDirectory) {
                         navigateTo(file)
                     } else {
@@ -3964,7 +3988,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     isFileSelected = { selectedManagerFiles.contains(file) },
                     onSelectRange = { selectManagerRange(index, visibleEntries) },
                     onSelectionChanged = {
-                        renderList()
+                        (list.adapter as? FileManagerAdapter)?.refreshItems()
                         updateBottomBar()
                     }
                 )
@@ -3989,7 +4013,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         setOnClickListener {
                             toggleManagerFileSelection(file)
                             if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
-                            else { renderList(); updateBottomBar() }
+                            else {
+                            (list.adapter as? FileManagerAdapter)?.refreshItems()
+                            updateBottomBar()
+                        }
                         }
                     })
                 } else {
@@ -4362,7 +4389,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             // Jangan rebuild/rebind RecyclerView di tengah dispatch tap.
                             tileFrame.post {
                                 if (selectedManagerFiles.isEmpty() && !sendSelectionMode) showFileManager()
-                                else { renderList(); updateBottomBar() }
+                                else {
+                            (list.adapter as? FileManagerAdapter)?.refreshItems()
+                            updateBottomBar()
+                        }
                             }
                         } else if (file.isDirectory) {
                             navigateTo(file)
@@ -6922,17 +6952,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun updateManagerOperationProgress(ui: ManagerProgressUi, percentValue: Int, message: String) {
         val safePercent = percentValue.coerceIn(0, 100)
         runOnUiThread {
-            if (!ui.dialog.isShowing) return@runOnUiThread
+            if (!ui.dialog.isShowing || activeManagerProgressUi !== ui) return@runOnUiThread
             ui.detail.text = message
+            // Copy streams can emit dozens of 64 KB callbacks per second. Restarting
+            // an animator for every chunk cancels it before the number visibly moves.
+            // Apply the measured percentage directly so progress remains observable.
             managerOperationAnimator?.cancel()
-            managerOperationAnimator = ValueAnimator.ofInt(ui.ring.progressValue, safePercent).apply {
-                duration = 180L; interpolator = DecelerateInterpolator()
-                addUpdateListener { animation ->
-                    val value = animation.animatedValue as Int
-                    ui.ring.progressValue = value; ui.percent.text = "$value%"
-                }
-                start()
-            }
+            managerOperationAnimator = null
+            ui.ring.progressValue = safePercent
+            ui.percent.text = "$safePercent%"
         }
     }
 
@@ -7131,18 +7159,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
             runOnUiThread {
-                finishManagerOperationProgress(ui, failed == 0)
-                managerClipboard = emptyList()
-                managerClipboardMove = false
-                selectedManagerFiles.clear()
-                invalidateManagerIndexes()
-                val message = when {
-                    failed == 0 -> "Operasi file selesai."
-                    preservedCopies > 0 -> "$failed item gagal dipindahkan; salinan cadangan dipertahankan di tujuan ($preservedCopies item). Periksa sumber dan tujuan."
-                    else -> "$failed item gagal diproses."
+                finishManagerOperationProgress(ui, failed == 0) {
+                    managerClipboard = emptyList()
+                    managerClipboardMove = false
+                    selectedManagerFiles.clear()
+                    invalidateManagerIndexes()
+                    val message = when {
+                        failed == 0 -> "Operasi file selesai."
+                        preservedCopies > 0 -> "$failed item gagal dipindahkan; salinan cadangan dipertahankan di tujuan ($preservedCopies item). Periksa sumber dan tujuan."
+                        else -> "$failed item gagal diproses."
+                    }
+                    setStatus(message)
+                    showFileManager()
                 }
-                setStatus(message)
-                showFileManager()
             }
         }.start()
     }
