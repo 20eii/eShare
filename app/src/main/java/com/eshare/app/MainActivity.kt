@@ -4142,7 +4142,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     isFocusable = false
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     contentDescription = if (isSelected) "Terpilih" else "Belum dipilih"
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(23), eshareDp(23)).apply {
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(21), eshareDp(21)).apply {
                         marginEnd = eshareDp(10)
                     }
                     if (isSelected) addView(createSelectionIcon("check", Color.WHITE, 16), FrameLayout.LayoutParams(-1, -1))
@@ -6781,7 +6781,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         activeManagerSelectionDialog = dialog
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(eshareDp(18), eshareDp(10), eshareDp(18), eshareDp(18))
+            setPadding(eshareDp(16), eshareDp(8), eshareDp(16), eshareDp(10))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#111D17"))
                 cornerRadius = eshareDp(24).toFloat()
@@ -6792,17 +6792,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             background = eshareRounded(Color.parseColor("#597267"), 4)
             layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(4)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = eshareDp(14)
+                bottomMargin = eshareDp(10)
             }
         })
-        panel.addView(eshareUiLabel("${selected.size} item dipilih", 15f, Color.WHITE, true))
+        panel.addView(eshareUiLabel("${selected.size} item dipilih", 14f, Color.WHITE, true))
         panel.addView(eshareUiLabel(
             single?.name ?: "Pilih tindakan untuk item yang dipilih",
             10.5f, Color.parseColor("#8FA69B")
         ).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(4); bottomMargin = eshareDp(14) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(3); bottomMargin = eshareDp(9) }
         })
         val gridScroll = ScrollView(this).apply {
             isFillViewport = false
@@ -6815,17 +6815,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(6) }
             }
             rowActions.forEach { (label, icon, action) ->
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setPadding(eshareDp(4), eshareDp(12), eshareDp(4), eshareDp(10))
+                    setPadding(eshareDp(4), eshareDp(8), eshareDp(4), eshareDp(8))
                     background = eshareRounded(Color.parseColor("#14231B"), 14, Color.parseColor("#3D10D98A"))
                     isClickable = true
                     isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(0, eshareDp(82), 1f).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, eshareDp(70), 1f).apply {
                         marginStart = eshareDp(3)
                         marginEnd = eshareDp(3)
                     }
@@ -6837,7 +6837,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     addView(eshareUiLabel(label, 10f, Color.parseColor("#D9E7DE"), true).apply {
                         gravity = Gravity.CENTER
                         maxLines = 2
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5) }
                     })
                     setOnClickListener {
                         managerContextSheetVisible = false
@@ -6854,9 +6854,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         panel.addView(gridScroll)
         // Sheet mengikuti jumlah baris tindakan; batasi tinggi agar tidak menjadi
         // kartu kosong besar yang menutupi sebagian besar layar.
-        val desiredSheetHeight = eshareDp(104 + rows.size * 90)
-        val maxSheetHeight = (resources.displayMetrics.heightPixels * 0.54f).toInt()
-        val sheetHeight = minOf(desiredSheetHeight, maxSheetHeight).coerceAtLeast(eshareDp(220))
+        val desiredSheetHeight = eshareDp(86 + rows.size * 76)
+        val maxSheetHeight = (resources.displayMetrics.heightPixels * 0.47f).toInt()
+        val sheetHeight = minOf(desiredSheetHeight, maxSheetHeight).coerceAtLeast(eshareDp(190))
         panel.layoutParams = ViewGroup.LayoutParams(-1, sheetHeight)
         dialog.setContentView(panel)
         dialog.setOnDismissListener {
