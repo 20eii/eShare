@@ -3188,23 +3188,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         })
         heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         header.addView(heading)
-        header.addView(TextView(this).apply {
-            text = "TES"
-            textSize = 10.5f
-            setTextColor(Color.parseColor("#5FE3B8"))
-            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(eshareDp(11), 0, eshareDp(11), 0)
-            background = eshareRounded(Color.parseColor("#1A1ED39A"), 18, Color.parseColor("#397755"))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Buka checklist tes File Manager"
-            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(38)).apply { marginEnd = eshareDp(8) }
-            setOnClickListener {
-                EShareDiagnosticLog.record("file-manager-test", "Opened in-app File Manager test checklist")
-                FileManagerTestLog.show(this@MainActivity)
-            }
-        })
         header.addView(ImageView(this).apply {
             setImageResource(R.drawable.eshare_ic_search)
             setColorFilter(if (managerSearchVisible || managerSearchQuery.isNotBlank()) accent else Color.WHITE)
