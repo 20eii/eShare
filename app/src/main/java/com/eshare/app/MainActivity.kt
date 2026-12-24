@@ -7635,7 +7635,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun persistSharingHistory() {        val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
+    private fun persistSharingHistory() {
+        val cutoff = System.currentTimeMillis() - SHARING_HISTORY_RETENTION_MS
         val history = org.json.JSONArray()
         synchronized(receivedFiles) {
             receivedFiles.removeAll { it.timestamp < cutoff }
@@ -7709,15 +7710,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun openReceivedFile(item: EShareReceivedFile) {
-        if (item.uri == null) {
-            setStatus("File tidak dapat dibuka dari riwayat setelah perangkat terputus.")
+        if (item.outgoing) {
+            setStatus("File ini dikirim dari perangkat Anda. Buka file aslinya melalui File Manager.")
             return
         }
-        val target = File(
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "eShare"),
-            item.name
+        if (item.status != "Selesai") {
+            setStatus("File belum tersimpan dengan lengkap dan tidak dapat dibuka dari riwayat.")
+            return
+        }
+        // URI MediaStore bersifat sementara untuk sesi penerimaan. Riwayat tetap
+        // dapat membuka file melalui lokasi Download/eShare setelah peer terputus.
+        val receiveDirectory = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "eShare"
         )
-        if (!target.isFile || !target.canRead()) {
+        val safeName = File(item.name).name
+        val target = File(receiveDirectory, safeName)
+        if (target.canonicalFile.parentFile != receiveDirectory.canonicalFile ||
+            !target.isFile || !target.canRead()) {
             setStatus("File tidak ditemukan di Download/eShare. Buka File Manager eShare untuk memeriksa penyimpanan.")
             openFileManager()
             return
@@ -7986,8 +7996,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         detailLine("Ke", displaySharingDeviceName(item.recipientName))
         detailLine("Waktu transfer", date)
         val builder = AlertDialog.Builder(this).setTitle(item.name).setView(ScrollView(this).apply { addView(details) })
-        if (item.uri != null) builder.setNegativeButton("Tutup", null).setPositiveButton("Buka file") { _, _ -> openReceivedFile(item) }
-        else builder.setPositiveButton("Tutup", null)
+        if (!item.outgoing && item.status == "Selesai") {
+            builder.setNegativeButton("Tutup", null)
+                .setPositiveButton("Buka file") { _, _ -> openReceivedFile(item) }
+        } else {
+            builder.setPositiveButton("Tutup", null)
+        }
         builder.show()
     }
 
