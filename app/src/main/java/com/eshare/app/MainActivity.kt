@@ -8411,7 +8411,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         runOnUiThread { showSharingAreaPage() }
     }
 
-    private fun createSessionListener(): SharingSession.Listener =
+    private fun createSessionListener(expectedJoinGeneration: Long? = null): SharingSession.Listener =
         object : SharingSession.Listener {
             override fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) {
                 if (receiving) {
@@ -8453,6 +8453,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
 
             override fun onConnected(session: SharingSession) {
+                // A handshake can finish after the user has started/cancelled another
+                // join attempt. Never let that stale socket replace the active session.
+                if (!receiving && expectedJoinGeneration != null &&
+                    expectedJoinGeneration != joinAttemptGeneration) {
+                    EShareDiagnosticLog.record(
+                        "session",
+                        "Ignoring stale connection callback generation=$expectedJoinGeneration current=$joinAttemptGeneration"
+                    )
+                    return
+                }
                 if (receiving) {
                     hostSessions.add(session)
                     val joinedName = session.remotePeerName.ifBlank { "Perangkat" }
@@ -9275,7 +9285,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             try {
                                 setStatus("Membuka sesi Sharing Area ke $candidateIp...")
                                 session = SharingSession.join(
-                                    network, candidateIp, PORT, createSessionListener(),
+                                    network, candidateIp, PORT, createSessionListener(attemptGeneration),
                                     localDeviceLabel
                                 )
                                 scannedIp = candidateIp
