@@ -8314,7 +8314,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 selectedUris.clear()
                 selectedManagerFiles.clear()
                 autoSendAfterInitialJoin = false
-                sending = false
+                // Jangan lepaskan kunci transfer saat worker masih menangani socket
+                // yang terputus. Worker sendiri membersihkan sending di blok finally.
+                if (activeSendSession == null) sending = false
                 if (suppressDisconnectPopup || isFinishing || isDestroyed) return
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
