@@ -2971,13 +2971,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         var fmImeInsetPx = 0
         var fmRootInsetCallback = false
         var fmListInsetCallback = false
+        var fmRootHeightPx = 0
+        var fmListHeightPx = 0
+        var fmListBottomPx = 0
+        var fmRootTopPaddingPx = 0
+        var fmListBottomPaddingPx = 0
         var fmInsetDebugView: TextView? = null
         fun updateFmInsetDebugView() {
             fmInsetDebugView?.text =
                 "DIAG INSET root=" + (if (fmRootInsetCallback) "OK" else "BELUM") +
                 " status=$fmStatusInsetPx px  list=" +
                 (if (fmListInsetCallback) "OK" else "BELUM") +
-                " nav=$fmNavigationInsetPx px ime=$fmImeInsetPx px"
+                " nav=$fmNavigationInsetPx px ime=$fmImeInsetPx px\n" +
+                "rootH=$fmRootHeightPx topPad=$fmRootTopPaddingPx " +
+                "listH=$fmListHeightPx bottom=$fmListBottomPx listPadB=$fmListBottomPaddingPx"
         }
 
         var pillHeaderForTouch: View? = null
@@ -4485,6 +4492,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             if (root.isAttachedToWindow) {
                 ViewCompat.requestApplyInsets(root)
                 ViewCompat.requestApplyInsets(list)
+                list.post {
+                    fmRootHeightPx = root.height
+                    fmListHeightPx = list.height
+                    fmListBottomPx = list.bottom
+                    fmRootTopPaddingPx = root.paddingTop
+                    fmListBottomPaddingPx = list.paddingBottom
+                    updateFmInsetDebugView()
+                }
             }
         }
         if (!sendSelectionMode) {
