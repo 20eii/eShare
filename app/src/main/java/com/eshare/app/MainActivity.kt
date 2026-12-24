@@ -7807,21 +7807,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun cleanupStaleManagerShareArchives() {
-        // FileProvider dapat dipakai aplikasi tujuan setelah chooser dibuka;
-        // karena itu arsip Bagikan dibersihkan hanya setelah masa tenggang.
-        val directory = File(cacheDir, "manager-share")
-        if (!directory.isDirectory) return
-        val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
-        directory.listFiles()?.forEach { file ->
-            if (file.isFile && file.name.startsWith("eShare-share-") &&
-                file.extension.equals("zip", ignoreCase = true) &&
-                file.lastModified() in 1L until cutoff) {
-                runCatching { file.delete() }
-            }
-        }
-        if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
-            runCatching { directory.delete() }
-        }
+        EShareArchiveCacheCleanup.cleanupShareArchives(cacheDir)
     }
 
     private fun cleanupStaleManagerSendArchives() {
