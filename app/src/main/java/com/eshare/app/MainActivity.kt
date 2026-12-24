@@ -197,13 +197,28 @@ class MainActivity : ComponentActivity() {
 
     private val selectedUris = mutableListOf<Uri>()
     private val receivedTransferIdsLock = Any()
+    private val receivedTransferIdsInFlight = mutableSetOf<String>()
 
     private fun receivedTransferKey(batchId: String, fileIndex: Int): String =
         "$batchId:$fileIndex".take(256)
 
-    private fun isReceivedTransferComplete(key: String): Boolean =
-        getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
-            .getStringSet("completed", emptySet()).orEmpty().contains(key)
+    // Atomic claim: completed=true, in-flight=null, newly claimed=false.
+    // The same lock protects the persistent completion ledger and active claims.
+    private fun claimIncomingTransfer(key: String): Boolean? {
+        return synchronized(receivedTransferIdsLock) {
+            val completed = getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
+                .getStringSet("completed", emptySet()).orEmpty()
+            if (completed.contains(key)) true
+            else if (!receivedTransferIdsInFlight.add(key)) null
+            else false
+        }
+    }
+
+    private fun releaseIncomingTransfer(key: String) {
+        synchronized(receivedTransferIdsLock) {
+            receivedTransferIdsInFlight.remove(key)
+        }
+    }
 
     private fun markReceivedTransferComplete(key: String): Boolean {
         return synchronized(receivedTransferIdsLock) {
@@ -8450,50 +8465,63 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val targetId = session.incomingTargetPeerId
                 val fileIndex = session.incomingFileIndex
                 val transferKey = receivedTransferKey(session.incomingBatchId, fileIndex)
-                if (isReceivedTransferComplete(transferKey)) {
-                    drainIncomingPayload(input, size)
-                    EShareDiagnosticLog.record("receive", "Duplicate file payload skipped id=$transferKey")
-                    return
+                when (claimIncomingTransfer(transferKey)) {
+                    true -> {
+                        drainIncomingPayload(input, size)
+                        EShareDiagnosticLog.record("receive", "Duplicate completed file skipped id=$transferKey")
+                        return
+                    }
+                    null -> {
+                        // Consume this frame before failing the batch so the socket stays aligned.
+                        drainIncomingPayload(input, size)
+                        EShareDiagnosticLog.record("receive", "Concurrent duplicate file rejected id=$transferKey")
+                        throw IOException("File yang sama sedang diproses. Coba ulang setelah proses pertama selesai.")
+                    }
+                    false -> Unit
                 }
-                if (receiving && targetId != "host") {
-                    var remaining = size
-                    try {
-                        val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
-                            ?: throw IOException("Perangkat tujuan sudah terputus.")
-                        target.sendBatch(listOf(SharingSession.OutgoingFile(name, mime, size) { output ->
+                try {
+                    if (receiving && targetId != "host") {
+                        var remaining = size
+                        try {
+                            val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
+                                ?: throw IOException("Perangkat tujuan sudah terputus.")
+                            target.sendBatch(listOf(SharingSession.OutgoingFile(name, mime, size) { output ->
+                                val buffer = ByteArray(BUFFER_SIZE)
+                                while (remaining > 0L) {
+                                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                    if (read < 0) throw EOFException("Koneksi pengirim putus saat relay $name")
+                                    if (read == 0) continue
+                                    remaining -= read
+                                    output.write(buffer, 0, read)
+                                }
+                            }), senderName = session.incomingSenderName,
+                                recipientName = target.remotePeerName,
+                                transferTimestamp = session.incomingTransferTimestamp,
+                                batchId = "$transferKey:relay")
+                            if (!markReceivedTransferComplete(transferKey)) {
+                                throw IOException(
+                                    "File sudah diteruskan, tetapi penanda deduplikasi relay gagal disimpan."
+                                )
+                            }
+                        } catch (e: Exception) {
                             val buffer = ByteArray(BUFFER_SIZE)
                             while (remaining > 0L) {
                                 val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                                 if (read < 0) throw EOFException("Koneksi pengirim putus saat relay $name")
                                 if (read == 0) continue
                                 remaining -= read
-                                output.write(buffer, 0, read)
                             }
-                        }), senderName = session.incomingSenderName,
-                            recipientName = target.remotePeerName,
-                            transferTimestamp = session.incomingTransferTimestamp,
-                            batchId = "$transferKey:relay")
-                        if (!markReceivedTransferComplete(transferKey)) {
-                            throw IOException(
-                                "File sudah diteruskan, tetapi penanda deduplikasi relay gagal disimpan."
+                            throw SharingSession.TargetRouteException(
+                                "Penerima terputus atau gagal menerima. File tidak dialihkan ke perangkat lain."
                             )
                         }
-                    } catch (e: Exception) {
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        while (remaining > 0L) {
-                            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                            if (read < 0) throw EOFException("Koneksi pengirim putus saat relay $name")
-                            if (read == 0) continue
-                            remaining -= read
-                        }
-                        throw SharingSession.TargetRouteException(
-                            "Penerima terputus atau gagal menerima. File tidak dialihkan ke perangkat lain."
-                        )
+                        return
                     }
-                    return
+                    receiveIncomingFileLocally(name, mime, size, input, session.incomingSenderName,
+                        session.incomingRecipientName, session.incomingTransferTimestamp, transferKey)
+                } finally {
+                    releaseIncomingTransfer(transferKey)
                 }
-                receiveIncomingFileLocally(name, mime, size, input, session.incomingSenderName,
-                    session.incomingRecipientName, session.incomingTransferTimestamp, transferKey)
             }
 
             override fun onIncomingFile(
