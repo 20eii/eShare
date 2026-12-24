@@ -181,6 +181,11 @@ class MainActivity : ComponentActivity() {
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     // Serializes name-check + MediaStore insert across concurrent peer sessions.
     private val receiveNameLock = Any()
+    // URI MediaStore yang masih pending dicatat agar dapat dipulihkan setelah proses mati.
+    private val pendingReceiveUriLock = Any()
+    private val pendingReceiveUriPrefs by lazy(LazyThreadSafetyMode.NONE) {
+        getSharedPreferences("eshare_pending_receive_cleanup", Context.MODE_PRIVATE)
+    }
     private val sharingMembers = java.util.concurrent.CopyOnWriteArrayList<SharingSession.PeerInfo>()
     @Volatile private var suppressDisconnectPopup = false
     @Volatile private var lastConnectedHostName: String = "Perangkat host"
@@ -672,6 +677,7 @@ class MainActivity : ComponentActivity() {
         cleanupStaleManagerSendArchives()
         cleanupStaleManagerShareArchives()
         EShareDiagnosticLog.initialize(applicationContext)
+        cleanupInterruptedPendingReceives()
         setContentView(buildUi())
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -9036,6 +9042,62 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
+    private fun rememberPendingReceiveUri(uri: Uri) {
+        synchronized(pendingReceiveUriLock) {
+            val saved = pendingReceiveUriPrefs.getStringSet("uris", emptySet()).orEmpty().toMutableSet()
+            saved.add(uri.toString())
+            if (!pendingReceiveUriPrefs.edit().putStringSet("uris", saved).commit()) {
+                throw IOException("Tidak bisa mencatat pemulihan file sementara.")
+            }
+        }
+    }
+
+    private fun forgetPendingReceiveUri(uri: Uri) {
+        synchronized(pendingReceiveUriLock) {
+            val saved = pendingReceiveUriPrefs.getStringSet("uris", emptySet()).orEmpty().toMutableSet()
+            if (saved.remove(uri.toString())) {
+                pendingReceiveUriPrefs.edit().putStringSet("uris", saved).commit()
+            }
+        }
+    }
+
+    private fun deleteFailedPendingReceive(uri: Uri) {
+        Thread({
+            val deleted = runCatching { contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+            if (deleted) forgetPendingReceiveUri(uri)
+        }, "eShare-Receive-Cleanup").apply { isDaemon = true; start() }
+    }
+
+    private fun cleanupInterruptedPendingReceives() {
+        val pendingUris = synchronized(pendingReceiveUriLock) {
+            pendingReceiveUriPrefs.getStringSet("uris", emptySet()).orEmpty().toList()
+        }
+        if (pendingUris.isEmpty()) return
+        Thread({
+            pendingUris.forEach { rawUri ->
+                val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return@forEach
+                try {
+                    val isPending = contentResolver.query(
+                        uri,
+                        arrayOf(MediaStore.Downloads.IS_PENDING),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (!cursor.moveToFirst()) false
+                        else cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)) == 1
+                    } ?: continue
+                    // Hanya URI yang sebelumnya dibuat dan dicatat oleh eShare yang disentuh.
+                    // File yang sudah dipublikasikan tidak dihapus.
+                    if (isPending) contentResolver.delete(uri, null, null)
+                    forgetPendingReceiveUri(uri)
+                } catch (error: Exception) {
+                    Log.w("eShare-Receive", "Pemulihan file pending akan dicoba lagi.", error)
+                }
+            }
+        }, "eShare-Receive-Recovery").apply { isDaemon = true; start() }
+    }
+
     private fun receiveOneFile(
         input: DataInputStream,
         name: String,
@@ -9097,6 +9159,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                         ?: throw IOException("Tidak bisa membuat file $insertName di Download/eShare")
                 }
+                rememberPendingReceiveUri(uri ?: throw IOException("URI file sementara tidak tersedia"))
             }
             val destinationUri = uri ?: throw IOException("URI tujuan $chosenName tidak tersedia")
             output = receiveStorageCall(
@@ -9181,7 +9244,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val updated = receiveStorageCall(
                         "Penyelesaian penyimpanan $safeName",
                         lateResultCleanup = {
-                            runCatching { contentResolver.delete(savedUri, null, null) }
+                            if (runCatching { contentResolver.delete(savedUri, null, null) > 0 }.getOrDefault(false)) {
+                                forgetPendingReceiveUri(savedUri)
+                            }
                         }
                     ) {
                         contentResolver.update(savedUri, doneValues, null, null)
@@ -9189,6 +9254,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     if (updated <= 0) {
                         throw IOException("Tidak bisa menyelesaikan penyimpanan $safeName")
                     }
+                    forgetPendingReceiveUri(savedUri)
                     return savedUri to chosenName
                 } catch (e: Exception) {
                     storageFailure = e
@@ -9202,11 +9268,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 Thread({ runCatching { failedOutput.close() } }, "eShare-Receive-Final-Cleanup")
                     .apply { isDaemon = true; start() }
             }
-            uri?.let { failedUri ->
-                Thread({
-                    runCatching { contentResolver.delete(failedUri, null, null) }
-                }, "eShare-Receive-Cleanup").apply { isDaemon = true; start() }
-            }
+            uri?.let { failedUri -> deleteFailedPendingReceive(failedUri) }
             throw e
         }
     }
