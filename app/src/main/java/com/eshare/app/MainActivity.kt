@@ -2969,10 +2969,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         var fmStatusInsetPx = 0
         var fmNavigationInsetPx = 0
         var fmImeInsetPx = 0
+        var fmRootInsetCallback = false
+        var fmListInsetCallback = false
         var fmInsetDebugView: TextView? = null
         fun updateFmInsetDebugView() {
             fmInsetDebugView?.text =
-                "DIAG INSET  status=$fmStatusInsetPx px  nav=$fmNavigationInsetPx px  ime=$fmImeInsetPx px"
+                "DIAG INSET root=" + (if (fmRootInsetCallback) "OK" else "BELUM") +
+                " status=$fmStatusInsetPx px  list=" +
+                (if (fmListInsetCallback) "OK" else "BELUM") +
+                " nav=$fmNavigationInsetPx px ime=$fmImeInsetPx px"
         }
 
         var pillHeaderForTouch: View? = null
@@ -3039,6 +3044,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val statusBarTop = insets.getInsets(
                 WindowInsetsCompat.Type.statusBars()
             ).top
+            fmRootInsetCallback = true
             fmStatusInsetPx = statusBarTop
             updateFmInsetDebugView()
             view.setPadding(
@@ -3689,6 +3695,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 // IME sudah mencakup area bawah saat keyboard tampil pada perangkat
                 // modern; gunakan nilai terbesar agar navigation bar tidak dihitung dua kali.
                 val systemBottom = maxOf(navigationBottom, imeBottom)
+                fmListInsetCallback = true
                 fmNavigationInsetPx = navigationBottom
                 fmImeInsetPx = imeBottom
                 updateFmInsetDebugView()
@@ -4472,6 +4479,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         root.alpha = 1f
         root.translationY = 0f
         screenHost.addView(root)
+        // Minta ulang inset setelah root dan RecyclerView benar-benar terpasang
+        // pada window; diagnostik juga membedakan callback belum terpanggil.
+        root.post {
+            if (root.isAttachedToWindow) {
+                ViewCompat.requestApplyInsets(root)
+                ViewCompat.requestApplyInsets(list)
+            }
+        }
         if (!sendSelectionMode) {
             cachedFileManagerRoot = root
             cachedFileManagerDirectoryPath = managerDirectory.absolutePath
