@@ -415,6 +415,7 @@ class MainActivity : ComponentActivity() {
     private var sendSelectionMode = false
     // Menandai pilihan File Manager yang menunggu Sharing Area dibuat/dimasuki.
     private var pendingManagerSendReturn = false
+    private var startupArchiveCleanupNotice = false
 
     private fun startSendFileSelection() {
         // File boleh dipilih sebelum peer tersedia. finishSendFileSelection()
@@ -620,6 +621,10 @@ class MainActivity : ComponentActivity() {
         })
         showDashboard()
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
+        if (startupArchiveCleanupNotice) {
+            setStatus("Arsip ZIP lama dibersihkan untuk menghemat penyimpanan. Pilih ulang folder yang kedaluwarsa jika masih ingin dikirim.")
+            startupArchiveCleanupNotice = false
+        }
         handleIncomingFileIntent(intent)
         requestInitialPermissionsOnce()
     }
@@ -7927,8 +7932,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
 
         if (queueChanged) {
+            // Isi batch berubah setelah sebagian arsip dibuang. Gunakan ID baru
+            // agar indeks file pada retry tidak bertabrakan dengan ledger dedupe.
+            resetPendingSendBatchId()
             pendingManagerSendReturn = selectedUris.isNotEmpty()
             persistPendingSendQueue()
+            startupArchiveCleanupNotice = true
         }
         if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
             runCatching { directory.delete() }
