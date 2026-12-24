@@ -9124,6 +9124,27 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             runCatching { stream.close() }
                             throw IOException("Pengiriman dibatalkan.")
                         }
+                        val sourceReadActive = java.util.concurrent.atomic.AtomicBoolean(true)
+                        val lastSourceReadAt = java.util.concurrent.atomic.AtomicLong(android.os.SystemClock.elapsedRealtime())
+                        val sourceReadWatchdog = Thread({
+                            try {
+                                while (sourceReadActive.get() && !transferCancellation.get()) {
+                                    Thread.sleep(5_000L)
+                                    val idleMs = android.os.SystemClock.elapsedRealtime() - lastSourceReadAt.get()
+                                    if (sourceReadActive.get() && idleMs >= 120_000L) {
+                                        val timeout = IOException("Pembacaan sumber ${info.name} tidak aktif selama 120 detik.")
+                                        Log.e("eShare-Transfer", timeout.message ?: "Source read timeout")
+                                        EShareDiagnosticLog.record("send", "Source read idle timeout for ${info.name}", timeout)
+                                        runCatching { stream.close() }
+                                        activeSendWorkerThread?.interrupt()
+                                        break
+                                    }
+                                }
+                            } catch (_: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                            }
+                        }, "eShare-source-read-watchdog").apply { isDaemon = true }
+                        sourceReadWatchdog.start()
                         try {
                             stream.use { input ->
                             val buffer = ByteArray(BUFFER_SIZE)
@@ -9135,6 +9156,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
                                 val wanted = minOf(buffer.size.toLong(), info.size - fileSent).toInt()
                                 val read = input.read(buffer, 0, wanted)
+                                lastSourceReadAt.set(android.os.SystemClock.elapsedRealtime())
                                 if (read < 0) {
                                     throw EOFException("File ${info.name} berakhir sebelum ukuran yang diumumkan.")
                                 }
@@ -9164,6 +9186,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             }
                             }
                         } finally {
+                            sourceReadActive.set(false)
+                            sourceReadWatchdog.interrupt()
                             if (activeSendInputStream === stream) activeSendInputStream = null
                             runCatching { stream.close() }
                         }
