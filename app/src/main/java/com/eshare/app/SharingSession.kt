@@ -160,18 +160,10 @@ internal class SharingSession private constructor(
         batchId: String? = null
     ) {
         check(!closed.get()) { "Sharing Area sudah terputus." }
-        require(files.isNotEmpty()) { "Pilih minimal satu file." }
-        require(files.size <= MAX_FILES) { "Terlalu banyak file dalam satu batch." }
-        // Tolak metadata ukuran yang tidak valid sebelum header apa pun ditulis.
-        // Kesalahan input tidak boleh memutus sesi TCP yang sebenarnya masih sehat.
-        files.forEach { file ->
-            require(file.size >= 0L) { "Ukuran file tidak valid: ${file.name}" }
-        }
-        val loggedTotalBytes = files.fold(0L) { total, file ->
-            // Statistik log tidak boleh overflow.
-            val size = file.size
-            if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
-        }
+        // Validasi dilakukan sebelum header apa pun ditulis agar input invalid
+        // tidak memutus sesi TCP yang sebenarnya masih sehat.
+        EShareOutgoingFramePolicy.requireValidFiles(files, MAX_FILES)
+        val loggedTotalBytes = EShareOutgoingFramePolicy.loggedTotalBytes(files)
         // Satu batch per sesi. Antrean fair mencegah pengirim lain menunggu
         // tanpa batas di monitor writer; timeout antrean tidak memutus sesi sehat.
         val acquired = try {
