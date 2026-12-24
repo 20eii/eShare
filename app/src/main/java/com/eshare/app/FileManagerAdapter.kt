@@ -41,6 +41,15 @@ internal class FileManagerAdapter(
         positions.forEach { notifyItemChanged(it, PAYLOAD_SELECTION) }
     }
 
+    /** Rebind only the item whose selection state changed; never rebuild neighboring grid cells. */
+    fun refreshItem(recyclerView: RecyclerView, itemView: View) {
+        val holderView = itemView.parent as? View ?: return
+        val position = recyclerView.getChildAdapterPosition(holderView)
+        if (position != RecyclerView.NO_POSITION) {
+            notifyItemChanged(position, PAYLOAD_SELECTION)
+        }
+    }
+
     override fun onBindViewHolder(
         holder: RecyclerView.ViewHolder,
         position: Int,
