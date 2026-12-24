@@ -9090,7 +9090,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                     // Hanya URI yang sebelumnya dibuat dan dicatat oleh eShare yang disentuh.
                     // File yang sudah dipublikasikan tidak dihapus.
-                    if (isPending) contentResolver.delete(uri, null, null)
+                    if (isPending) {
+                        val deleted = contentResolver.delete(uri, null, null)
+                        if (deleted <= 0) throw IOException("File pending belum berhasil dibersihkan.")
+                    }
                     forgetPendingReceiveUri(uri)
                 } catch (error: Exception) {
                     Log.w("eShare-Receive", "Pemulihan file pending akan dicoba lagi.", error)
