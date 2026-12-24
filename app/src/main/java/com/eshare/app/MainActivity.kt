@@ -201,42 +201,20 @@ class MainActivity : ComponentActivity() {
     private var pendingJoinAfterWifi = false
 
     private val selectedUris = mutableListOf<Uri>()
-    private val receivedTransferIdsLock = Any()
-    private val receivedTransferIdsInFlight = mutableSetOf<String>()
+    private val receivedTransferDedupe by lazy(LazyThreadSafetyMode.NONE) {
+        EShareTransferDedupe(this)
+    }
 
     private fun receivedTransferKey(batchId: String, fileIndex: Int): String =
         "$batchId:$fileIndex".take(256)
 
     // Atomic claim: completed=true, in-flight=null, newly claimed=false.
-    // The same lock protects the persistent completion ledger and active claims.
-    private fun claimIncomingTransfer(key: String): Boolean? {
-        return synchronized(receivedTransferIdsLock) {
-            val completed = getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
-                .getStringSet("completed", emptySet()).orEmpty()
-            if (completed.contains(key)) true
-            else if (!receivedTransferIdsInFlight.add(key)) null
-            else false
-        }
-    }
+    private fun claimIncomingTransfer(key: String): Boolean? = receivedTransferDedupe.claim(key)
 
-    private fun releaseIncomingTransfer(key: String) {
-        synchronized(receivedTransferIdsLock) {
-            receivedTransferIdsInFlight.remove(key)
-        }
-    }
+    private fun releaseIncomingTransfer(key: String) = receivedTransferDedupe.release(key)
 
-    private fun markReceivedTransferComplete(key: String): Boolean {
-        return synchronized(receivedTransferIdsLock) {
-            val prefs = getSharedPreferences("eshare_received_dedupe", Context.MODE_PRIVATE)
-            val completed = prefs.getStringSet("completed", emptySet()).orEmpty().toMutableSet()
-            completed.add(key)
-            // Batasi ledger agar preferensi tidak tumbuh tanpa batas.
-            while (completed.size > 2000) completed.remove(completed.first())
-            // commit() bersifat sinkron; laporkan kegagalan agar tidak diam-diam
-            // menganggap penanda deduplikasi sudah tersimpan permanen.
-            prefs.edit().putStringSet("completed", completed).commit()
-        }
-    }
+    private fun markReceivedTransferComplete(key: String): Boolean =
+        receivedTransferDedupe.markComplete(key)
 
     private fun drainIncomingPayload(input: DataInputStream, size: Long) {
         var remaining = size
