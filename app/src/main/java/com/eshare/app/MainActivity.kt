@@ -7114,7 +7114,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             var completedSources = 0
             var failed = 0
             var preservedCopies = 0
-            sources.forEachIndexed { sourceIndex, source ->
+            sources.forEachIndexed { _, source ->
                 if (!managerPathExists(source)) {
                     failed++
                     completedSources++
@@ -7122,7 +7122,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     val itemProgress = completedSources * 10 / sources.size
                     updateManagerOperationProgress(ui, maxOf(byteProgress, itemProgress).coerceAtMost(99),
                         "Melewati item tidak tersedia: ${source.name}")
-                    return@forEachIndexedIndexed
+                    return@forEachIndexed
                 }
                 var target: File? = null
                 var keepTargetOnFailure = false
