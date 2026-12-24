@@ -119,9 +119,34 @@ internal class FileManagerAdapter(
         prepareItemView(frame)
     }
 
+    /**
+     * RecyclerView can detach a still-live holder without recycling it. Clear
+     * transient touch state on the whole subtree so a cancelled pointer cannot
+     * leave a pressed child painted when that holder is attached again.
+     * Keep isSelected intact: it represents the Activity's persistent selection.
+     */
+    private fun clearTransientTouchState(view: View) {
+        view.cancelLongPress()
+        view.isPressed = false
+        view.animate().cancel()
+        view.clearAnimation()
+        view.translationX = 0f
+        view.translationY = 0f
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                clearTransientTouchState(view.getChildAt(index))
+            }
+        }
+        view.refreshDrawableState()
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        clearTransientTouchState(holder.itemView)
+        super.onViewDetachedFromWindow(holder)
+    }
+
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
-        holder.itemView.animate().cancel()
-        holder.itemView.clearAnimation()
+        clearTransientTouchState(holder.itemView)
         (holder.itemView as? ViewGroup)?.removeAllViews()
         super.onViewRecycled(holder)
     }
