@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
     private var serverSocket: ServerSocket? = null
     @Volatile private var sharingSession: SharingSession? = null
     @Volatile private var activeSendSession: SharingSession? = null
+    @Volatile private var activeSendInputStream: java.io.InputStream? = null
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     // Serializes name-check + MediaStore insert across concurrent peer sessions.
     private val receiveNameLock = Any()
@@ -8951,6 +8952,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Protokol transfer saat ini memakai stream tanpa frame pembatalan.
         // Menutup sesi adalah satu-satunya cara aman menghentikan transfer di tengah file.
         val activeSession = activeSendSession
+        // Close the source stream too: disconnecting the socket alone cannot
+        // unblock a worker currently waiting inside a ContentResolver read().
+        val sourceStream = activeSendInputStream
+        if (sourceStream != null) {
+            Thread({
+                try { sourceStream.close() } catch (_: Exception) { }
+            }, "eShare-Cancel-Source").apply { isDaemon = true }.start()
+        }
         if (activeSession === sharingSession) sharingSession = null
         try {
             activeSession?.disconnect()
@@ -9077,7 +9086,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             contentResolver.openInputStream(uri)
                                 ?: throw IOException("Tidak bisa membaca file ${info.name}")
                         }
-                        stream.use { input ->
+                        // Publish the active source so Cancel can close a blocked read.
+                        activeSendInputStream = stream
+                        if (sendCancelled) {
+                            if (activeSendInputStream === stream) activeSendInputStream = null
+                            runCatching { stream.close() }
+                            throw IOException("Pengiriman dibatalkan.")
+                        }
+                        try {
+                            stream.use { input ->
                             val buffer = ByteArray(BUFFER_SIZE)
                             var fileSent = 0L
                             // Frame protokol membawa ukuran file di depan payload.
@@ -9114,6 +9131,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                     lastSpeedSampleBytes = totalSent
                                 }
                             }
+                            }
+                        } finally {
+                            if (activeSendInputStream === stream) activeSendInputStream = null
+                            runCatching { stream.close() }
                         }
                     }
                 }
@@ -9159,6 +9180,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     setStatus("Pengiriman tidak terkonfirmasi: ${e.message}. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
                 }
             } finally {
+                activeSendInputStream?.let { source ->
+                    if (activeSendInputStream === source) activeSendInputStream = null
+                    runCatching { source.close() }
+                }
                 sending = connectionAttemptActive
                 activeSendSession = null
                 sendCancelled = false
