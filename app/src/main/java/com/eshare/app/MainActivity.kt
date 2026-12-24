@@ -3009,7 +3009,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             screenHost.getChildAt(0)?.tag == "eshare-file-manager"
                         ) {
                             if (showActions) {
+                                // Rebuild rows after selection state changes so every row gets
+                                // its selection indicator and the old pressed drawable is discarded.
                                 managerContextSheetVisible = true
+                                showFileManager()
                                 showManagerSelectionActions()
                             } else {
                                 managerContextSheetVisible = false
