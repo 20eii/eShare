@@ -70,6 +70,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import coil.ImageLoader
 import coil.request.ImageRequest
@@ -441,6 +442,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Aktifkan edge-to-edge agar WindowInsets sistem diteruskan ke RecyclerView.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         localDeviceLabel = localDeviceIdentity()
         managerDisplayMode = getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
             .getInt("display_mode", 0).coerceIn(0, 2)
@@ -3660,6 +3663,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 // IME sudah mencakup area bawah saat keyboard tampil pada perangkat
                 // modern; gunakan nilai terbesar agar navigation bar tidak dihitung dua kali.
                 val systemBottom = maxOf(navigationBottom, imeBottom)
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        "FM_INSET",
+                        "nav=$navigationBottom ime=$imeBottom max=$systemBottom decorFits=false"
+                    )
+                }
                 view.setPadding(
                     view.paddingLeft,
                     view.paddingTop,
