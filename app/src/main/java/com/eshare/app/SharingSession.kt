@@ -151,19 +151,25 @@ internal class SharingSession private constructor(
         check(!closed.get()) { "Sharing Area sudah terputus." }
         require(files.isNotEmpty()) { "Pilih minimal satu file." }
         require(files.size <= MAX_FILES) { "Terlalu banyak file dalam satu batch." }
+        // Tolak metadata ukuran yang tidak valid sebelum header apa pun ditulis.
+        // Kesalahan input tidak boleh memutus sesi TCP yang sebenarnya masih sehat.
+        files.forEach { file ->
+            require(file.size >= 0L) { "Ukuran file tidak valid: ${file.name}" }
+        }
+        val loggedTotalBytes = files.fold(0L) { total, file ->
+            // Statistik log tidak boleh overflow.
+            val size = file.size
+            if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
+        }
         val id = UUID.randomUUID().toString()
         val ack = CompletableFuture<String>()
+        // Catat sebelum mendaftarkan ACK agar kegagalan logger tidak meninggalkan
+        // future yatim di pendingAcks.
+        EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=$loggedTotalBytes")
         pendingAcks[id] = ack
         // Jika penulisan berhenti sebelum seluruh frame ter-flush, socket tidak
         // boleh dipakai lagi: peer masih menunggu sisa payload batch ini.
         var payloadComplete = false
-        val loggedTotalBytes = files.fold(0L) { total, file ->
-            // Statistik log tidak boleh overflow dan menggagalkan batch sebelum try/finally.
-            val size = file.size
-            if (size < 0L || Long.MAX_VALUE - total < size) Long.MAX_VALUE
-            else total + size
-        }
-        EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=$loggedTotalBytes")
         try {
             synchronized(writerLock) {
                 check(!closed.get()) { "Sharing Area sudah terputus." }
@@ -179,7 +185,6 @@ internal class SharingSession private constructor(
                 output.writeUTF(id)
                 output.writeInt(files.size)
                 for (file in files) {
-                    require(file.size >= 0L) { "Ukuran file tidak valid: ${file.name}" }
                     output.writeUTF(file.name)
                     output.writeLong(file.size)
                     output.writeUTF(file.mime)
