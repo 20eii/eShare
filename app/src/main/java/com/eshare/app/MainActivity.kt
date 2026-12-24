@@ -256,8 +256,18 @@ class MainActivity : ComponentActivity() {
     private fun persistPendingSendQueue() {
         // Simpan semua URI, termasuk content://. URI provider hanya bisa
         // dipulihkan setelah restart jika izin baca memang masih tersedia.
+        val prefs = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE)
+        val previousUris = runCatching {
+            val ordered = prefs.getString("uris_ordered", null)
+            if (ordered != null) {
+                val array = org.json.JSONArray(ordered)
+                (0 until array.length()).map { array.getString(it) }
+            } else {
+                prefs.getStringSet("uris", emptySet()).orEmpty().toList()
+            }
+        }.getOrDefault(emptyList()).toSet()
         val savedUris = selectedUris.map { it.toString() }
-        val saved = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE).edit()
+        val saved = prefs.edit()
             // Simpan urutan eksplisit: StringSet tidak menjamin urutan iterasi,
             // sedangkan identitas dedupe per file memakai indeks dalam batch.
             .putString("uris_ordered", org.json.JSONArray(savedUris).toString())
@@ -270,6 +280,25 @@ class MainActivity : ComponentActivity() {
                 "send-queue",
                 "WARNING: pending transfer queue could not be committed to persistent storage"
             )
+            return
+        }
+        // Izin persisten hanya dipertahankan selama URI masih ada di antrean.
+        // Lepaskan grant yang tidak lagi dibutuhkan setelah antrean berhasil disimpan.
+        val retained = savedUris.toSet()
+        (previousUris - retained).forEach { raw ->
+            runCatching {
+                val uri = Uri.parse(raw)
+                if (uri.scheme == "content") {
+                    contentResolver.releasePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }.onFailure { error ->
+                EShareDiagnosticLog.record(
+                    "send-queue",
+                    "Unable to release obsolete URI permission: " + error.message
+                )
+            }
         }
     }
 
