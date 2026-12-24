@@ -28,8 +28,8 @@ internal class FileManagerAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val holder = FrameLayout(parent.context).apply {
             layoutParams = RecyclerView.LayoutParams(
-                RecyclerView.LayoutParams.MATCH_PARENT,
-                RecyclerView.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
         return object : RecyclerView.ViewHolder(holder) {}
@@ -56,10 +56,10 @@ internal class FileManagerAdapter(
         // Grid cell width must remain owned by GridLayoutManager's span calculation.
         // Only copy the content's explicit height to the RecyclerView holder.
         val itemHeight = contentParams.height.takeIf { it > 0 }
-            ?: RecyclerView.LayoutParams.WRAP_CONTENT
+            ?: ViewGroup.LayoutParams.WRAP_CONTENT
         val holderParams = (frame.layoutParams as? RecyclerView.LayoutParams)
             ?: RecyclerView.LayoutParams(
-                RecyclerView.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 itemHeight
             )
         holderParams.height = itemHeight
