@@ -254,6 +254,8 @@ class MainActivity : ComponentActivity() {
     private var managerOperationAnimator: ValueAnimator? = null
     private var managerOrbitAnimator: ValueAnimator? = null
     private var activeManagerProgressUi: ManagerProgressUi? = null
+    // Batasi callback progress dari stream 64 KB agar antrean UI tidak menumpuk.
+    private val managerProgressLastPostAt = java.util.concurrent.atomic.AtomicLong(0L)
     private var orbitBeamAnimator: ValueAnimator? = null
     private var orbitAnimationRequested = false
     private var orbitActivityStarted = false
@@ -6999,12 +7001,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun updateManagerOperationProgress(ui: ManagerProgressUi, percentValue: Int, message: String) {
         val safePercent = percentValue.coerceIn(0, 100)
+        // Copy streams may emit hundreds of callbacks per second. Posting every
+        // chunk can flood the main queue so the dialog appears frozen until the
+        // operation ends. Keep the newest measurable update at a visible cadence.
+        val now = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            val previous = managerProgressLastPostAt.get()
+            if (now - previous < 90L) return
+            if (managerProgressLastPostAt.compareAndSet(previous, now)) break
+        }
         runOnUiThread {
             if (!ui.dialog.isShowing || activeManagerProgressUi !== ui) return@runOnUiThread
             ui.detail.text = message
-            // Copy streams can emit dozens of 64 KB callbacks per second. Restarting
-            // an animator for every chunk cancels it before the number visibly moves.
-            // Apply the measured percentage directly so progress remains observable.
             managerOperationAnimator?.cancel()
             managerOperationAnimator = null
             ui.ring.progressValue = safePercent
