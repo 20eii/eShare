@@ -199,6 +199,27 @@ class MainActivity : ComponentActivity() {
     // Tujuan transfer terakhir disimpan agar retry tidak berubah menjadi broadcast.
     private var retrySendTargetPeerId: String? = null
     private var retrySendDirectSession: SharingSession? = null
+
+    private fun persistPendingSendQueue() {
+        val fileUris = selectedUris.filter { it.scheme == "file" }
+        val canPersist = fileUris.size == selectedUris.size
+        getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE).edit()
+            .putStringSet("uris", if (canPersist) fileUris.map { it.toString() }.toSet() else emptySet())
+            .apply()
+    }
+
+    private fun restorePendingSendQueue() {
+        val prefs = getSharedPreferences("eshare_pending_send", Context.MODE_PRIVATE)
+        val saved = prefs.getStringSet("uris", emptySet()).orEmpty()
+        val restored = saved.mapNotNull { raw ->
+            runCatching { Uri.parse(raw) }.getOrNull()?.takeIf { uri ->
+                uri.scheme == "file" && uri.path?.let { File(it).isFile && File(it).canRead() } == true
+            }
+        }
+        selectedUris.clear()
+        selectedUris.addAll(restored)
+        if (restored.size != saved.size) persistPendingSendQueue()
+    }
     // Satu sumber kebenaran pilihan: path absolut, bukan warna/highlight View.
     private val selectedPaths = linkedSetOf<String>()
     private val selectedManagerFiles: MutableSet<File> = object : AbstractMutableSet<File>() {
@@ -359,6 +380,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         selectedUris.clear()
+        persistPendingSendQueue()
+        retrySendTargetPeerId = null
+        retrySendDirectSession = null
         selectedManagerFiles.clear()
         managerRangeAnchorIndex = -1
         managerSearchQuery = ""
@@ -378,6 +402,7 @@ class MainActivity : ComponentActivity() {
         fun continueWithUris(uris: List<Uri>) {
             selectedUris.clear()
             selectedUris.addAll(uris)
+            persistPendingSendQueue()
             updateFileText()
             if (hasAnyTransferPeer()) {
                 pendingManagerSendReturn = false
@@ -509,6 +534,7 @@ class MainActivity : ComponentActivity() {
         managerDisplayMode = getSharedPreferences("eshare_file_manager", Context.MODE_PRIVATE)
             .getInt("display_mode", 0).coerceIn(0, 2)
         restoreSharingHistory()
+        restorePendingSendQueue()
         cleanupStaleManagerSendArchives()
         cleanupStaleManagerShareArchives()
         EShareDiagnosticLog.initialize(applicationContext)
@@ -2746,7 +2772,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 setOnClickListener {
                     if (hasRetryQueue) {
-                        doSendOnSession(targetPeerId = retrySendTargetPeerId, directSession = retrySendDirectSession)
+                        val priorDirect = retrySendDirectSession
+                        if (priorDirect != null && !priorDirect.isConnected()) {
+                            retrySendDirectSession = null
+                            chooseTransferRecipient()
+                        } else if (retrySendTargetPeerId == null && priorDirect == null) {
+                            chooseTransferRecipient()
+                        } else {
+                            doSendOnSession(targetPeerId = retrySendTargetPeerId, directSession = priorDirect)
+                        }
                     } else {
                         startSendFileSelection()
                     }
@@ -9438,6 +9472,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 retrySendTargetPeerId = null
                 retrySendDirectSession = null
+                persistPendingSendQueue()
                 // Hapus ZIP sementara hanya setelah penerima mengirim ACK sukses.
                 urisToSend.filter { uri ->
                     uri.scheme == "file" && (uri.path ?: "").startsWith(
@@ -9468,6 +9503,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     selectedUris.clear()
                     selectedUris.addAll(urisToSend)
                 }
+                persistPendingSendQueue()
                 updateFileText()
                 if (transferCancellation.get()) {
                     setStatus("Pengiriman dibatalkan. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
