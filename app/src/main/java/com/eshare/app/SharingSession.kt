@@ -465,7 +465,17 @@ internal class SharingSession private constructor(
         pendingAcks.clear()
         closedLatch.countDown()
         handshakeLatch.countDown()
-        listener.onPeerDisconnected(this, cause)
+        // Disconnect notification is secondary to socket cleanup. A history/UI
+        // callback failure must not escape closeInternal and mask the original
+        // transport error or interrupt cleanup initiated by send/receive workers.
+        try {
+            listener.onPeerDisconnected(this, cause)
+        } catch (e: Exception) {
+            Log.w(TAG, "Peer-disconnect callback failed after socket cleanup", e)
+            runCatching {
+                EShareDiagnosticLog.record("disconnect-callback", "Peer-disconnect callback failed", e)
+            }
+        }
     }
 
     fun isConnected(): Boolean = handshakeComplete && !closed.get() && socket.isConnected && !socket.isClosed
