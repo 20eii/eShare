@@ -35,6 +35,7 @@ class EShareOnboardingView(
     private val title = label("", 25f, Color.WHITE, true)
     private val description = label("", 13f, Color.rgb(155, 177, 166), false)
     private val progress = LinearLayout(context)
+    private val stepCounter = label("01 / 05", 10f, Color.rgb(126, 157, 141), true)
     private val action = button("MULAI GUNAKAN", true)
     private var downX = 0f
     private var downY = 0f
@@ -51,6 +52,7 @@ class EShareOnboardingView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(label("eShare", 18f, Color.rgb(110, 231, 183), true), LayoutParams(0, dp(32), 1f))
+            addView(stepCounter, LayoutParams(-2, dp(32)))
         }
         addView(top, LayoutParams(-1, dp(38)))
 
@@ -105,10 +107,23 @@ class EShareOnboardingView(
     private fun goTo(index: Int) {
         pageIndex = index.coerceIn(0, pages.lastIndex)
         val page = pages[pageIndex]
+        title.animate().cancel()
+        description.animate().cancel()
+        visual.animate().cancel()
         title.text = page.title
         description.text = page.description
+        stepCounter.text = "%02d / %02d".format(pageIndex + 1, pages.size)
         action.visibility = if (pageIndex == pages.lastIndex) VISIBLE else INVISIBLE
+        visual.alpha = 0f
+        visual.scaleX = .96f
+        visual.scaleY = .96f
         visual.setScene(page.scene)
+        visual.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(320L)
+            .setInterpolator(DecelerateInterpolator()).start()
+        description.alpha = 0f
+        description.translationY = dp(8).toFloat()
+        description.animate().alpha(1f).translationY(0f).setDuration(260L)
+            .setInterpolator(DecelerateInterpolator()).start()
         progress.removeAllViews()
         pages.indices.forEach { i ->
             val dot = View(context).apply {
@@ -134,10 +149,6 @@ class EShareOnboardingView(
     private fun finishStored() {
         activity.getSharedPreferences("eshare_onboarding", Context.MODE_PRIVATE)
             .edit().putBoolean("completed", true).apply()
-        // The guide explains just-in-time permissions; avoid replacing onboarding
-        // with the legacy all-at-once setup screen on the next launch.
-        activity.getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE)
-            .edit().putBoolean("initial_setup_requested", true).apply()
     }
 
     private fun finishGuide() {
