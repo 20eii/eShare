@@ -6637,6 +6637,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             (miniPlayer?.parent as? ViewGroup)?.removeView(miniPlayer)
             miniPlayer = null
         }
+        fun reopenPlayer() {
+            removeMiniPlayer()
+            minimized = false
+            dialog.show()
+            dialog.window?.setLayout(
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT
+            )
+        }
         fun minimizePlayer() {
             if (minimized) return
             minimized = true
@@ -6644,47 +6653,102 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val mini = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(eshareDp(14), eshareDp(9), eshareDp(12), eshareDp(9))
-                background = eshareRounded(Color.parseColor("#10251B"), 24, Color.parseColor("#3A8E6C"))
-                elevation = eshareDp(12).toFloat()
+                setPadding(eshareDp(14), eshareDp(9), eshareDp(13), eshareDp(9))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#173C2B"), Color.parseColor("#10251B"))
+                ).apply {
+                    cornerRadius = eshareDp(24).toFloat()
+                    setStroke(eshareDp(1), Color.parseColor("#5575DDB0"))
+                }
+                elevation = eshareDp(16).toFloat()
                 isClickable = true
                 isFocusable = true
+                contentDescription = "Pemutar audio mini. Sentuh untuk membuka, geser untuk memindahkan."
+                minimumHeight = eshareDp(46)
             }
             mini.addView(ImageView(this).apply {
-                setImageResource(android.R.drawable.ic_media_play)
+                setImageResource(if (player?.isPlaying == true) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
                 setColorFilter(Color.parseColor("#5FE3B8"))
-                layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)).apply { marginEnd = eshareDp(9) }
+                contentDescription = "Status pemutaran"
+                layoutParams = LinearLayout.LayoutParams(eshareDp(21), eshareDp(21)).apply {
+                    marginEnd = eshareDp(9)
+                }
             })
             mini.addView(eshareUiLabel(file.name, 11f, Color.WHITE, true).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginEnd = eshareDp(12)
+                }
+                maxWidth = (resources.displayMetrics.widthPixels * 0.48f).toInt()
             })
             mini.addView(eshareUiLabel("BUKA", 9f, Color.parseColor("#5FE3B8"), true).apply {
-                setPadding(eshareDp(10), eshareDp(5), eshareDp(4), eshareDp(5))
+                setPadding(eshareDp(10), eshareDp(6), eshareDp(2), eshareDp(6))
             })
-            mini.setOnClickListener {
-                removeMiniPlayer()
-                minimized = false
-                dialog.show()
-                dialog.window?.setLayout(
-                    (resources.displayMetrics.widthPixels * 0.92f).toInt(),
-                    WindowManager.LayoutParams.WRAP_CONTENT
-                )
-            }
+
             val decor = window.decorView as? ViewGroup
             if (decor != null) {
-                val params = FrameLayout.LayoutParams(
-                    (resources.displayMetrics.widthPixels * 0.88f).toInt(),
-                    -2,
-                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                ).apply {
-                    bottomMargin = eshareDp(24)
-                    marginStart = eshareDp(12)
-                    marginEnd = eshareDp(12)
+                val params = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.LEFT).apply {
+                    topMargin = (ViewCompat.getRootWindowInsets(decor)
+                        ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: eshareDp(28)) + eshareDp(8)
+                }
+                mini.setOnClickListener { reopenPlayer() }
+                mini.setOnTouchListener { view, event ->
+                    val lp = view.layoutParams as? FrameLayout.LayoutParams
+                        ?: return@setOnTouchListener false
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            view.setTag(R.id.eshare_mini_player_touch_state, floatArrayOf(
+                                event.rawX, event.rawY, lp.leftMargin.toFloat(), lp.topMargin.toFloat()
+                            ))
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val state = view.getTag(R.id.eshare_mini_player_touch_state) as? FloatArray
+                                ?: return@setOnTouchListener true
+                            val dx = event.rawX - state[0]
+                            val dy = event.rawY - state[1]
+                            val minX = eshareDp(6)
+                            val maxX = (decor.width - view.width - eshareDp(6)).coerceAtLeast(minX)
+                            val statusTop = (ViewCompat.getRootWindowInsets(decor)
+                                ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: eshareDp(28)) + eshareDp(4)
+                            val navBottom = ViewCompat.getRootWindowInsets(decor)
+                                ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: eshareDp(8)
+                            val maxY = (decor.height - view.height - navBottom - eshareDp(8)).coerceAtLeast(statusTop)
+                            lp.leftMargin = (state[2] + dx).toInt().coerceIn(minX, maxX)
+                            lp.topMargin = (state[3] + dy).toInt().coerceIn(statusTop, maxY)
+                            view.layoutParams = lp
+                            true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            val state = view.getTag(R.id.eshare_mini_player_touch_state) as? FloatArray
+                            view.setTag(R.id.eshare_mini_player_touch_state, null)
+                            if (state != null) {
+                                val moved = kotlin.math.hypot(
+                                    (event.rawX - state[0]).toDouble(),
+                                    (event.rawY - state[1]).toDouble()
+                                ) > android.view.ViewConfiguration.get(this).scaledTouchSlop
+                                if (!moved) view.performClick()
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            view.setTag(R.id.eshare_mini_player_touch_state, null)
+                            true
+                        }
+                        else -> true
+                    }
                 }
                 decor.addView(mini, params)
                 miniPlayer = mini
+                mini.post {
+                    if (mini.parent == decor) {
+                        val lp = mini.layoutParams as FrameLayout.LayoutParams
+                        lp.leftMargin = ((decor.width - mini.width) / 2).coerceAtLeast(eshareDp(6))
+                        mini.layoutParams = lp
+                    }
+                }
             }
         }
         dialog.setOnShowListener {
