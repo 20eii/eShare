@@ -6408,16 +6408,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
             val handler = Handler(Looper.getMainLooper())
             val hideControls = Runnable { controlBar.visibility = View.GONE }
+            var videoPrepared = false
             val updateProgress = object : Runnable {
                 override fun run() {
-                    if (!video.isPlaying || !controlBar.isShown) return
+                    if (!videoPrepared) return
                     val duration = video.duration.coerceAtLeast(0)
                     val position = video.currentPosition.coerceAtLeast(0)
                     if (!seek.isPressed && duration > 0) {
-                        seek.progress = ((position.toLong() * 1000L) / duration).toInt()
+                        seek.progress = ((position.toLong() * 1000L) / duration).toInt().coerceIn(0, 1000)
                     }
                     time.text = "${formatTime(position)} / ${formatTime(duration)}"
-                    handler.postDelayed(this, 450L)
+                    handler.postDelayed(this, 250L)
                 }
             }
             fun revealControls() {
@@ -6452,7 +6453,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     val duration = video.duration.coerceAtLeast(0)
-                    video.seekTo((duration.toLong() * (bar?.progress ?: 0) / 1000L).toInt())
+                    if (videoPrepared && duration > 0) {
+                        val target = (duration.toLong() * (bar?.progress ?: 0).coerceIn(0, 1000) / 1000L).toInt()
+                        video.seekTo(target.coerceIn(0, duration))
+                        time.text = "${formatTime(target)} / ${formatTime(duration)}"
+                    }
                     revealControls()
                 }
             })
@@ -6499,11 +6504,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             )
             video.setOnPreparedListener { player ->
                 player.isLooping = false
+                videoPrepared = true
                 seek.max = 1000
                 time.text = "0:00 / ${formatTime(player.duration)}"
                 video.start()
                 playPause.setImageResource(android.R.drawable.ic_media_pause)
                 revealControls()
+                handler.removeCallbacks(updateProgress)
+                handler.post(updateProgress)
             }
             video.setOnCompletionListener {
                 playPause.setImageResource(android.R.drawable.ic_media_play)
@@ -6537,16 +6545,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             .setView(panel).setNegativeButton("Minimalkan", null)
             .setPositiveButton("Tutup", null).create()
         var player: MediaPlayer? = null
+        var audioPrepared = false
         val handler = Handler(Looper.getMainLooper())
         val updater = object : Runnable {
             override fun run() {
                 val current = player ?: return
-                if (current.isPlaying) {
-                    val duration = current.duration.coerceAtLeast(1)
-                    seek.progress = (current.currentPosition * 1000 / duration).coerceIn(0, 1000)
-                    timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((current.currentPosition / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((duration / 1000).toLong())}"
-                    handler.postDelayed(this, 400)
-                }
+                if (!audioPrepared) return
+                val duration = current.duration.coerceAtLeast(1)
+                val position = current.currentPosition.coerceIn(0, duration)
+                if (!seek.isPressed) seek.progress = position
+                timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((position / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((duration / 1000).toLong())}"
+                handler.postDelayed(this, 250L)
             }
         }
         play.setOnClickListener {
@@ -6555,14 +6564,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 try {
                     player = MediaPlayer().apply {
                         setDataSource(file.absolutePath)
-                        setOnPreparedListener {
+                        setOnPreparedListener { media ->
+                            audioPrepared = true
                             seek.isEnabled = true
-                            seek.max = it.duration
-                            it.start()
+                            seek.max = media.duration.coerceAtLeast(1)
+                            media.start()
                             play.text = "Jeda"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_pause, 0, 0, 0)
+                            timeLabel.text = "0:00 / ${android.text.format.DateUtils.formatElapsedTime((media.duration / 1000).toLong())}"
+                            handler.removeCallbacks(updater)
                             handler.post(updater)
                         }
-                        setOnCompletionListener { play.text = "Putar"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0); seek.progress = 0 }
+                        setOnCompletionListener {
+                            play.text = "Putar"
+                            play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0)
+                            seek.progress = 0
+                            timeLabel.text = "0:00 / ${android.text.format.DateUtils.formatElapsedTime((it.duration / 1000).toLong())}"
+                        }
                         setOnErrorListener { _, _, _ -> setStatus("Format audio tidak didukung."); true }
                         prepareAsync()
                     }
@@ -6579,10 +6596,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) player?.seekTo(progress)
+                if (fromUser && audioPrepared) {
+                    val duration = player?.duration ?: 0
+                    timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((progress / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((duration / 1000).toLong())}"
+                }
             }
-            override fun onStartTrackingTouch(bar: SeekBar?) {}
-            override fun onStopTrackingTouch(bar: SeekBar?) {}
+            override fun onStartTrackingTouch(bar: SeekBar?) {
+                handler.removeCallbacks(updater)
+            }
+            override fun onStopTrackingTouch(bar: SeekBar?) {
+                val current = player
+                if (audioPrepared && current != null) {
+                    val target = (bar?.progress ?: 0).coerceIn(0, current.duration.coerceAtLeast(0))
+                    current.seekTo(target)
+                    timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((target / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((current.duration / 1000).toLong())}"
+                }
+                handler.removeCallbacks(updater)
+                if (audioPrepared) handler.post(updater)
+            }
         })
         var minimized = false
         var miniPlayer: LinearLayout? = null
