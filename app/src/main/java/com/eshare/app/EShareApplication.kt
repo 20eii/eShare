@@ -10,9 +10,20 @@ import java.util.concurrent.ConcurrentHashMap
 internal class EShareApplication : Application() {
     val sessionRegistry = EShareSessionRegistry<SharingSession>()
     val outgoingSendControl = EShareOutgoingSendControl()
-    val sessionListenerBridge = EShareSessionListenerBridge()
     val incomingTransferRuntime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         EShareIncomingTransferRuntime(this, sessionRegistry)
+    }
+    val sessionListenerBridge by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        EShareSessionListenerBridge(
+            incomingFileHandler = { name, mime, size, input ->
+                incomingTransferRuntime.handleIncomingFile(
+                    name, mime, size, input, "Perangkat", "Perangkat", System.currentTimeMillis()
+                )
+            },
+            incomingFileFromHandler = { session, name, mime, size, input ->
+                incomingTransferRuntime.handleIncomingFileFrom(session, name, mime, size, input)
+            }
+        )
     }
 }
 
