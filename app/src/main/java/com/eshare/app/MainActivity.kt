@@ -8090,7 +8090,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         val finalIp = ip ?: "192.168.43.1"
         Log.i("eShare-WiFi", "QR IP=$finalIp score=$score attempt=$attempt")
-        val payload = "ESHARE2|$ssid|$pass|$finalIp|$PORT|$securityType"
+        val payload = EShareInvitePayload.build(ssid, pass, finalIp, PORT, securityType)
         currentInvitePayload = payload
         currentReceiveSsid = ssid
         currentReceivePassword = pass
@@ -8875,18 +8875,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             scanner.startScan()
                 .addOnSuccessListener { barcode ->
                     val raw = barcode.rawValue ?: ""
-                    val parts = raw.split("|")
-                    if (parts.size >= 5 && (parts[0] == "ESHARE1" || parts[0] == "ESHARE2")) {
-                        scannedSsid = parts[1].trim()
-                        scannedPassword = parts[2]
-                        scannedIp = parts[3].trim()
-                        scannedSecurityType =
-                            if (parts.size >= 6) parts[5].toIntOrNull() ?: -1 else -1
-                        if (scannedSsid.isBlank() || scannedIp.isBlank() ||
-                            (scannedPassword.isBlank() && scannedSecurityType != 0)) {
-                            setStatus("QR eShare tidak lengkap. Kembali dan scan QR undangan dari Host.")
-                            return@addOnSuccessListener
-                        }
+                    val invite = EShareInvitePayload.parse(raw)
+                    if (invite != null) {
+                        scannedSsid = invite.ssid
+                        scannedPassword = invite.password
+                        scannedIp = invite.host
+                        scannedSecurityType = invite.securityType
                         scannerPageOpen = false
                         setStatus("QR terbaca. Menghubungkan ke Sharing Area...")
                         connectToSharingArea()
