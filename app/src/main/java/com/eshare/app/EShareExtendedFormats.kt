@@ -5,16 +5,81 @@ import java.util.zip.ZipFile
 internal object EShareExtendedFormats {
  fun readOffice(file: File): String {
   ZipFile(file).use { zip ->
+   if (file.extension.equals("xlsx", true)) {
+    val shared = zip.getEntry("xl/sharedStrings.xml")?.let { entry ->
+     val xml = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+     Regex("(?is)<si\\b[^>]*>(.*?)</si>").findAll(xml).map { match ->
+      Regex("(?is)<t\\b[^>]*>(.*?)</t>").findAll(match.groupValues[1])
+       .joinToString("") { htmlToText(it.groupValues[1]) }
+     }.toList()
+    }.orEmpty()
+    val sheets = zip.entries().asSequence()
+     .filter { it.name.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")) }
+     .sortedBy { it.name.substringAfter("sheet").substringBefore(".").toIntOrNull() ?: 0 }
+     .toList()
+    if (sheets.isEmpty()) return "Lembar kerja XLSX tidak ditemukan atau file rusak."
+    return sheets.mapIndexed { index, entry ->
+     val xml = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+     val rows = Regex("(?is)<row\\b[^>]*>(.*?)</row>").findAll(xml).map { rowMatch ->
+      Regex("(?is)<c\\b([^>]*)>(.*?)</c>").findAll(rowMatch.groupValues[1]).map { cell ->
+       val attrs = cell.groupValues[1]
+       val body = cell.groupValues[2]
+       val type = Regex("""\\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1)
+       val raw = Regex("(?is)<v>(.*?)</v>").find(body)?.groupValues?.get(1)?.let { htmlToText(it) }.orEmpty()
+       when (type) {
+        "s" -> shared.getOrNull(raw.toIntOrNull() ?: -1).orEmpty()
+        "inlineStr" -> Regex("(?is)<t\\b[^>]*>(.*?)</t>").findAll(body).joinToString("") { htmlToText(it.groupValues[1]) }
+        "b" -> if (raw == "1") "TRUE" else "FALSE"
+        else -> raw
+       }
+      }.joinToString("  |  ")
+     }.toList()
+     "Sheet " + (index + 1) + "\\n" + rows.joinToString("\\n")
+    }.joinToString("\\n\\n").trim().ifBlank { "Spreadsheet tidak berisi data yang dapat ditampilkan." }
+   }
    val targets = when (file.extension.lowercase()) {
     "docx" -> listOf("word/document.xml")
-    "xlsx" -> listOf("xl/sharedStrings.xml", "xl/worksheets/sheet1.xml")
     "pptx" -> zip.entries().asSequence().filter { it.name.matches(Regex("ppt/slides/slide[0-9]+\\.xml")) }.sortedBy { it.name.substringAfter("slide").substringBefore(".").toIntOrNull() ?: 0 }.map { it.name }.toList()
     else -> emptyList()
    }
    if (targets.isEmpty()) return "Format Office lama perlu aplikasi Office eksternal."
    val chunks = targets.mapNotNull { name -> zip.getEntry(name)?.let { e -> zip.getInputStream(e).bufferedReader(Charsets.UTF_8).use { it.readText() } } }
    if (chunks.isEmpty()) return "Konten dokumen tidak ditemukan atau file rusak."
-   return chunks.joinToString("\n\n") { xmlToText(it) }.trim().ifBlank { "Dokumen tidak berisi teks yang dapat ditampilkan." }
+   return chunks.joinToString("\\n\\n") { xmlToText(it) }.trim().ifBlank { "Dokumen tidak berisi teks yang dapat ditampilkan." }
+  }
+ }
+ fun readTarListing(file: File): String {
+  val buffered = java.io.BufferedInputStream(file.inputStream())
+  val input: java.io.InputStream = if (file.name.lowercase().endsWith(".gz") || file.name.lowercase().endsWith(".tgz"))
+   java.util.zip.GZIPInputStream(buffered) else buffered
+  input.use { stream ->
+   val header = ByteArray(512)
+   val entries = mutableListOf<String>()
+   while (true) {
+    var offset = 0
+    while (offset < 512) {
+     val count = stream.read(header, offset, 512 - offset)
+     if (count < 0) break
+     offset += count
+    }
+    if (offset == 0 || offset < 512 || header.all { it == 0.toByte() }) break
+    fun field(start: Int, length: Int): String = String(header, start, length, Charsets.UTF_8).trimEnd('\\u0000', ' ')
+    val name = field(0, 100)
+    val prefix = field(345, 155)
+    val fullName = if (prefix.isBlank()) name else prefix + "/" + name
+    val size = field(124, 12).trim().toLongOrNull(8)?.coerceAtLeast(0L) ?: 0L
+    val type = header[156].toInt().toChar()
+    if (fullName.isNotBlank()) entries.add((if (type == '5') "[Folder] " else "[File]   ") + fullName + if (type == '5') "" else "  •  " + size + " byte")
+    var remaining = ((size + 511L) / 512L) * 512L
+    while (remaining > 0) {
+     val skipped = stream.skip(remaining)
+     if (skipped <= 0) {
+      if (stream.read() < 0) break
+      remaining--
+     } else remaining -= skipped
+    }
+   }
+   return entries.joinToString("\\n").ifBlank { "Arsip TAR kosong atau formatnya tidak valid." }
   }
  }
  fun readEpub(file: File): String {
