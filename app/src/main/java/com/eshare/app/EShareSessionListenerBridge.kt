@@ -13,7 +13,8 @@ import java.lang.ref.WeakReference
  */
 internal class EShareSessionListenerBridge(
     private val incomingFileHandler: ((String, String, Long, DataInputStream) -> Unit)? = null,
-    private val incomingFileFromHandler: ((SharingSession, String, String, Long, DataInputStream) -> Unit)? = null
+    private val incomingFileFromHandler: ((SharingSession, String, String, Long, DataInputStream) -> Unit)? = null,
+    private val hostSessions: MutableSet<SharingSession>? = null
 ) : SharingSession.Listener {
     @Volatile
     private var current = WeakReference<SharingSession.Listener>(null)
@@ -31,6 +32,7 @@ internal class EShareSessionListenerBridge(
     }
 
     override fun onConnected(session: SharingSession) {
+        if (session.isHostSide) hostSessions?.add(session)
         current.get()?.onConnected(session)
     }
 
@@ -87,6 +89,7 @@ internal class EShareSessionListenerBridge(
     }
 
     override fun onPeerDisconnected(session: SharingSession, cause: Throwable?) {
+        if (session.isHostSide) hostSessions?.remove(session)
         current.get()?.onPeerDisconnected(session, cause)
     }
 
