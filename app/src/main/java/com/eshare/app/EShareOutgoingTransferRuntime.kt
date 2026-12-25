@@ -190,8 +190,12 @@ internal class EShareOutgoingTransferRuntime(
                 it.speed = 0.0
             }
             nextBatchId = UUID.randomUUID().toString()
-            if (!pendingQueue.persist(emptyList(), nextBatchId)) {
-                EShareDiagnosticLog.record("send-queue", "WARNING: successful send queue clear was not persisted")
+            val queueCleared = pendingQueue.persist(emptyList(), nextBatchId)
+            if (!queueCleared) {
+                EShareDiagnosticLog.record(
+                    "send-queue",
+                    "WARNING: receiver acknowledged success, but the previous retry queue could not be cleared"
+                )
             }
             request.uris.filter { uri ->
                 uri.scheme == "file" && (uri.path ?: "").startsWith(
@@ -203,7 +207,12 @@ internal class EShareOutgoingTransferRuntime(
                 "Sender received success ACK for ${outgoing.size} file(s), bytes=$totalSent"
             )
             result = Result(
-                true, false, "Penerima sudah menyimpan ${outgoing.size} file.",
+                true, false,
+                if (queueCleared) {
+                    "Penerima sudah menyimpan ${outgoing.size} file."
+                } else {
+                    "Penerima sudah menyimpan ${outgoing.size} file, tetapi antrean retry lama gagal dibersihkan. Jangan kirim ulang file yang sama; periksa riwayat penerima terlebih dahulu."
+                },
                 emptyList(), null, null, nextBatchId
             )
         } catch (error: Exception) {
