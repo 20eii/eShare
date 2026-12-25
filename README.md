@@ -37,6 +37,18 @@ Unduh aplikasi hanya dari kanal resmi:
 Website eShare menampilkan rilis terbaru secara otomatis dari GitHub Releases:
 **https://20eii.github.io/eShare-588/#updates**
 
+### Menerbitkan rilis baru
+
+Workflow Android CI menyiapkan APK dan akan membuat GitHub Release saat tag versi `v*` didorong, selama konfigurasi signing release tersedia di GitHub Actions Secrets.
+
+1. Naikkan `versionCode` dan `versionName` pada `app/build.gradle.kts`.
+2. Pastikan secret signing berikut sudah tersedia: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, dan `ANDROID_KEY_PASSWORD`.
+3. Buat dan dorong tag versi, misalnya `v0.2.1`.
+4. Pantau workflow **Android CI**. Setelah build dan verifikasi tanda tangan berhasil, APK release akan dipublikasikan ke GitHub Releases.
+5. Website akan mengambil versi terbaru dan tautan APK dari GitHub Releases API secara otomatis.
+
+Jika signing belum dikonfigurasi, workflow hanya menyediakan artifact unsigned untuk pengujian; artifact tersebut tidak dipublikasikan sebagai update release.
+
 Pastikan APK berasal dari repositori `20eii/eShare-588`. Android dapat meminta izin instalasi dari sumber yang dipilih. Jangan memasang APK dari sumber yang tidak dikenal.
 
 ## Cara menggunakan
