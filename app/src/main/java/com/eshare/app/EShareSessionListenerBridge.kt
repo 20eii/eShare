@@ -14,10 +14,12 @@ import java.lang.ref.WeakReference
 internal class EShareSessionListenerBridge(
     private val incomingFileHandler: ((String, String, Long, DataInputStream) -> Unit)? = null,
     private val incomingFileFromHandler: ((SharingSession, String, String, Long, DataInputStream) -> Unit)? = null,
-    private val hostSessions: MutableSet<SharingSession>? = null
+    private val hostSessions: MutableSet<SharingSession>? = null,
+    private val application: EShareApplication? = null
 ) : SharingSession.Listener {
     @Volatile
     private var current = WeakReference<SharingSession.Listener>(null)
+    @Volatile private var joinedSessionTaskKey: String? = null
 
     @Synchronized
     fun attach(listener: SharingSession.Listener) {
@@ -33,6 +35,9 @@ internal class EShareSessionListenerBridge(
 
     override fun onConnected(session: SharingSession) {
         if (session.isHostSide) hostSessions?.add(session)
+        val taskKey = "session:${session.peerId}"
+        if (!session.isHostSide) joinedSessionTaskKey = taskKey
+        application?.setForegroundTask(taskKey, "Terhubung ke Sharing Area. Menjaga koneksi tetap aktif.")
         current.get()?.onConnected(session)
     }
 
@@ -90,6 +95,7 @@ internal class EShareSessionListenerBridge(
 
     override fun onPeerDisconnected(session: SharingSession, cause: Throwable?) {
         if (session.isHostSide) hostSessions?.remove(session)
+        application?.clearForegroundTask("session:${session.peerId}")
         current.get()?.onPeerDisconnected(session, cause)
     }
 
@@ -110,6 +116,8 @@ internal class EShareSessionListenerBridge(
     }
 
     override fun onDisconnected(cause: Throwable?) {
+        joinedSessionTaskKey?.let { application?.clearForegroundTask(it) }
+        joinedSessionTaskKey = null
         current.get()?.onDisconnected(cause)
     }
 
