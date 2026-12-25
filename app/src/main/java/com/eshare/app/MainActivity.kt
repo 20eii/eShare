@@ -8646,16 +8646,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     ): T = EShareTimedStorageCall.call(label, timeoutMs, lateResultCleanup, operation)
 
     private fun rememberPendingReceiveUri(uri: Uri) =
-        pendingReceiveRecovery.remember(uri)
+        incomingTransferRuntime.pendingRecovery.remember(uri)
 
     private fun forgetPendingReceiveUri(uri: Uri) =
-        pendingReceiveRecovery.forget(uri)
+        incomingTransferRuntime.pendingRecovery.forget(uri)
 
     private fun deleteFailedPendingReceive(uri: Uri) =
-        pendingReceiveRecovery.deleteFailed(uri)
+        incomingTransferRuntime.pendingRecovery.deleteFailed(uri)
 
     private fun cleanupInterruptedPendingReceives() =
-        pendingReceiveRecovery.cleanup()
+        incomingTransferRuntime.pendingRecovery.cleanup()
 
     private val stagingRecovery by lazy(LazyThreadSafetyMode.NONE) {
         EShareStagingRecovery(applicationContext)
