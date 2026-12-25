@@ -190,6 +190,9 @@ class MainActivity : ComponentActivity() {
     private val outgoingSourceOpener by lazy(LazyThreadSafetyMode.NONE) {
         EShareOutgoingSourceOpener(applicationContext)
     }
+    private val outgoingFileMetadataReader by lazy(LazyThreadSafetyMode.NONE) {
+        EShareOutgoingFileMetadataReader(applicationContext)
+    }
     private val sharingMembers = java.util.concurrent.CopyOnWriteArrayList<SharingSession.PeerInfo>()
     @Volatile private var suppressDisconnectPopup = false
     @Volatile private var lastConnectedHostName: String = "Perangkat host"
@@ -676,7 +679,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Intent.ACTION_VIEW -> {
                     val uri = incoming.data ?: return
-                    val displayName = queryFileInfo(uri).name
+                    val displayName = outgoingFileMetadataReader.read(uri).name
                     val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "shared_file" }
                     val cacheDir = File(cacheDir, "external_open").apply { mkdirs() }
                     val stagedFile = File(cacheDir, "${System.currentTimeMillis()}_$safeName")
@@ -8729,59 +8732,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-
-    private fun queryFileInfo(uri: Uri): EShareFileInfo {
-        // File manager menghasilkan file:// URI. ContentResolver tidak selalu
-        // menyediakan metadata untuk skema ini, sehingga baca langsung dari File.
-        if (uri.scheme == "file") {
-            val file = File(uri.path ?: throw IOException("Lokasi file tidak valid."))
-            if (!file.isFile || !file.canRead()) {
-                throw IOException("File tidak dapat dibaca: ${file.name}")
-            }
-            val mime = java.net.URLConnection.guessContentTypeFromName(file.name) ?: ""
-            return EShareFileInfo(file.name, file.length(), mime)
-        }
-
-        val fallbackName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "file.bin" } ?: "file.bin"
-        // Metadata dari DocumentsProvider/Cloud provider tidak boleh menggantung
-        // worker pengiriman tanpa batas. Jalankan query + getType di daemon terpisah.
-        val metadataTask = java.util.concurrent.FutureTask {
-            var name = fallbackName
-            var size = -1L
-            try {
-                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (nameIndex >= 0) cursor.getString(nameIndex)?.takeIf { it.isNotBlank() }?.let { name = it }
-                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w("eShare-Files", "Cannot query metadata for $uri", e)
-            }
-            val mime = try { contentResolver.getType(uri) ?: "" } catch (e: Exception) {
-                Log.w("eShare-Files", "Cannot read MIME type for $uri", e)
-                ""
-            }
-            Triple(name, size, mime)
-        }
-        Thread(metadataTask, "eShare-File-Metadata").apply {
-            isDaemon = true
-            start()
-        }
-        val metadata = try {
-            metadataTask.get(15, java.util.concurrent.TimeUnit.SECONDS)
-        } catch (e: java.util.concurrent.TimeoutException) {
-            metadataTask.cancel(true)
-            throw IOException("Penyedia file terlalu lama membaca informasi file. Coba pilih file lokal.", e)
-        } catch (e: InterruptedException) {
-            metadataTask.cancel(true)
-            Thread.currentThread().interrupt()
-            throw IOException("Pemeriksaan informasi file dibatalkan.", e)
-        }
-        return EShareFileInfo(metadata.first, metadata.second, metadata.third)
-    }
 
     private fun updateFileText() {
         if (selectedUris.isEmpty()) return
