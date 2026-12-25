@@ -707,6 +707,13 @@ class MainActivity : ComponentActivity() {
                         setStatus("Aplikasi sumber tidak menyertakan file yang bisa dibagikan.")
                         return
                     }
+                    // Catat grant yang sudah dimiliki agar grant baru bisa dilepas
+                    // bila penyimpanan antrean gagal setelah takePersistable berhasil.
+                    val persistedUrisBeforeShare = contentResolver.persistedUriPermissions
+                        .asSequence()
+                        .filter { it.isReadPermission }
+                        .map { it.uri }
+                        .toSet()
                     // Minta izin persisten bila penyedia membagikan URI dengan
                     // flag persistable. Jika tidak, antrean hanya dapat dipulihkan
                     // selama izin sementara Android masih berlaku.
@@ -737,6 +744,23 @@ class MainActivity : ComponentActivity() {
                     selectedUris.addAll(incomingUris)
                     resetPendingSendBatchId()
                     if (!persistPendingSendQueue()) {
+                        // Roll back only grants acquired for this share operation;
+                        // do not release permissions that belonged to an older queue.
+                        incomingUris.asSequence()
+                            .filter { it.scheme == "content" && it !in persistedUrisBeforeShare }
+                            .forEach { uri ->
+                                runCatching {
+                                    contentResolver.releasePersistableUriPermission(
+                                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    )
+                                }.onFailure { error ->
+                                    EShareDiagnosticLog.record(
+                                        "send-queue",
+                                        "Unable to roll back URI permission after queue commit failure: " +
+                                            error.message
+                                    )
+                                }
+                            }
                         setStatus("Antrean file belum berhasil disimpan. Coba bagikan ulang file setelah ruang penyimpanan tersedia.")
                         return
                     }
