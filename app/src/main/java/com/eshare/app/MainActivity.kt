@@ -1103,6 +1103,25 @@ class MainActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         )
+        // Halaman penuh memakai edge-to-edge; semua aksi di bagian bawah harus
+        // berhenti di atas navigation gesture / three-button bar Android.
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(
+                eshareDp(20),
+                eshareDp(28) + bars.top,
+                eshareDp(20),
+                eshareDp(20) + bars.bottom
+            )
+            insets
+        }
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                ViewCompat.requestApplyInsets(view)
+                view.removeOnAttachStateChangeListener(this)
+            }
+            override fun onViewDetachedFromWindow(view: View) = Unit
+        })
     }
 
     private fun showOnboarding() {
@@ -2239,10 +2258,11 @@ class MainActivity : ComponentActivity() {
             receiveWaitDots.add(dot)
             waitRow.addView(dot)
         }
+        // Ruang fleksibel dibagi di atas dan bawah kelompok radar agar
+        // pusat radar berada di tengah area layar yang benar-benar terlihat.
+        root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(waitRow)
-
         root.addView(radar)
-
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         val cancelReceive = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
