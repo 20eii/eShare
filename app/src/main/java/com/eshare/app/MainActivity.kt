@@ -965,7 +965,7 @@ class MainActivity : ComponentActivity() {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 needed += Manifest.permission.ACCESS_FINE_LOCATION
             }
-            if (Build.VERSION.SDK_INT <= 32 &&
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                 needed += Manifest.permission.READ_EXTERNAL_STORAGE
             }
