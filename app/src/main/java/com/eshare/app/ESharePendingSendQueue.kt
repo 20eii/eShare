@@ -22,7 +22,8 @@ internal class ESharePendingSendQueue(context: Context) {
         val uris: List<Uri>,
         val batchId: String?,
         val savedCount: Int,
-        val usedLegacyOrder: Boolean
+        val usedLegacyOrder: Boolean,
+        val unavailableCount: Int
     )
 
     fun persist(uris: List<Uri>, batchId: String): Boolean {
@@ -84,32 +85,51 @@ internal class ESharePendingSendQueue(context: Context) {
         }
         val usedLegacyOrder = parsedOrdered == null
         val saved = parsedOrdered ?: legacySaved.toList()
-        val restored = saved.mapNotNull { raw ->
-            runCatching { Uri.parse(raw) }.getOrNull()?.takeIf { uri ->
-                when (uri.scheme) {
-                    "file" -> uri.path?.let { File(it).isFile && File(it).canRead() } == true
-                    "content" -> {
-                        val temporaryGrant = appContext.checkUriPermission(
-                            uri,
-                            Process.myPid(),
-                            Process.myUid(),
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        ) == PackageManager.PERMISSION_GRANTED
-                        val persistedGrant = appContext.contentResolver.persistedUriPermissions.any {
-                            it.uri == uri && it.isReadPermission
-                        }
-                        temporaryGrant || persistedGrant
+        val selection = restoreUrisAtomically(saved) { uri ->
+            when (uri.scheme) {
+                "file" -> uri.path?.let { File(it).isFile && File(it).canRead() } == true
+                "content" -> {
+                    val temporaryGrant = appContext.checkUriPermission(
+                        uri,
+                        Process.myPid(),
+                        Process.myUid(),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    ) == PackageManager.PERMISSION_GRANTED
+                    val persistedGrant = appContext.contentResolver.persistedUriPermissions.any {
+                        it.uri == uri && it.isReadPermission
                     }
-                    else -> false
+                    temporaryGrant || persistedGrant
                 }
+                else -> false
             }
         }
         return RestoreResult(
-            uris = restored,
+            uris = selection.uris,
             batchId = prefs.getString(KEY_BATCH_ID, null),
             savedCount = saved.size,
-            usedLegacyOrder = usedLegacyOrder
+            usedLegacyOrder = usedLegacyOrder,
+            unavailableCount = selection.unavailableCount
         )
+    }
+
+    internal data class UriRestoreSelection(
+        val uris: List<Uri>,
+        val unavailableCount: Int
+    )
+
+    internal fun restoreUrisAtomically(
+        saved: List<String>,
+        canRead: (Uri) -> Boolean
+    ): UriRestoreSelection {
+        val parsed = saved.mapNotNull { raw -> runCatching { Uri.parse(raw) }.getOrNull() }
+        val available = parsed.filter(canRead)
+        val unavailableCount = saved.size - available.size
+        // Never turn a multi-file retry into a silent partial send.
+        return if (unavailableCount == 0) {
+            UriRestoreSelection(available, 0)
+        } else {
+            UriRestoreSelection(emptyList(), unavailableCount)
+        }
     }
 
     private companion object {
