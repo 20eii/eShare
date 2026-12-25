@@ -35,10 +35,8 @@ class EShareArchiveCacheCleanupTest {
         val cache = Files.createTempDirectory("eshare-archive-budget").toFile()
         try {
             val directory = File(cache, "manager-send").apply { mkdirs() }
-            val queued = File(directory, "eShare-folder-large.zip").apply {
-                parentFile?.mkdirs()
-                setLength(MAX_CACHE_BYTES + 1L)
-            }
+            val queued = File(directory, "eShare-folder-large.zip")
+            java.io.RandomAccessFile(queued, "rw").use { it.setLength(MAX_CACHE_BYTES + 1L) }
             val expendable = File(directory, "eShare-folder-old.zip").apply {
                 writeText("temporary")
                 setLastModified(System.currentTimeMillis() - 1_000L)
