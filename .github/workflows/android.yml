@@ -47,6 +47,14 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify release APK signature
+        if: steps.release-signing.outputs.configured == 'true'
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK_PATH"
+          command -v apksigner
+          apksigner verify --verbose --print-certs "$APK_PATH"
+          sha256sum "$APK_PATH"
       - name: Remove temporary signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/eshare-release.keystore"
