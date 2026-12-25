@@ -2623,8 +2623,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36))
                 })
             } else if (!preparingArea) {
-                titleRow.addView(eshareActionButton("Gabung", accent, Color.parseColor("#04241A")) { beginJoinArea() }.apply {
-                    textSize = 11f; setPadding(eshareDp(10), 0, eshareDp(10), 0); background = eshareRounded(accent, 13)
+                val canReconnect = scannedSsid.isNotBlank() && scannedIp.isNotBlank()
+                titleRow.addView(eshareActionButton(
+                    if (canReconnect) "Sambung kembali" else "Gabung",
+                    accent,
+                    Color.parseColor("#04241A")
+                ) {
+                    if (canReconnect) connectToSharingArea() else beginJoinArea()
+                }.apply {
+                    textSize = 10.5f
+                    setPadding(eshareDp(10), 0, eshareDp(10), 0)
+                    background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36))
                 })
             }
@@ -3033,10 +3042,24 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 includeFontPadding = false
             })
             root.addView(chooseFileButton)
+            if (hasRetryQueue) {
+                root.addView(TextView(this).apply {
+                    text = "Pilih file lain"
+                    textSize = 12f
+                    typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#B8F3DC"))
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    background = eshareRounded(Color.parseColor("#14251D"), 13, Color.parseColor("#3A1ED39A"))
+                    layoutParams = LinearLayout.LayoutParams(-1, eshareDp(44)).apply {
+                        topMargin = eshareDp(7)
+                    }
+                    setOnClickListener { startSendFileSelection() }
+                })
+            }
 
-            screenHost.removeAllViews()
-            applyAppTypography(root)
-            screenHost.addView(root)
+            replaceScreen(root)
             root.post { if (root.isAttachedToWindow) ViewCompat.requestApplyInsets(root) }
         }
     }
