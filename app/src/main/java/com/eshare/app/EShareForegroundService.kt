@@ -54,14 +54,13 @@ internal class EShareForegroundService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.eshare_ic_notification_orbit)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle("eShare sedang aktif")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openApp)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            // Android menampilkan indikator aktivitas bergerak pada notifikasi aktif;
-            // identitas visualnya memakai orbit eShare, bukan ikon upload generik.
+            // Gunakan ikon status transfer bawaan Android agar tampil konsisten di system tray.
             .setProgress(0, 0, true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
