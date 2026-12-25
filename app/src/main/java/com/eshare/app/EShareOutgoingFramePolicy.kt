@@ -11,11 +11,11 @@ internal object EShareOutgoingFramePolicy {
         require(files.size <= maxFiles) { "Terlalu banyak file dalam satu batch." }
         var totalBytes = 0L
         files.forEach { file ->
-            require(file.size in 0L..EShareIncomingFramePolicy.MAX_BATCH_BYTES) {
-                "Ukuran file tidak valid atau melebihi batas transfer: ${file.name}"
+            require(file.size >= 0L) {
+                "Ukuran file tidak valid: ${file.name}"
             }
-            require(file.size <= EShareIncomingFramePolicy.MAX_BATCH_BYTES - totalBytes) {
-                "Total batch melebihi batas transfer 2 GiB."
+            require(file.size <= Long.MAX_VALUE - totalBytes) {
+                "Total ukuran batch melampaui kapasitas pencatatan."
             }
             totalBytes += file.size
         }
