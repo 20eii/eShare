@@ -98,7 +98,7 @@ internal class EShareHostRuntime(
 
                 override fun onStopped() {
                     val wasActive = synchronized(lock) {
-                        if (generation != token) false
+                        if (reservation !== value) false
                         else {
                             reservation = null
                             starting = false
