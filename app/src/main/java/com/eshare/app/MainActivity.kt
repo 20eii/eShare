@@ -1421,7 +1421,23 @@ class MainActivity : ComponentActivity() {
                 }
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { onClick() }
+                setOnClickListener {
+                    if (primary) {
+                        isEnabled = false
+                        val decor = window.decorView as? ViewGroup
+                        if (decor != null) {
+                            EShareRadarLaunchOverlay.play(decor) {
+                                isEnabled = true
+                                onClick()
+                            }
+                        } else {
+                            isEnabled = true
+                            onClick()
+                        }
+                    } else {
+                        onClick()
+                    }
+                }
                 elevation = if (primary) eshareDp(7).toFloat() else 0f
             }
             val copy = LinearLayout(this@MainActivity).apply {
@@ -1431,11 +1447,27 @@ class MainActivity : ComponentActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            titleRow.addView(ImageView(this@MainActivity).apply {
-                setImageResource(iconRes)
-                setColorFilter(if (primary) Color.parseColor("#04150D") else Color.parseColor("#5EEAD4"))
-                layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20)).apply { marginEnd = eshareDp(8) }
-            })
+            titleRow.addView(
+                when (iconRes) {
+                    R.drawable.eshare_ic_add -> EShareRadarIconView(
+                        this@MainActivity, if (primary) Color.parseColor("#04150D") else Color.parseColor("#5EEAD4")
+                    )
+                    R.drawable.eshare_ic_qr_scan -> EShareQrScanIconView(this@MainActivity)
+                    else -> ImageView(this@MainActivity).apply {
+                        setImageResource(iconRes)
+                        setColorFilter(if (primary) Color.parseColor("#04150D") else Color.parseColor("#5EEAD4"))
+                    }
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20)).apply {
+                        marginEnd = eshareDp(8)
+                    }
+                    contentDescription = when (iconRes) {
+                        R.drawable.eshare_ic_add -> "Radar buat area"
+                        R.drawable.eshare_ic_qr_scan -> "Pemindai QR"
+                        else -> null
+                    }
+                }
+            )
             titleRow.addView(TextView(this@MainActivity).apply {
                 text = title
                 textSize = 19f
