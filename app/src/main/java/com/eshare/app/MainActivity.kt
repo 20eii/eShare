@@ -6135,7 +6135,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 text = listing
                 textSize = 12f
                 setTextColor(Color.parseColor("#DCEAE1"))
-                setPadding(eshareDp(16), eshareDp(12), eshareDp(16), eshareDp(12))
+                setPadding(eshareDp(12), eshareDp(10), eshareDp(12), eshareDp(10))
                 typeface = Typeface.create("monospace", Typeface.NORMAL)
                 setTextIsSelectable(true)
             }
@@ -6149,7 +6149,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 .setPositiveButton("Tutup", null)
                 .create()
             dialog.show()
-            dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.78f).toInt())
+            val metrics = resources.displayMetrics
+            val dialogWidth = minOf((metrics.widthPixels * 0.88f).toInt(), eshareDp(420))
+            val dialogHeight = minOf((metrics.heightPixels * 0.62f).toInt(), eshareDp(560))
+            dialog.window?.setLayout(dialogWidth, dialogHeight)
         } catch (error: Exception) {
             setStatus("Arsip TAR tidak dapat dibaca: " + error.message)
         }
@@ -7746,7 +7749,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             web.loadUrl("about:blank")
             web.destroy()
             window.decorView.systemUiVisibility = previousSystemUiVisibility
-            showFileManager()
+            // Return directly to the editor with the exact text that was previewed,
+            // including unsaved changes, instead of dropping the user in File Manager.
+            showTextEditorDialog(file, html, allowEdit = true)
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -7764,15 +7769,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        header.addView(ImageView(this).apply {
-            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
-            setColorFilter(Color.parseColor("#DCEAE1"))
-            contentDescription = "Tutup preview"
-            isClickable = true
-            isFocusable = true
-            setPadding(eshareDp(10), eshareDp(8), eshareDp(4), eshareDp(8))
-            setOnClickListener { closePreview() }
-            layoutParams = LinearLayout.LayoutParams(eshareDp(42), eshareDp(42))
+        header.addView(eshareActionButton("Tutup", Color.parseColor("#1B3027"), Color.parseColor("#DCEAE1")) {
+            closePreview()
+        }.apply {
+            textSize = 11f
+            setPadding(eshareDp(16), 0, eshareDp(16), 0)
+            background = eshareRounded(Color.parseColor("#1B3027"), 12, Color.parseColor("#355448"))
+            contentDescription = "Tutup preview dan kembali ke editor"
+            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(38))
         })
         root.addView(header)
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
