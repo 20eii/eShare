@@ -8347,7 +8347,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 updateTransferTile(item)
                 setProgress(
                     percent,
-                    "Menerima ${item.name} • $percent% • ${eshareFormatBytes(receivedBytes)} / ${eshareFormatBytes(totalBytes)}\\nTulis & terima: ${eshareFormatSpeed(speed)}"
+                    "Menerima ${item.name} • $percent% • ${eshareFormatBytes(receivedBytes)} / ${eshareFormatBytes(totalBytes)}\nTulis & terima: ${eshareFormatSpeed(speed)}"
                 )
             }
 
