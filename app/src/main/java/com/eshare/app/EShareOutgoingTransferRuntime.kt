@@ -87,11 +87,12 @@ internal class EShareOutgoingTransferRuntime(
      * This prevents replay after rotation while preserving recovery if the
      * previous Activity was destroyed before its UI callback could run.
      */
-    fun acknowledgeFailureResult(result: Result) {
+    fun acknowledgeFailureResult(result: Result): Boolean =
         synchronized(observerLock) {
-            if (lastFailedResult == result) lastFailedResult = null
+            if (lastFailedResult != result) return@synchronized false
+            lastFailedResult = null
+            true
         }
-    }
 
     @Synchronized
     fun start(request: Request): Boolean {
