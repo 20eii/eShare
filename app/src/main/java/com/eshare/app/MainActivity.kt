@@ -8819,6 +8819,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && receiving) {
                         setStatus("Sharing Area dibuat. Menunggu perangkat bergabung.")
+                        appRuntime.updateForegroundTask("host", "Sharing Area aktif • menunggu perangkat bergabung")
                         showSharingAreaPage()
                     }
                 }
@@ -8942,6 +8943,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     // tidak boleh memicu publikasi ulang daftar anggota.
                     if (!hostSessions.contains(session) || !session.isConnected()) return
                     publishSharingMembers()
+                    val connectedCount = hostSessions.count { it.isConnected() }
+                    appRuntime.updateForegroundTask(
+                        "host",
+                        if (connectedCount > 0) "Sharing Area aktif • $connectedCount perangkat terhubung"
+                        else "Sharing Area aktif • menunggu perangkat bergabung"
+                    )
                 } else {
                     // Abaikan identitas dari socket lama yang terlambat menyelesaikan handshake.
                     if (sharingSession !== session) return
@@ -9078,6 +9085,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     expireHistoryFileAccess(session.remotePeerName)
                     publishSharingMembers()
                     setStatus("Sharing Area aktif • $remainingHostPeers perangkat terhubung")
+                    appRuntime.updateForegroundTask(
+                        "host",
+                        if (remainingHostPeers > 0) "Sharing Area aktif • $remainingHostPeers perangkat terhubung"
+                        else "Sharing Area aktif • menunggu perangkat bergabung"
+                    )
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             showSharingAreaPage()
