@@ -737,7 +737,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+        val openedFromExternalFile = intent?.action == Intent.ACTION_SEND ||
+            intent?.action == Intent.ACTION_SEND_MULTIPLE || intent?.action == Intent.ACTION_VIEW
         showDashboard()
+        if (!openedFromExternalFile &&
+            !getSharedPreferences("eshare_onboarding", Context.MODE_PRIVATE)
+                .getBoolean("completed", false)
+        ) {
+            showOnboarding()
+        }
         // Reattach the current screen to sessions that outlive Activity recreation.
         createSessionListener()
         attachOutgoingTransferObserver()
@@ -1039,6 +1047,17 @@ class MainActivity : ComponentActivity() {
         layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
+        )
+    }
+
+    private fun showOnboarding() {
+        replaceScreen(
+            EShareOnboardingView(
+                activity = this,
+                onFinish = { showDashboard() },
+                onCreateArea = { startReceive() },
+                onJoinArea = { beginJoinArea() }
+            )
         )
     }
 
@@ -1686,6 +1705,7 @@ class MainActivity : ComponentActivity() {
             row.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_chevron_right); setColorFilter(Color.parseColor("#6EE7B7")); contentDescription = "Buka $title"; layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)) })
             content.addView(row)
         }
+        menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_smartphone) { showOnboarding() }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
         menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
         menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", R.drawable.eshare_ic_smartphone) { showAboutPage() }
