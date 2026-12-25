@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07130f">
+  <meta name="description" content="eShare — berbagi file antarperangkat Android dengan koneksi lokal, cepat, praktis, dan tanpa perlu internet untuk transfer langsung.">
+  <title>eShare — Share freely. Stay connected.</title>
+  <style>
+    :root{color-scheme:dark;--bg:#07130f;--panel:#0d1d16;--panel2:#10251b;--line:rgba(173,230,203,.13);--text:#edf8f1;--muted:#9db5a8;--green:#57e6ad;--green2:#12b981;--max:1160px}
+    *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:90px}body{margin:0;background:radial-gradient(ellipse at 80% 0%,rgba(22,174,119,.15),transparent 34%),var(--bg);color:var(--text);font:16px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}a{color:inherit;text-decoration:none}button,a{ -webkit-tap-highlight-color:transparent}.wrap{width:min(var(--max),calc(100% - 40px));margin:auto}.nav{position:sticky;top:0;z-index:10;background:rgba(7,19,15,.82);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}.navin{height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:-.04em;font-size:21px}.logo{width:39px;height:39px;border-radius:13px;background:linear-gradient(145deg,#143d2c,#0c2017);border:1px solid rgba(87,230,173,.35);display:grid;place-items:center;box-shadow:0 8px 28px #0005}.logo svg{width:25px}.links{display:flex;gap:27px;align-items:center;color:var(--muted);font-size:13px}.links a:hover,.footer a:hover{color:var(--green)}.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border-radius:13px;padding:13px 19px;font-weight:750;font-size:13px;border:1px solid transparent;transition:.2s}.btn.primary{background:linear-gradient(120deg,var(--green),#9af2c9);color:#062016;box-shadow:0 10px 30px #21c78b26}.btn.primary:hover{transform:translateY(-2px);box-shadow:0 14px 35px #21c78b40}.btn.ghost{border-color:var(--line);background:#ffffff08;color:var(--text)}.btn.ghost:hover{border-color:#57e6ad70}.hero{padding:100px 0 88px;position:relative;overflow:hidden}.hero:after{content:"";position:absolute;width:520px;height:520px;border:1px solid #57e6ad12;border-radius:50%;right:-170px;top:25px;box-shadow:0 0 0 55px #57e6ad08,0 0 0 110px #57e6ad05;pointer-events:none}.eyebrow{display:inline-flex;gap:9px;align-items:center;color:var(--green);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}.dot{width:7px;height:7px;background:var(--green);border-radius:50%;box-shadow:0 0 14px var(--green)}h1{font-size:clamp(46px,7vw,82px);line-height:1.03;letter-spacing:-.065em;margin:22px 0 23px;max-width:780px}h1 span{color:var(--green)}.lead{font-size:18px;line-height:1.8;color:var(--muted);max-width:630px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:31px}.hero-meta{display:flex;gap:24px;flex-wrap:wrap;margin-top:47px;color:var(--muted);font-size:12px}.hero-meta b{color:var(--text);font-weight:700}.visual{position:absolute;right:4%;top:120px;width:330px;height:330px;border-radius:50%;background:radial-gradient(circle,#143c2b 0,#0b2117 48%,transparent 70%);display:grid;place-items:center;opacity:.95}.visual .ring{position:absolute;border:1px solid #57e6ad35;border-radius:50%;inset:25px}.visual .ring:nth-child(2){inset:55px;border-style:dashed;animation:spin 30s linear infinite}.visual .orb{width:125px;height:125px;border-radius:35px;background:linear-gradient(145deg,#174b34,#0a2117);border:1px solid #57e6ad65;display:grid;place-items:center;box-shadow:0 25px 80px #0008}.visual svg{width:76px}@keyframes spin{to{transform:rotate(360deg)}}section{padding:76px 0}.section-head{max-width:670px;margin-bottom:34px}.kicker{color:var(--green);font-size:11px;font-weight:800;letter-spacing:.15em;text-transform:uppercase}.section-head h2{font-size:clamp(29px,4vw,43px);line-height:1.13;letter-spacing:-.045em;margin:12px 0}.section-head p{color:var(--muted);margin:0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.feature,.step,.release,.policy{background:linear-gradient(145deg,#10251b,#0b1913);border:1px solid var(--line);border-radius:20px;padding:24px}.feature .ico{width:43px;height:43px;border-radius:13px;display:grid;place-items:center;background:#57e6ad15;color:var(--green);font-size:21px}.feature h3,.step h3{margin:19px 0 7px;font-size:16px}.feature p,.step p{margin:0;color:var(--muted);font-size:13px;line-height:1.75}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.num{font-size:12px;color:var(--green);font-weight:800;letter-spacing:.12em}.release{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:30px}.release h3{font-size:22px;margin:7px 0}.release p{color:var(--muted);margin:0;font-size:13px}.release-status{font-size:11px;color:var(--green);font-weight:800;letter-spacing:.1em}.release-actions{display:flex;gap:10px;flex-wrap:wrap}.small{font-size:11px;color:var(--muted);margin-top:12px}.policy{padding:clamp(22px,4vw,38px)}.policy h3{font-size:18px;margin:26px 0 7px}.policy h3:first-child{margin-top:0}.policy p,.policy li{color:var(--muted);font-size:13px}.policy ul{padding-left:20px}.updated{font-size:11px;color:#789487;margin-top:25px}.cta{padding:42px;border:1px solid #57e6ad30;border-radius:25px;background:radial-gradient(circle at 90% 0%,#1a563a88,transparent 45%),#0d2017;display:flex;align-items:center;justify-content:space-between;gap:25px}.cta h2{font-size:30px;letter-spacing:-.04em;margin:0 0 8px}.cta p{margin:0;color:var(--muted);font-size:13px}.footer{padding:35px 0 45px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}.footin{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.footer nav{display:flex;gap:20px}.loading{color:var(--muted)}@media(max-width:850px){.visual{right:-110px;opacity:.35}.hero{padding:78px 0 65px}.grid,.steps{grid-template-columns:repeat(2,1fr)}}@media(max-width:600px){.wrap{width:min(100% - 30px,var(--max))}.navin{height:65px}.links{gap:14px;font-size:11px}.links a:nth-child(2){display:none}.nav .btn{padding:10px 12px;font-size:11px}.hero{padding:68px 0 58px}.lead{font-size:15px}.visual{width:240px;height:240px;right:-120px;top:115px}.visual .orb{width:90px;height:90px;border-radius:27px}.visual svg{width:55px}section{padding:57px 0}.grid,.steps{grid-template-columns:1fr}.release,.cta{align-items:flex-start;flex-direction:column;padding:24px}.release-actions{width:100%}.release-actions .btn{flex:1}.cta h2{font-size:25px}.hero-meta{gap:12px 20px}.footer nav{flex-wrap:wrap}}
+  </style>
+</head>
+<body>
+<header class="nav"><div class="wrap navin">
+  <a class="brand" href="#top" aria-label="eShare beranda"><span class="logo"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M24 6a18 18 0 1 0 18 18" stroke="#57e6ad" stroke-width="4" stroke-linecap="round"/><path d="M24 2 34 12 24 15" fill="#57e6ad"/><path d="M13 17h19v5H18v5h12v5H18v5h14v5H13z" fill="#a8f3d2"/><path d="M29 10h8v-5l8 8-8 8v-5h-8z" fill="#57e6ad"/></svg></span>eShare</a>
+  <nav class="links" aria-label="Navigasi"><a href="#features">Fitur</a><a href="#updates">Update</a><a href="#privacy">Privacy</a><a class="btn primary" href="https://github.com/20eii/eShare-588/releases/latest" target="_blank" rel="noopener">Download <svg class="external-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M18 13v6H5V6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a></nav>
+</div></header>
+<main id="top">
+  <section class="hero"><div class="wrap">
+    <div class="eyebrow"><span class="dot"></span> ANDROID FILE SHARING</div>
+    <h1>Share freely.<br><span>Stay connected.</span></h1>
+    <p class="lead">Kirim dan terima file antarperangkat Android dengan cara yang lebih praktis. eShare dirancang untuk berbagi melalui koneksi lokal, tanpa bergantung pada internet saat transfer langsung berlangsung.</p>
+    <div class="actions"><a class="btn primary" href="https://github.com/20eii/eShare-588/releases/latest" target="_blank" rel="noopener">Dapatkan eShare <svg class="external-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M18 13v6H5V6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a class="btn ghost" href="#features">Jelajahi fitur</a></div>
+    <div class="hero-meta"><span><b>LOCAL</b> · Transfer langsung</span><span><b>ANDROID</b> · Native experience</span><span><b>OPEN</b> · Transparan di GitHub</span></div>
+  </div><div class="visual" aria-hidden="true"><div class="ring"></div><div class="ring"></div><div class="orb"><svg viewBox="0 0 90 90" fill="none"><path d="M45 9a34 34 0 1 0 34 34" stroke="#57e6ad" stroke-width="5" stroke-linecap="round"/><path d="m45 2 15 14-15 4" fill="#57e6ad"/><path d="M24 28h38v8H33v8h25v8H33v8h29v8H24z" fill="#b3f5d9"/><path d="M56 18h14V8l17 17-17 17V32H56z" fill="#57e6ad"/></svg></div></div></section>
+  <section id="features"><div class="wrap"><div class="section-head"><div class="kicker">Dibuat untuk berbagi</div><h2>Lebih sederhana. Lebih dekat.</h2><p>Fokus pada pengalaman transfer yang mudah dipahami, dari membuat area berbagi sampai file tersimpan di perangkat penerima.</p></div>
+    <div class="grid">
+      <article class="feature"><div class="ico">⌁</div><h3>Transfer lokal</h3><p>Hubungkan perangkat melalui jaringan lokal. Transfer langsung tidak membutuhkan koneksi internet aktif.</p></article>
+      <article class="feature"><div class="ico">◈</div><h3>QR Sharing Area</h3><p>Gunakan kode QR untuk membantu perangkat lain bergabung ke area berbagi.</p></article>
+      <article class="feature"><div class="ico">⇄</div><h3>Kirim & terima</h3><p>Alur pengiriman dan penerimaan dibuat jelas agar proses berbagi terasa lebih praktis.</p></article>
+      <article class="feature"><div class="ico">▤</div><h3>File Manager</h3><p>Jelajahi file di perangkat dan temukan hasil penerimaan di folder Download/eShare.</p></article>
+      <article class="feature"><div class="ico">◷</div><h3>Progres transfer</h3><p>Pantau progres transfer dan informasi status selama proses berjalan.</p></article>
+      <article class="feature"><div class="ico">✧</div><h3>Pengalaman Android</h3><p>Dibangun sebagai aplikasi Android native dengan izin sistem yang diminta sesuai kebutuhan fitur.</p></article>
+    </div>
+  </div></section>
+  <section><div class="wrap"><div class="section-head"><div class="kicker">Mulai dalam beberapa langkah</div><h2>Berbagi tanpa berbelit.</h2><p>Pastikan kedua perangkat berada dalam jangkauan dan ikuti instruksi koneksi yang tampil di aplikasi.</p></div>
+    <div class="steps"><article class="step"><div class="num">01 / SIAPKAN</div><h3>Buat Sharing Area</h3><p>Pada perangkat penerima, mulai sesi penerimaan dan tampilkan kode QR koneksi.</p></article><article class="step"><div class="num">02 / HUBUNGKAN</div><h3>Pindai QR</h3><p>Pada perangkat pengirim, pindai kode QR lalu setujui permintaan koneksi Wi-Fi dari Android.</p></article><article class="step"><div class="num">03 / KIRIM</div><h3>Pilih file</h3><p>Pilih file yang ingin dibagikan dan mulai transfer. File yang diterima tersimpan di Download/eShare.</p></article></div>
+  </div></section>
+  <section id="updates"><div class="wrap"><div class="section-head"><div class="kicker">Pembaruan aplikasi</div><h2>Selalu gunakan versi terbaru.</h2><p>Rilis resmi eShare tersedia melalui GitHub Releases. Periksa catatan rilis sebelum memasang pembaruan.</p></div>
+    <div class="release"><div><div class="release-status" id="releaseStatus">GITHUB RELEASES</div><h3 id="releaseTitle">Versi terbaru eShare</h3><p id="releaseMeta" class="loading">Memeriksa rilis terbaru…</p></div><div class="release-actions"><a id="apkButton" class="btn primary" href="https://github.com/20eii/eShare-588/releases/latest" target="_blank" rel="noopener">Lihat & Download <svg class="external-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M18 13v6H5V6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a id="notesButton" class="btn ghost" href="https://github.com/20eii/eShare-588/releases" target="_blank" rel="noopener">Semua rilis</a></div></div>
+    <p class="small">Pembaruan dilakukan melalui halaman rilis GitHub. Pastikan file APK berasal dari repositori resmi eShare.</p>
+  </div></section>
+  <section id="privacy"><div class="wrap"><div class="section-head"><div class="kicker">Privasi & transparansi</div><h2>Privacy Policy</h2><p>Kebijakan ini menjelaskan cara eShare menangani izin dan data saat aplikasi digunakan.</p></div>
+    <article class="policy">
+      <p><b>Terakhir diperbarui: 25 Desember 2026</b></p>
+      <h3>1. Ringkasan</h3><p>eShare adalah aplikasi Android untuk berbagi file antarperangkat melalui koneksi lokal. Fitur transfer langsung dirancang agar data file dikirim dari perangkat pengirim ke perangkat penerima melalui jaringan lokal, bukan diunggah ke server eShare.</p>
+      <h3>2. Data yang diproses</h3><p>Untuk menjalankan fitur, aplikasi memproses informasi teknis seperti alamat IP lokal, port koneksi, identitas sesi/perangkat, nama file, ukuran file, dan progres transfer. Informasi koneksi yang diperlukan dapat dimasukkan ke kode QR Sharing Area agar perangkat lain dapat bergabung. Informasi ini digunakan untuk menjalankan sesi berbagi.</p>
+      <h3>3. File dan penyimpanan</h3><p>File yang kamu pilih dibaca untuk dikirim. File yang diterima disimpan secara lokal di folder Download/eShare. eShare tidak mengoperasikan penyimpanan cloud untuk file transfer pada alur lokal ini. Jangan bagikan file atau kode QR kepada orang yang tidak kamu percaya.</p>
+      <h3>4. Izin perangkat</h3><ul><li><b>Perangkat Wi-Fi terdekat / lokasi pada Android versi tertentu:</b> membantu menemukan atau bergabung ke jaringan lokal dan menjalankan hotspot sesuai versi Android.</li><li><b>Akses file:</b> memilih, membaca, menyimpan, dan mengelola file melalui File Manager.</li><li><b>Notifikasi:</b> menampilkan status aktivitas dan transfer saat berjalan.</li><li><b>Bluetooth:</b> digunakan ketika pengguna memilih alur berbagi undangan melalui Bluetooth.</li><li><b>Instal paket:</b> hanya relevan jika pengguna memilih memasang file APK dari aplikasi.</li></ul>
+      <h3>5. Layanan pihak ketiga</h3><p>Fitur pemindaian kode dapat menggunakan Google Play services. Saat kamu memilih WhatsApp, Bluetooth, atau aplikasi berbagi Android lainnya, data yang kamu kirim akan diproses oleh aplikasi/layanan tujuan sesuai kebijakan privasinya masing-masing. Pembaruan aplikasi diarahkan ke GitHub Releases.</p>
+      <h3>6. Pengumpulan dan pembagian data</h3><p>eShare tidak meminta pembuatan akun. Pada alur transfer lokal, file tidak dikirim ke server eShare. Jika kamu secara sukarela membagikan log diagnostik, isi log yang ditampilkan pada layar berbagi akan dikirim melalui aplikasi pilihanmu. Periksa isinya sebelum mengirim.</p>
+      <h3>7. Keamanan</h3><p>Gunakan Sharing Area hanya dengan perangkat yang kamu kenal. Kode QR dapat memuat informasi koneksi lokal; siapa pun yang mendapatkannya mungkin dapat mencoba bergabung selama sesi masih aktif. Tutup sesi setelah selesai dan jangan membagikan kredensial jaringan secara terbuka.</p>
+      <h3>8. Anak-anak dan perubahan kebijakan</h3><p>eShare bukan layanan yang ditujukan khusus untuk anak-anak. Kebijakan ini dapat diperbarui saat fitur atau cara kerja aplikasi berubah. Versi terbaru akan dipublikasikan pada halaman ini.</p>
+      <h3>9. Kontak</h3><p>Untuk pertanyaan atau laporan terkait privasi dan keamanan, gunakan halaman Issues pada repositori resmi GitHub eShare.</p>
+      <p class="updated">Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Perubahan fitur atau integrasi pihak ketiga dapat mengubah praktik pemrosesan data.</p>
+    </article>
+  </div></section>
+  <section><div class="wrap"><div class="cta"><div><h2>Siap berbagi dengan eShare?</h2><p>Unduh aplikasi dan lihat pembaruan resmi melalui GitHub.</p></div><a class="btn primary" href="https://github.com/20eii/eShare-588/releases/latest" target="_blank" rel="noopener">Buka GitHub Releases</a></div></div></section>
+</main>
+<footer class="footer"><div class="wrap footin"><div>© <span id="year"></span> eShare. Dibuat untuk berbagi dengan lebih mudah.</div><nav><a href="#features">Fitur</a><a href="#updates">Update</a><a href="#privacy">Privacy Policy</a><a href="https://github.com/20eii/eShare-588" target="_blank" rel="noopener">GitHub</a></nav></div></footer>
+<script>
+  const repo = "20eii/eShare-588";
+  document.getElementById("year").textContent = new Date().getFullYear();
+  async function loadLatestRelease() {
+    const title = document.getElementById("releaseTitle");
+    const meta = document.getElementById("releaseMeta");
+    const status = document.getElementById("releaseStatus");
+    const apk = document.getElementById("apkButton");
+    const notes = document.getElementById("notesButton");
+    try {
+      const response = await fetch("https://api.github.com/repos/" + repo + "/releases/latest", {
+        headers: { "Accept": "application/vnd.github+json" }
+      });
+      if (!response.ok) throw new Error("Belum ada rilis publik atau GitHub sedang tidak tersedia.");
+      const release = await response.json();
+      title.textContent = release.name || release.tag_name || "Rilis terbaru eShare";
+      const date = release.published_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long" }).format(new Date(release.published_at)) : "";
+      meta.textContent = [release.tag_name, date].filter(Boolean).join(" · ");
+      status.textContent = release.prerelease ? "PRE-RELEASE" : "RILIS TERBARU";
+      notes.href = release.html_url || ("https://github.com/" + repo + "/releases");
+      const asset = (release.assets || []).find(item => item.name.toLowerCase().endsWith(".apk"));
+      if (asset) {
+        apk.href = asset.browser_download_url;
+        apk.textContent = "Download APK";
+      } else {
+        apk.href = release.html_url || ("https://github.com/" + repo + "/releases/latest");
+        apk.textContent = "Lihat rilis";
+      }
+    } catch (error) {
+      title.textContent = "Lihat rilis resmi eShare";
+      meta.textContent = "Daftar versi dan file APK tersedia di GitHub Releases.";
+      status.textContent = "UPDATE VIA GITHUB";
+      apk.href = "https://github.com/" + repo + "/releases/latest";
+      apk.textContent = "Buka GitHub Releases";
+    }
+  }
+  loadLatestRelease();
+</script>
+</body>
+</html>
