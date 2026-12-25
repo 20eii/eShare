@@ -57,6 +57,34 @@ class EShareSessionListenerBridgeTest {
     }
 
     @Test
+    fun configuredIncomingHandlerProcessesPayloadWithoutActivityListener() {
+        val payload = byteArrayOf(4, 8, 15, 16, 23, 42)
+        val input = DataInputStream(ByteArrayInputStream(payload))
+        var handledName = ""
+        var handledBytes = 0L
+        val bridge = EShareSessionListenerBridge(
+            incomingFileHandler = { name, _, size, stream ->
+                handledName = name
+                handledBytes = size
+                val buffer = ByteArray(size.toInt())
+                stream.readFully(buffer)
+                assertTrue(buffer.contentEquals(payload))
+            }
+        )
+
+        bridge.onIncomingFile(
+            "background.bin",
+            "application/octet-stream",
+            payload.size.toLong(),
+            input
+        )
+
+        assertEquals("background.bin", handledName)
+        assertEquals(payload.size.toLong(), handledBytes)
+        assertEquals(0, input.available())
+    }
+
+    @Test
     fun detachedIncomingPayloadIsDrainedBeforeBatchRejection() {
         val bridge = EShareSessionListenerBridge()
         val payload = byteArrayOf(10, 20, 30, 40)
