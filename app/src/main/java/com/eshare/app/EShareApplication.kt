@@ -10,6 +10,14 @@ import java.util.concurrent.ConcurrentHashMap
 internal class EShareApplication : Application() {
     val sessionRegistry = EShareSessionRegistry<SharingSession>()
     val outgoingSendControl = EShareOutgoingSendControl()
+    val outgoingTransferRuntime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        EShareOutgoingTransferRuntime(
+            this,
+            outgoingSendControl,
+            incomingTransferRuntime.receivedFiles,
+            incomingTransferRuntime.transferIdCounter
+        )
+    }
     val incomingTransferRuntime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         EShareIncomingTransferRuntime(this, sessionRegistry)
     }
