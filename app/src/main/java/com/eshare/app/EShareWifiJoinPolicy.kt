@@ -15,4 +15,15 @@ internal object EShareWifiJoinPolicy {
             else -> "WPA2"
         }
     )
+
+    /**
+     * Accept networks whose SSID is unavailable from Android, but reject a
+     * reported non-Wi-Fi transport or a known SSID that differs from the invite.
+     */
+    fun isExpectedNetwork(wifiTransport: Boolean, actualSsid: String?, expectedSsid: String): Boolean {
+        if (!wifiTransport) return false
+        return actualSsid.isNullOrBlank() ||
+            actualSsid == "<unknown ssid>" ||
+            actualSsid == expectedSsid
+    }
 }
