@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
     private val receiveServerLock = Any()
     // Session dan worker dimiliki Application agar tidak ikut hilang saat Activity dibuat ulang.
     private val appRuntime: EShareApplication get() = application as EShareApplication
+    private var attachedSessionListener: SharingSession.Listener? = null
     private var sharingSession: SharingSession?
         get() = appRuntime.sessionRegistry.primarySession
         set(value) { appRuntime.sessionRegistry.primarySession = value }
@@ -612,6 +613,8 @@ class MainActivity : ComponentActivity() {
             }
         })
         showDashboard()
+        // Reattach the current screen to sessions that outlive Activity recreation.
+        createSessionListener()
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
         if (startupArchiveCleanupNotice) {
             setStatus("Antrean lama diperbarui. Jika file dari aplikasi lain tidak bisa dipulihkan, bagikan ulang file tersebut.")
@@ -837,6 +840,8 @@ class MainActivity : ComponentActivity() {
             stopReceive(showStatus = false)
             unregisterNetworkCallback()
         }
+        appRuntime.sessionListenerBridge.detach(attachedSessionListener)
+        attachedSessionListener = null
         super.onDestroy()
     }
 
@@ -8318,8 +8323,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun createSessionListener(expectedJoinGeneration: Long? = null): SharingSession.Listener =
-        object : SharingSession.Listener {
+    private fun createSessionListener(expectedJoinGeneration: Long? = null): SharingSession.Listener {
+        val listener = object : SharingSession.Listener {
             override fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) {
                 if (receiving) {
                     // Identitas yang terlambat dari socket yang sudah dilepas
@@ -8587,6 +8592,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
         }
+        attachedSessionListener = listener
+        appRuntime.sessionListenerBridge.attach(listener)
+        return appRuntime.sessionListenerBridge
+    }
 
     private fun showSharingEventPill(role: String, rawName: String, action: String) {
         if (!::screenHost.isInitialized || isFinishing || isDestroyed) return
