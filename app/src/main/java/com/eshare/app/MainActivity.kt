@@ -1107,9 +1107,11 @@ class MainActivity : ComponentActivity() {
         // berhenti di atas navigation gesture / three-button bar Android.
         ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            // Pastikan header halaman Saya berada di bawah status bar, termasuk
+            // pada perangkat dengan cutout / status bar yang lebih tinggi.
             view.setPadding(
                 eshareDp(20),
-                eshareDp(28) + bars.top,
+                eshareDp(32) + bars.top,
                 eshareDp(20),
                 eshareDp(20) + bars.bottom
             )
@@ -1163,7 +1165,22 @@ class MainActivity : ComponentActivity() {
                 colors = intArrayOf(Color.parseColor("#2410D98A"), Color.TRANSPARENT)
             }
             setBackground(LayerDrawable(arrayOf(base, topGlow)))
+            setPadding(eshareDp(20), eshareDp(24), eshareDp(20), 0)
             layoutParams = FrameLayout.LayoutParams(-1, -1)
+            // Beranda memakai edge-to-edge juga: mulai header setelah status bar,
+            // tanpa mengubah inset bawah yang sudah ditangani bottom navigation.
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                view.setPadding(eshareDp(20), eshareDp(24) + topInset, eshareDp(20), 0)
+                insets
+            }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    ViewCompat.requestApplyInsets(view)
+                    view.removeOnAttachStateChangeListener(this)
+                }
+                override fun onViewDetachedFromWindow(view: View) = Unit
+            })
         }
 
         val scroll = ScrollView(this).apply {
