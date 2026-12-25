@@ -1819,7 +1819,7 @@ class MainActivity : ComponentActivity() {
             row.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_chevron_right); setColorFilter(Color.parseColor("#6EE7B7")); contentDescription = "Buka $title"; layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)) })
             content.addView(row)
         }
-        menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_send) { showOnboarding() }
+        menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_book_open) { showOnboarding() }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
         menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
         menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", R.drawable.eshare_ic_smartphone) { showAboutPage() }
@@ -1949,9 +1949,14 @@ class MainActivity : ComponentActivity() {
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-            setPadding(eshareDp(20), eshareDp(24), eshareDp(20), eshareDp(12))
+            setPadding(eshareDp(20), eshareDp(30), eshareDp(20), eshareDp(12))
         }
+        // Izinkan logo mengambang tanpa terpotong oleh batas halaman induk.
+        root.clipChildren = false
+        root.clipToPadding = false
 
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.eshare_ic_send)
