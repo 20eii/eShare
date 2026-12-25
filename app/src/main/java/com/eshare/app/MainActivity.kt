@@ -143,11 +143,13 @@ class MainActivity : ComponentActivity() {
     private fun replaceScreen(root: View, animate: Boolean = true) {
         if (!::screenHost.isInitialized) return
         screenHost.animate().cancel()
+        val persistentPill = floatingTransferPill?.takeIf { it.parent === screenHost }
         screenHost.removeAllViews()
         applyAppTypography(root)
         root.alpha = if (animate) 0f else 1f
         root.translationY = if (animate) eshareDp(8).toFloat() else 0f
-        screenHost.addView(root)
+        screenHost.addView(root, 0)
+        persistentPill?.let { pill -> if (pill.parent == null) screenHost.addView(pill) }
         if (animate) {
             root.animate()
                 .alpha(1f)
@@ -382,6 +384,8 @@ class MainActivity : ComponentActivity() {
     private var orbitBeamAnimator: ValueAnimator? = null
     private var orbitAnimationRequested = false
     private var orbitActivityStarted = false
+    private var floatingTransferPill: TextView? = null
+    @Volatile private var floatingTransferLabel: String? = null
     private val transferIdCounter get() = incomingTransferRuntime.transferIdCounter
     private var pendingFileManagerPermission = false
     private var pendingSendFileSelection = false
@@ -672,6 +676,7 @@ class MainActivity : ComponentActivity() {
         cleanupInterruptedPendingReceives()
         cleanupInterruptedManagerStaging()
         setContentView(buildUi())
+        ensureFloatingTransferPill()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (scannerPageOpen) {
@@ -1119,7 +1124,7 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(eshareDp(13), eshareDp(13)).apply { marginEnd = eshareDp(6) }
         })
         connectionLine.addView(TextView(this).apply {
-            text = "Tanpa internet • hingga 40 MB/s"
+            text = "Transfer langsung • tanpa internet"
             textSize = 12f
             setTextColor(Color.parseColor("#93A89E"))
             typeface = plusJakartaTypeface
@@ -1498,7 +1503,7 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(eshareDp(11), eshareDp(11)).apply { marginEnd = eshareDp(3) }
         })
         speedBadge.addView(TextView(this).apply {
-            text = "40 MB/s"
+            text = "Kecepatan aktual"
             textSize = 10f
             setTextColor(Color.parseColor("#6EE7B7"))
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
@@ -2135,7 +2140,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startSharingOrbitAnimationIfNeeded() {
         val backdrop = orbitHeroBackdropView ?: return
-        if (!orbitAnimationRequested || isFinishing || isDestroyed || !backdrop.isAttachedToWindow) return
+        if (!orbitAnimationRequested || isFinishing || isDestroyed || !orbitActivityStarted || !backdrop.isAttachedToWindow) return
         if (orbitBeamAnimator?.isRunning == true) return
         orbitBeamAnimator?.cancel()
         orbitBeamAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -2155,6 +2160,57 @@ class MainActivity : ComponentActivity() {
         orbitBeamAnimator = null
     }
 
+
+    private fun ensureFloatingTransferPill() {
+        if (!::screenHost.isInitialized || floatingTransferPill != null) return
+        floatingTransferPill = TextView(this).apply {
+            tag = "eshare-floating-transfer-pill"
+            textSize = 11f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(eshareDp(16), eshareDp(11), eshareDp(16), eshareDp(11))
+            background = eshareRounded(Color.parseColor("#E8172922"), 28, Color.parseColor("#287A5B"))
+            elevation = eshareDp(12).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showSharingAreaPage() }
+            visibility = View.GONE
+        }
+        screenHost.addView(floatingTransferPill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = eshareDp(22); leftMargin = eshareDp(16); rightMargin = eshareDp(16)
+        })
+        refreshFloatingTransferPill()
+    }
+
+    private fun refreshFloatingTransferPill() {
+        val active = synchronized(receivedFiles) {
+            receivedFiles.filter { it.status == "Mengirim" || it.status == "Menerima" }
+        }
+        val item = active.firstOrNull()
+        val label = item?.let {
+            val remaining = (it.size - it.receivedBytes.coerceAtLeast(0L)).coerceAtLeast(0L)
+            val seconds = if (it.speed > 0.0) (remaining / it.speed).toLong() else -1L
+            val eta = when {
+                seconds < 0L -> ""
+                seconds >= 60L -> " • sisa ~${seconds / 60} mnt"
+                else -> " • sisa ~${seconds} dtk"
+            }
+            "${if (it.outgoing) "Mengirim" else "Menerima"} ${it.progress.coerceIn(0, 100)}% • ${eshareFormatSpeed(it.speed)}$eta"
+        }
+        floatingTransferLabel = label
+        runOnUiThread {
+            val pill = floatingTransferPill ?: return@runOnUiThread
+            val pageTag = if (screenHost.childCount > 0) screenHost.getChildAt(0).tag as? String else null
+            pill.text = label.orEmpty()
+            pill.visibility = if (label != null && pageTag != "eshare-sharing-area") View.VISIBLE else View.GONE
+            if (pill.parent == null) screenHost.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = eshareDp(22); leftMargin = eshareDp(16); rightMargin = eshareDp(16)
+            })
+        }
+    }
+
     private fun updateTransferTile(item: EShareReceivedFile) {
         runOnUiThread {
             if (!::screenHost.isInitialized) return@runOnUiThread
@@ -2172,6 +2228,7 @@ class MainActivity : ComponentActivity() {
                 sharingSpeedText?.text = eshareFormatSpeed(item.speed)
                 orbitSpeedText?.text = eshareFormatSpeed(item.speed)
             }
+            refreshFloatingTransferPill()
         }
     }
 
@@ -2703,10 +2760,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 clipToOutline = true
             }
             val orbitBackdrop = EShareOrbitHeroBackdropView(this)
+            orbitBackdrop.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) { view.post { startSharingOrbitAnimationIfNeeded() } }
+                override fun onViewDetachedFromWindow(view: View) { stopSharingOrbitAnimation(clearRequest = false) }
+            })
             orbitHero.addView(orbitBackdrop, FrameLayout.LayoutParams(-1, -1))
             orbitHeroBackdropView = orbitBackdrop
             orbitAnimationRequested = activeItems.isNotEmpty()
-            if (orbitAnimationRequested) startSharingOrbitAnimationIfNeeded()
+            if (orbitAnimationRequested) orbitBackdrop.post { startSharingOrbitAnimationIfNeeded() }
 
             val transferChip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -8387,6 +8448,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             override fun onOutgoingProgress(item: EShareReceivedFile, percent: Int, message: String) {
                 currentTransferPercent = percent
                 updateTransferTile(item)
+                refreshFloatingTransferPill()
                 setProgress(percent, message)
             }
 
@@ -8403,6 +8465,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
 
             override fun onOutgoingFinished(result: EShareOutgoingTransferRuntime.Result) {
+                refreshFloatingTransferPill()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (!result.success && !outgoingTransferRuntime.acknowledgeFailureResult(result)) {
@@ -8548,6 +8611,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
 
             override fun onIncomingChanged(item: EShareReceivedFile) {
+                refreshFloatingTransferPill()
                 refreshReceivedFiles()
             }
 
