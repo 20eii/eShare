@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class EShareApplication : Application() {
     val sessionRegistry = EShareSessionRegistry<SharingSession>()
     val outgoingSendControl = EShareOutgoingSendControl()
+    val sessionListenerBridge = EShareSessionListenerBridge()
 }
 
 /**
