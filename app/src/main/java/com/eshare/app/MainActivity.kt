@@ -461,10 +461,6 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun startBluetoothInvite() {
-        if (currentInvitePayload.isBlank()) {
-            setStatus("Buat Sharing Area terlebih dahulu untuk membuat undangan.")
-            return
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
@@ -1830,8 +1826,14 @@ class MainActivity : ComponentActivity() {
         replaceScreen(root)
     }
 
-    private fun inviteText(): String =
-        if (currentInvitePayload.isBlank()) "" else "eShare — aplikasi transfer file langsung antarperangkat, tanpa internet.\nPelajari dan unduh eShare: https://20eii.github.io/eShare/\n\nGabung ke Sharing Area saya melalui eShare:\n" + currentInvitePayload
+    private fun inviteText(): String = buildString {
+        append("eShare — aplikasi transfer file langsung antarperangkat, tanpa internet.\n")
+        append("Pelajari dan unduh eShare: https://20eii.github.io/eShare/")
+        if (currentInvitePayload.isNotBlank()) {
+            append("\n\nGabung ke Sharing Area saya melalui eShare:\n")
+            append(currentInvitePayload)
+        }
+    }
 
     private fun shareInvite(title: String) {
         val message = inviteText()
@@ -1892,9 +1894,21 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             setPadding(eshareDp(20), eshareDp(54), eshareDp(20), eshareDp(20))
         }
-        body.addView(ImageView(this).apply {
-            setImageResource(R.drawable.eshare_launcher_foreground); scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(eshareDp(92), eshareDp(92)); contentDescription = "Ikon eShare"
+        body.addView(FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#12E393"), Color.parseColor("#0D9488"))
+            ).apply { cornerRadius = eshareDp(24).toFloat() }
+            elevation = eshareDp(8).toFloat()
+            layoutParams = LinearLayout.LayoutParams(eshareDp(92), eshareDp(92))
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.eshare_ic_send)
+                setColorFilter(Color.parseColor("#04150D"))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(eshareDp(21), eshareDp(21), eshareDp(21), eshareDp(21))
+                contentDescription = "Ikon eShare"
+                layoutParams = FrameLayout.LayoutParams(-1, -1)
+            })
         })
         body.addView(eshareLabel("eShare", 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "—" }.getOrDefault("—")
@@ -1938,11 +1952,17 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(eshareActionButton("IZINKAN & LANJUTKAN", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) {
             startInitialPermissionRequests()
-        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply { topMargin = eshareDp(18) } })
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply {
+            topMargin = eshareDp(18)
+            bottomMargin = eshareDp(10)
+        } })
         root.addView(eshareActionButton("Nanti", Color.parseColor("#17251E"), Color.WHITE) {
             getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
-            showProfileTab()
-        })
+            showDashboard()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(46)).apply {
+            topMargin = eshareDp(2)
+            bottomMargin = eshareDp(8)
+        } })
         replaceScreen(root)
     }
 
@@ -4344,10 +4364,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         root.addView(selectionHeader, 0)
 
         val selectionHint = eshareUiLabel(
-            "Tap tile buat pilih / batal • keluar mode pilih buat buka folder",
+            if (sendSelectionMode) "Ketuk file untuk memilih. Ketuk lagi untuk batal pilih." else "Ketuk tile buat pilih / batal • keluar mode pilih buat buka folder",
             10f, Color.parseColor("#91A198")
         ).apply {
-            visibility = View.GONE
+            visibility = if (sendSelectionMode) View.VISIBLE else View.GONE
             setPadding(eshareDp(2), eshareDp(2), eshareDp(2), eshareDp(2))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = eshareDp(9)
@@ -4739,7 +4759,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             selectionHiddenViews.forEach { it.visibility = if (selectionMode) View.GONE else View.VISIBLE }
             searchWrap.visibility = if (selectionMode) View.GONE
                 else if (managerSearchVisible || managerSearchQuery.isNotBlank()) View.VISIBLE else View.GONE
-            selectionHint.visibility = if (selectionMode && managerDisplayMode != 0) View.VISIBLE else View.GONE
+            selectionHint.visibility = if (sendSelectionMode || (selectionMode && managerDisplayMode != 0)) View.VISIBLE else View.GONE
             sectionHeader.visibility = View.VISIBLE
             sectionCountText.visibility = if (selectionMode) View.INVISIBLE else View.VISIBLE
             createToolbarButton.visibility = if (selectionMode) View.GONE else View.VISIBLE
@@ -4826,7 +4846,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             sendSelectionMode = true
                         }
                         navigateTo(file)
-                    } else if (isManagerSelectionMode()) {
+                    } else if (sendSelectionMode || isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
                         // Jangan rebind holder saat RecyclerView masih menyelesaikan tap.
                         row.post { refreshManagerSelectionViews() }
@@ -6455,9 +6475,29 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             name == ".." -> openFolder(folder.substringBeforeLast("/", ""))
                             name.endsWith("/") -> openFolder(prefix + name.removeSuffix("/"))
                             header != null -> {
-                                val detail = "Nama: ${header.fileName}\nUkuran: ${eshareFormatBytes(header.uncompressedSize)}\nUkuran terkompresi: ${eshareFormatBytes(header.compressedSize)}"
-                                AlertDialog.Builder(this).setTitle("Detail file ZIP").setMessage(detail)
-                                    .setPositiveButton("Tutup", null).show()
+                                if (!header.isDirectory && header.fileName.substringAfterLast('/').endsWith(".apk", true)) {
+                                    val apkName = header.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                    val targetDir = File(cacheDir, "zip-apk/${java.util.UUID.randomUUID()}").apply { mkdirs() }
+                                    setStatus("Menyiapkan APK dari arsip…")
+                                    Thread {
+                                        val extracted = runCatching {
+                                            zip.extractFile(header, targetDir.absolutePath, apkName)
+                                            File(targetDir, apkName).takeIf { it.isFile && it.length() > 0L }
+                                                ?: throw IOException("APK hasil ekstraksi tidak valid.")
+                                        }.getOrElse { error ->
+                                            runOnUiThread { setStatus("APK di dalam ZIP gagal diekstrak: ${error.message}") }
+                                            null
+                                        }
+                                        if (extracted != null) runOnUiThread {
+                                            setStatus("APK siap dipasang.")
+                                            installManagerApk(extracted)
+                                        }
+                                    }.start()
+                                } else {
+                                    val detail = "Nama: ${header.fileName}\nUkuran: ${eshareFormatBytes(header.uncompressedSize)}\nUkuran terkompresi: ${eshareFormatBytes(header.compressedSize)}"
+                                    AlertDialog.Builder(this).setTitle("Detail file ZIP").setMessage(detail)
+                                        .setPositiveButton("Tutup", null).show()
+                                }
                             }
                         }
                     }.setNegativeButton("Tutup", null)
