@@ -24,7 +24,7 @@ internal object EShareExtendedFormats {
       Regex("(?is)<c\\b([^>]*)>(.*?)</c>").findAll(rowMatch.groupValues[1]).map { cell ->
        val attrs = cell.groupValues[1]
        val body = cell.groupValues[2]
-       val type = Regex("""\\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1)
+       val type = Regex("""\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1)
        val raw = Regex("(?is)<v>(.*?)</v>").find(body)?.groupValues?.get(1)?.let { htmlToText(it) }.orEmpty()
        when (type) {
         "s" -> shared.getOrNull(raw.toIntOrNull() ?: -1).orEmpty()
@@ -34,8 +34,8 @@ internal object EShareExtendedFormats {
        }
       }.joinToString("  |  ")
      }.toList()
-     "Sheet " + (index + 1) + "\\n" + rows.joinToString("\\n")
-    }.joinToString("\\n\\n").trim().ifBlank { "Spreadsheet tidak berisi data yang dapat ditampilkan." }
+     "Sheet " + (index + 1) + "\\n" + rows.joinToString("\n")
+    }.joinToString("\n\n").trim().ifBlank { "Spreadsheet tidak berisi data yang dapat ditampilkan." }
    }
    val targets = when (file.extension.lowercase()) {
     "docx" -> listOf("word/document.xml")
@@ -63,7 +63,7 @@ internal object EShareExtendedFormats {
      offset += count
     }
     if (offset == 0 || offset < 512 || header.all { it == 0.toByte() }) break
-    fun field(start: Int, length: Int): String = String(header, start, length, Charsets.UTF_8).trimEnd('\\u0000', ' ')
+    fun field(start: Int, length: Int): String = String(header, start, length, Charsets.UTF_8).trimEnd('\u0000', ' ')
     val name = field(0, 100)
     val prefix = field(345, 155)
     val fullName = if (prefix.isBlank()) name else prefix + "/" + name
