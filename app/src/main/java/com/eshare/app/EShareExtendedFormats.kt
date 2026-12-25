@@ -6,46 +6,124 @@ internal object EShareExtendedFormats {
  fun readOffice(file: File): String {
   ZipFile(file).use { zip ->
    if (file.extension.equals("xlsx", true)) {
-    val shared = zip.getEntry("xl/sharedStrings.xml")?.let { entry ->
-     val xml = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
-     Regex("(?is)<si\\b[^>]*>(.*?)</si>").findAll(xml).map { match ->
-      Regex("(?is)<t\\b[^>]*>(.*?)</t>").findAll(match.groupValues[1])
-       .joinToString("") { htmlToText(it.groupValues[1]) }
-     }.toList()
-    }.orEmpty()
+    val shared = readSharedStrings(zip)
     val sheets = zip.entries().asSequence()
      .filter { it.name.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")) }
      .sortedBy { it.name.substringAfter("sheet").substringBefore(".").toIntOrNull() ?: 0 }
      .toList()
     if (sheets.isEmpty()) return "Lembar kerja XLSX tidak ditemukan atau file rusak."
     return sheets.mapIndexed { index, entry ->
-     val xml = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
-     val rows = Regex("(?is)<row\\b[^>]*>(.*?)</row>").findAll(xml).map { rowMatch ->
-      Regex("(?is)<c\\b([^>]*)>(.*?)</c>").findAll(rowMatch.groupValues[1]).map { cell ->
-       val attrs = cell.groupValues[1]
-       val body = cell.groupValues[2]
-       val type = Regex("""\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1)
-       val raw = Regex("(?is)<v>(.*?)</v>").find(body)?.groupValues?.get(1)?.let { htmlToText(it) }.orEmpty()
-       when (type) {
-        "s" -> shared.getOrNull(raw.toIntOrNull() ?: -1).orEmpty()
-        "inlineStr" -> Regex("(?is)<t\\b[^>]*>(.*?)</t>").findAll(body).joinToString("") { htmlToText(it.groupValues[1]) }
-        "b" -> if (raw == "1") "TRUE" else "FALSE"
-        else -> raw
+     val rows = zip.getInputStream(entry).use { input ->
+      val parser = android.util.Xml.newPullParser()
+      parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+      parser.setInput(input, "UTF-8")
+      val outputRows = mutableListOf<String>()
+      var rowValues: MutableList<String>? = null
+      var cellType = ""
+      var cellValue = StringBuilder()
+      var inCell = false
+      var inValue = false
+      var inInlineText = false
+      var event = parser.eventType
+      while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+       when (event) {
+        org.xmlpull.v1.XmlPullParser.START_TAG -> when (parser.name) {
+         "row" -> rowValues = mutableListOf()
+         "c" -> {
+          inCell = true
+          cellType = parser.getAttributeValue(null, "t").orEmpty()
+          cellValue = StringBuilder()
+         }
+         "v" -> if (inCell) inValue = true
+         "t" -> if (inCell && cellType == "inlineStr") inInlineText = true
+        }
+        org.xmlpull.v1.XmlPullParser.TEXT,
+        org.xmlpull.v1.XmlPullParser.CDSECT -> {
+         if (inCell && (inValue || inInlineText)) cellValue.append(parser.text)
+        }
+        org.xmlpull.v1.XmlPullParser.END_TAG -> when (parser.name) {
+         "v" -> inValue = false
+         "t" -> inInlineText = false
+         "c" -> {
+          val raw = cellValue.toString()
+          val value = when (cellType) {
+           "s" -> shared.getOrNull(raw.toIntOrNull() ?: -1).orEmpty()
+           "inlineStr" -> raw
+           "b" -> if (raw == "1") "TRUE" else "FALSE"
+           else -> raw
+          }
+          rowValues?.add(value)
+          inCell = false
+          inValue = false
+          inInlineText = false
+         }
+         "row" -> {
+          outputRows.add(rowValues.orEmpty().joinToString("  |  "))
+          rowValues = null
+         }
+        }
        }
-      }.joinToString("  |  ")
-     }.toList()
+       event = parser.next()
+      }
+      outputRows
+     }
      "Sheet " + (index + 1) + "\n" + rows.joinToString("\n")
     }.joinToString("\n\n").trim().ifBlank { "Spreadsheet tidak berisi data yang dapat ditampilkan." }
    }
    val targets = when (file.extension.lowercase()) {
     "docx" -> listOf("word/document.xml")
-    "pptx" -> zip.entries().asSequence().filter { it.name.matches(Regex("ppt/slides/slide[0-9]+\\.xml")) }.sortedBy { it.name.substringAfter("slide").substringBefore(".").toIntOrNull() ?: 0 }.map { it.name }.toList()
+    "pptx" -> zip.entries().asSequence()
+     .filter { it.name.matches(Regex("ppt/slides/slide[0-9]+\\.xml")) }
+     .sortedBy { it.name.substringAfter("slide").substringBefore(".").toIntOrNull() ?: 0 }
+     .map { it.name }.toList()
     else -> emptyList()
    }
    if (targets.isEmpty()) return "Format Office lama perlu aplikasi Office eksternal."
-   val chunks = targets.mapNotNull { name -> zip.getEntry(name)?.let { e -> zip.getInputStream(e).bufferedReader(Charsets.UTF_8).use { it.readText() } } }
+   val chunks = targets.mapNotNull { name ->
+    zip.getEntry(name)?.let { entry ->
+     zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+   }
    if (chunks.isEmpty()) return "Konten dokumen tidak ditemukan atau file rusak."
-   return chunks.joinToString("\n\n") { xmlToText(it) }.trim().ifBlank { "Dokumen tidak berisi teks yang dapat ditampilkan." }
+   return chunks.joinToString("\n\n") { xmlToText(it) }.trim()
+    .ifBlank { "Dokumen tidak berisi teks yang dapat ditampilkan." }
+  }
+ }
+
+ private fun readSharedStrings(zip: ZipFile): List<String> {
+  val entry = zip.getEntry("xl/sharedStrings.xml") ?: return emptyList()
+  return zip.getInputStream(entry).use { input ->
+   val parser = android.util.Xml.newPullParser()
+   parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+   parser.setInput(input, "UTF-8")
+   val values = mutableListOf<String>()
+   var insideString = false
+   var insideText = false
+   var current = StringBuilder()
+   var event = parser.eventType
+   while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+    when (event) {
+     org.xmlpull.v1.XmlPullParser.START_TAG -> when (parser.name) {
+      "si" -> {
+       insideString = true
+       current = StringBuilder()
+      }
+      "t" -> if (insideString) insideText = true
+     }
+     org.xmlpull.v1.XmlPullParser.TEXT,
+     org.xmlpull.v1.XmlPullParser.CDSECT -> if (insideString && insideText) current.append(parser.text)
+     org.xmlpull.v1.XmlPullParser.END_TAG -> when (parser.name) {
+      "t" -> insideText = false
+      "si" -> {
+       values.add(current.toString())
+       insideString = false
+       insideText = false
+      }
+     }
+    }
+    event = parser.next()
+   }
+   values
   }
  }
  fun readTarListing(file: File): String {
