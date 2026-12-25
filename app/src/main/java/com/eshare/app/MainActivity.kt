@@ -8127,6 +8127,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         currentReceiveSsid = ssid
         currentReceivePassword = pass
         currentReceiveSecurityType = securityType
+        hostRuntime.publishInvite(EShareHostRuntime.HostInvite(ssid, pass, securityType, payload))
         runOnUiThread {
             currentReceivePassword = pass
             // Keep the Sharing Area radar alive after QR generation. Rebuild the
@@ -8355,6 +8356,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val observer = object : EShareHostRuntime.Observer {
             override fun onHostStarted() {
                 if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
+                hostRuntime.invite?.let { invite ->
+                    currentReceiveSsid = invite.ssid
+                    currentReceivePassword = invite.password
+                    currentReceiveSecurityType = invite.securityType
+                    currentInvitePayload = invite.payload
+                    startingReceive = false
+                }
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && receiving) {
                         setStatus("Sharing Area dibuat. Menunggu perangkat bergabung.")
