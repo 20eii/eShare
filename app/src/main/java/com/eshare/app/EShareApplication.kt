@@ -34,7 +34,8 @@ internal class EShareApplication : Application() {
             incomingFileFromHandler = { session, name, mime, size, input ->
                 incomingTransferRuntime.handleIncomingFileFrom(session, name, mime, size, input)
             },
-            hostSessions = sessionRegistry.hostSessions
+            hostSessions = sessionRegistry.hostSessions,
+            application = this
         )
     }
     private val foregroundTasks = ConcurrentHashMap<String, String>()
