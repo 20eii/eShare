@@ -205,6 +205,35 @@ internal class EShareHostRuntime(
         return true
     }
 
+    /**
+     * A fatal accept-loop error leaves the hotspot lease alive but unusable.
+     * Tear down the whole host session so the UI can offer a clean restart.
+     */
+    fun handleAcceptLoopFailure(cause: Throwable) {
+        val oldServer: ServerSocket?
+        val oldReservation: WifiManager.LocalOnlyHotspotReservation?
+        synchronized(lock) {
+            if (!hosting) return
+            generation++
+            starting = false
+            hosting = false
+            oldServer = server
+            server = null
+            oldReservation = reservation
+            reservation = null
+            activeInvite = null
+        }
+        runCatching { oldServer?.close() }
+        sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
+        sessions.hostSessions.clear()
+        runCatching { oldReservation?.close() }
+        (appContext as? EShareApplication)?.clearForegroundTask("host")
+        EShareDiagnosticLog.record("host", "Host accept loop failed; Sharing Area stopped", cause)
+        notifyObserver {
+            it.onHostFailed("Server Sharing Area berhenti menerima koneksi. Buat Sharing Area baru untuk melanjutkan.")
+        }
+    }
+
     fun stop() {
         val oldServer: ServerSocket?
         val oldReservation: WifiManager.LocalOnlyHotspotReservation?
