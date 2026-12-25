@@ -170,13 +170,17 @@ class MainActivity : ComponentActivity() {
     private var serverSocket: ServerSocket? = null
     // Serializes server startup publication against receive-session teardown.
     private val receiveServerLock = Any()
-    @Volatile private var sharingSession: SharingSession? = null
-    private val outgoingSendControl = EShareOutgoingSendControl()
+    // Session dan worker dimiliki Application agar tidak ikut hilang saat Activity dibuat ulang.
+    private val appRuntime: EShareApplication get() = application as EShareApplication
+    private var sharingSession: SharingSession?
+        get() = appRuntime.sessionRegistry.primarySession
+        set(value) { appRuntime.sessionRegistry.primarySession = value }
+    private val outgoingSendControl: EShareOutgoingSendControl get() = appRuntime.outgoingSendControl
     private val activeSendSession: SharingSession? get() = outgoingSendControl.session as? SharingSession
     private val activeSendInputStream: java.io.InputStream? get() = outgoingSendControl.sourceStream
     private val activeSendWorkerThread: Thread? get() = outgoingSendControl.workerThread
     private val activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? get() = outgoingSendControl.cancellation
-    private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
+    private val hostSessions: MutableSet<SharingSession> get() = appRuntime.sessionRegistry.hostSessions
     private val incomingFileWriter by lazy(LazyThreadSafetyMode.NONE) {
         EShareIncomingFileWriter(applicationContext, pendingReceiveRecovery)
     }
