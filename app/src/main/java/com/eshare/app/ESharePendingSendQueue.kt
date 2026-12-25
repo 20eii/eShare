@@ -85,8 +85,11 @@ internal class ESharePendingSendQueue(context: Context) {
         }
         val usedLegacyOrder = parsedOrdered == null
         val saved = parsedOrdered ?: legacySaved.toList()
-        val selection = restoreUrisAtomically(saved) { uri ->
-            when (uri.scheme) {
+        val selection = restoreUrisAtomically(saved) { raw ->
+            val uri = runCatching { Uri.parse(raw) }.getOrNull()
+            if (uri == null) {
+                false
+            } else when (uri.scheme) {
                 "file" -> uri.path?.let { File(it).isFile && File(it).canRead() } == true
                 "content" -> {
                     val temporaryGrant = appContext.checkUriPermission(
@@ -104,7 +107,7 @@ internal class ESharePendingSendQueue(context: Context) {
             }
         }
         return RestoreResult(
-            uris = selection.uris,
+            uris = selection.uris.map(Uri::parse),
             batchId = prefs.getString(KEY_BATCH_ID, null),
             savedCount = saved.size,
             usedLegacyOrder = usedLegacyOrder,
@@ -113,16 +116,15 @@ internal class ESharePendingSendQueue(context: Context) {
     }
 
     internal data class UriRestoreSelection(
-        val uris: List<Uri>,
+        val uris: List<String>,
         val unavailableCount: Int
     )
 
     internal fun restoreUrisAtomically(
         saved: List<String>,
-        canRead: (Uri) -> Boolean
+        canRead: (String) -> Boolean
     ): UriRestoreSelection {
-        val parsed = saved.mapNotNull { raw -> runCatching { Uri.parse(raw) }.getOrNull() }
-        val available = parsed.filter(canRead)
+        val available = saved.filter { raw -> runCatching { canRead(raw) }.getOrDefault(false) }
         val unavailableCount = saved.size - available.size
         // Never turn a multi-file retry into a silent partial send.
         return if (unavailableCount == 0) {
