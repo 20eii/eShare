@@ -3041,6 +3041,38 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         return panel
     }
 
+    private fun animateSharingInviteCard(card: View, show: Boolean) {
+        card.animate().cancel()
+        if (show) {
+            card.visibility = View.VISIBLE
+            card.alpha = 0f
+            card.scaleY = 0.94f
+            card.translationY = -eshareDp(10).toFloat()
+            card.animate()
+                .alpha(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(300L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction { card.visibility = View.VISIBLE }
+                .start()
+        } else {
+            card.animate()
+                .alpha(0f)
+                .scaleY(0.96f)
+                .translationY(-eshareDp(8).toFloat())
+                .setDuration(220L)
+                .setInterpolator(AccelerateInterpolator())
+                .withEndAction {
+                    card.visibility = View.GONE
+                    card.alpha = 1f
+                    card.scaleY = 1f
+                    card.translationY = 0f
+                }
+                .start()
+        }
+    }
+
     private fun showSharingAreaPage() {
         // This method is also reached from the socket reader after a file is
         // persisted. All animator and view operations must run on the main looper.
@@ -3097,6 +3129,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 orientation = LinearLayout.VERTICAL
                 setPadding(eshareDp(2), eshareDp(3), eshareDp(2), eshareDp(12))
             }
+            var inviteQrCard: View? = null
+            var inviteToggleButton: TextView? = null
             val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             heading.addView(eshareUiLabel("Sharing Area", 17f, Color.WHITE, true))
@@ -3111,13 +3145,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             titleRow.addView(heading)
             if (hostReady && sharingMembersJoined && currentInvitePayload.isNotBlank()) {
-                titleRow.addView(eshareActionButton(if (inviteCardExpanded) "Tutup QR" else "Undang", accent, Color.parseColor("#04241A")) {
+                inviteToggleButton = eshareActionButton(if (inviteCardExpanded) "Tutup QR" else "Undang", accent, Color.parseColor("#04241A")) {
                     inviteCardExpanded = !inviteCardExpanded
-                    showSharingAreaPage()
+                    inviteToggleButton?.text = if (inviteCardExpanded) "Tutup QR" else "Undang"
+                    inviteQrCard?.let { animateSharingInviteCard(it, inviteCardExpanded) }
                 }.apply {
                     textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0); background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
-                })
+                }
+                titleRow.addView(inviteToggleButton)
             }
             if (areaActive) {
                 val exitLabel = if (receiving) "Putuskan" else "Keluar"
@@ -3199,7 +3235,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(header)
             // QR tetap tampil sampai tamu pertama benar-benar terhubung.
             // Setelah itu QR disembunyikan dan tombol Undang tampil di header.
-            if ((hostReady || preparingArea) && (!sharingMembersJoined || inviteCardExpanded)) {                root.addView(createSharingAreaPreparationRadar())
+            if (hostReady || preparingArea) {
+                val inviteCard = createSharingAreaPreparationRadar().apply {
+                    visibility = if (!sharingMembersJoined || inviteCardExpanded) View.VISIBLE else View.GONE
+                    alpha = 1f
+                    scaleY = 1f
+                    translationY = 0f
+                }
+                inviteQrCard = inviteCard
+                root.addView(inviteCard)
             }
 
 
