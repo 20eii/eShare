@@ -206,6 +206,7 @@ internal class EShareIncomingTransferRuntime(
         } finally {
             (appContext as? EShareApplication)?.clearForegroundTask(foregroundTaskKey)
         }
+    }
 
     private fun persistHistorySafely() {
         try {
