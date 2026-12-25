@@ -107,7 +107,21 @@ internal class EShareOutgoingTransferRuntime(
             .apply { isDaemon = true }
         activeWorker = worker
         control.attachWorker(worker)
-        worker.start()
+        try {
+            worker.start()
+        } catch (error: RuntimeException) {
+            // If Android cannot create the worker thread, release every
+            // process-owned transfer/foreground marker before returning control
+            // to the Activity, which restores the original selected URI queue.
+            Log.e("eShare-Transfer", "Unable to start outgoing worker thread", error)
+            EShareDiagnosticLog.record("send-worker", "Outgoing worker thread could not be started", error)
+            control.finish(cancellation)
+            activeWorker = null
+            activeBatch = false
+            (appContext as? EShareApplication)?.clearForegroundTask("outgoing")
+            notifyObserver { it.onSendingChanged(false) }
+            return false
+        }
         return true
     }
 
