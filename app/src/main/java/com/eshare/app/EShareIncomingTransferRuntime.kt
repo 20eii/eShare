@@ -172,6 +172,19 @@ internal class EShareIncomingTransferRuntime(
                     item.progress = percent
                     item.speed = speed
                     item.receivedBytes = received
+                    val remaining = (total - received).coerceAtLeast(0L)
+                    val etaSeconds = if (speed > 0.0) (remaining / speed).toLong().coerceAtLeast(0L) else -1L
+                    val etaText = when {
+                        etaSeconds < 0L -> "menghitung sisa waktu..."
+                        etaSeconds >= 3600L -> "sisa ~" + (etaSeconds / 3600) + "j " + ((etaSeconds % 3600) / 60) + "m"
+                        etaSeconds >= 60L -> "sisa ~" + (etaSeconds / 60) + " menit"
+                        else -> "sisa ~" + etaSeconds + " detik"
+                    }
+                    val speedText = if (speed > 0.0) String.format("%.1f MB/s", speed / 1048576.0) else "menghitung kecepatan..."
+                    (appContext as? EShareApplication)?.updateForegroundTask(
+                        foregroundTaskKey,
+                        "Menerima " + safeName + " • " + percent + "% • " + speedText + " • " + etaText
+                    )
                     notifyObserver { it.onIncomingProgress(item, percent, speed, received, total) }
                 }
             )
