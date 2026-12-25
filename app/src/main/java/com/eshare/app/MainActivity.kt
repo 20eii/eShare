@@ -8379,6 +8379,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         retrySendDirectSession = null
                     }
                     sending = connectionAttemptActive
+                    if (!result.success) outgoingTransferRuntime.acknowledgeFailureResult(result)
                 }
             }
         }
