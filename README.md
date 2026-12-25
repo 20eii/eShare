@@ -6,7 +6,7 @@
   <a href="https://20eii.github.io/eShare-588/"><strong>Website Resmi</strong></a> ·
   <a href="https://20eii.github.io/eShare-588/#updates"><strong>Update & Download</strong></a> ·
   <a href="https://20eii.github.io/eShare-588/#privacy"><strong>Privacy Policy</strong></a> ·
-  <a href="https://github.com/20eii/eShare-588/releases"><strong>GitHub Releases</strong></a>
+  <a href="https://github.com/20eii/eShare/releases"><strong>GitHub Releases</strong></a>
 </p>
 
 ## Tentang eShare
@@ -29,7 +29,7 @@ eShare adalah aplikasi Android native berbasis Kotlin untuk transfer file melalu
 
 Unduh aplikasi hanya dari kanal resmi:
 
-1. Buka [GitHub Releases](https://github.com/20eii/eShare-588/releases/latest).
+1. Buka [GitHub Releases](https://github.com/20eii/eShare/releases/latest).
 2. Baca catatan versi dan perubahan.
 3. Unduh file APK yang tersedia pada bagian **Assets**.
 4. Buka APK di perangkat Android dan ikuti konfirmasi sistem untuk memasang atau memperbarui aplikasi.
@@ -49,7 +49,7 @@ Workflow Android CI menyiapkan APK dan akan membuat GitHub Release saat tag vers
 
 Jika signing belum dikonfigurasi, workflow hanya menyediakan artifact unsigned untuk pengujian; artifact tersebut tidak dipublikasikan sebagai update release.
 
-Pastikan APK berasal dari repositori `20eii/eShare-588`. Android dapat meminta izin instalasi dari sumber yang dipilih. Jangan memasang APK dari sumber yang tidak dikenal.
+Pastikan APK berasal dari repositori `20eii/eShare`. Android dapat meminta izin instalasi dari sumber yang dipilih. Jangan memasang APK dari sumber yang tidak dikenal.
 
 ## Cara menggunakan
 
@@ -135,7 +135,7 @@ Website membaca rilis terbaru melalui GitHub Releases API. Jika belum ada rilis 
 
 ## Kontribusi dan laporan masalah
 
-Laporkan bug, usulan fitur, atau masalah keamanan melalui [GitHub Issues](https://github.com/20eii/eShare-588/issues). Sertakan versi aplikasi, versi Android, tipe perangkat, dan langkah untuk mereproduksi masalah. Jangan sertakan password Wi-Fi, QR undangan aktif, atau data pribadi.
+Laporkan bug, usulan fitur, atau masalah keamanan melalui [GitHub Issues](https://github.com/20eii/eShare/issues). Sertakan versi aplikasi, versi Android, tipe perangkat, dan langkah untuk mereproduksi masalah. Jangan sertakan password Wi-Fi, QR undangan aktif, atau data pribadi.
 
 ## Lisensi
 
