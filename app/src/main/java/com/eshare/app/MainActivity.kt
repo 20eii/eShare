@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
         root.translationY = if (animate) eshareDp(8).toFloat() else 0f
         screenHost.addView(root, 0)
         persistentPill?.let { pill -> if (pill.parent == null) screenHost.addView(pill) }
+        if (floatingTransferPill != null) refreshFloatingTransferPill()
         if (animate) {
             root.animate()
                 .alpha(1f)
@@ -2190,7 +2191,8 @@ class MainActivity : ComponentActivity() {
         }
         val item = active.firstOrNull()
         val label = item?.let {
-            val remaining = (it.size - it.receivedBytes.coerceAtLeast(0L)).coerceAtLeast(0L)
+            val transferred = if (it.outgoing) it.size * it.progress.coerceIn(0, 100) / 100L else it.receivedBytes.coerceAtLeast(0L)
+            val remaining = (it.size - transferred).coerceAtLeast(0L)
             val seconds = if (it.speed > 0.0) (remaining / it.speed).toLong() else -1L
             val eta = when {
                 seconds < 0L -> ""
