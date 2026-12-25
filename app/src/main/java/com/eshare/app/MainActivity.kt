@@ -6261,17 +6261,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             var previewDialogRef: AlertDialog? = null
             val previewRoot = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(eshareDp(8), eshareDp(8), eshareDp(8), eshareDp(4))
-                background = eshareRounded(Color.parseColor("#050907"), 18)
-                layoutParams = ViewGroup.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(0, 0, 0, 0)
+                background = eshareRounded(Color.BLACK, 0)
+                layoutParams = ViewGroup.LayoutParams(-1, -1)
             }
-            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, eshareDp(260)))
+            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
             previewRoot.addView(buildPreviewActions(file) {
                 previewDialogRef?.dismiss()
                 setStatus("File dihapus.")
                 if (::screenHost.isInitialized && screenHost.getChildAt(0)?.tag == "eshare-file-manager") showFileManager()
             })
-            val dialog = AlertDialog.Builder(this).setTitle(file.name).setView(previewRoot).create()
+            val dialog = AlertDialog.Builder(this).setView(previewRoot).create()
             previewDialogRef = dialog
             val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
             val previousNavVisibility = bottomNav?.visibility
@@ -6283,7 +6283,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             dialog.setCanceledOnTouchOutside(true)
             dialog.show()
-            dialog.window?.setLayout(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            dialog.window?.setBackgroundDrawableResource(android.R.color.black)
+            dialog.window?.setDimAmount(0f)
+            dialog.window?.setLayout(-1, -1)
         } catch (e: Exception) {
             setStatus("Gagal menampilkan gambar: ${e.message}")
         }
@@ -6342,9 +6344,34 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 includeFontPadding = false
             }
+            val fullscreen = TextView(this).apply {
+                text = "⛶"
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                contentDescription = "Putar dalam layar penuh landscape"
+                isFocusable = true
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(38)).apply {
+                    marginStart = eshareDp(6)
+                }
+            }
+            val previousOrientation = requestedOrientation
+            var landscapeFullscreen = false
+            fullscreen.setOnClickListener {
+                landscapeFullscreen = !landscapeFullscreen
+                requestedOrientation = if (landscapeFullscreen) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    previousOrientation
+                }
+                fullscreen.contentDescription = if (landscapeFullscreen) "Kembali ke mode portrait" else "Putar dalam layar penuh landscape"
+                revealControls()
+            }
             controlBar.addView(playPause)
             controlBar.addView(seek)
             controlBar.addView(time)
+            controlBar.addView(fullscreen)
             frame.addView(controlBar)
 
             val handler = Handler(Looper.getMainLooper())
@@ -6391,17 +6418,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             var previewDialogRef: AlertDialog? = null
             val previewRoot = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(eshareDp(8), eshareDp(8), eshareDp(8), eshareDp(4))
-                background = eshareRounded(Color.parseColor("#050907"), 18)
-                layoutParams = ViewGroup.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(0, 0, 0, 0)
+                background = eshareRounded(Color.BLACK, 0)
+                layoutParams = ViewGroup.LayoutParams(-1, -1)
             }
-            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, eshareDp(260)))
+            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
             previewRoot.addView(buildPreviewActions(file) {
                 previewDialogRef?.dismiss()
                 setStatus("File dihapus.")
                 if (::screenHost.isInitialized && screenHost.getChildAt(0)?.tag == "eshare-file-manager") showFileManager()
             })
-            val dialog = AlertDialog.Builder(this).setTitle(file.name).setView(previewRoot).create()
+            val dialog = AlertDialog.Builder(this).setView(previewRoot).create()
             previewDialogRef = dialog
             val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
             val previousNavVisibility = bottomNav?.visibility
@@ -6410,11 +6437,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 handler.removeCallbacks(hideControls)
                 handler.removeCallbacks(updateProgress)
                 video.stopPlayback()
+                requestedOrientation = previousOrientation
                 if (bottomNav != null && previousNavVisibility != null) bottomNav.visibility = previousNavVisibility
             }
             dialog.setCanceledOnTouchOutside(true)
             dialog.show()
-            dialog.window?.setLayout(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            dialog.window?.setBackgroundDrawableResource(android.R.color.black)
+            dialog.window?.setDimAmount(0f)
+            dialog.window?.setLayout(-1, -1)
             video.setOnPreparedListener { player ->
                 player.isLooping = false
                 seek.max = 1000
