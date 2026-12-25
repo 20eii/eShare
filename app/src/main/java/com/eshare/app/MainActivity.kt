@@ -8418,6 +8418,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     onCompletedDuplicate = {
                         EShareDiagnosticLog.record("receive", "Duplicate completed file skipped id=$transferKey")
                     },
+                    onConcurrentDuplicate = {
+                        EShareDiagnosticLog.record("receive", "Concurrent duplicate file rejected id=$transferKey")
+                    },
                     relay = { writePayload ->
                         val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
                             ?: throw IOException("Perangkat tujuan sudah terputus.")
