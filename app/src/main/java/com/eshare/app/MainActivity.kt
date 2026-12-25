@@ -678,6 +678,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.EShareAppTheme)
         super.onCreate(savedInstanceState)
         // Aktifkan edge-to-edge agar WindowInsets sistem diteruskan ke RecyclerView.
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -1762,7 +1763,6 @@ class MainActivity : ComponentActivity() {
             }
             if (needed.isNotEmpty()) firstLaunchPermissionLauncher.launch(needed.toTypedArray())
             else continueInitialFilePermissionSetup()
-            if (Build.VERSION.SDK_INT >= 33) requestNotificationPermissionIfNeeded()
         }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply { topMargin = eshareDp(18) } })
         root.addView(eshareActionButton("Nanti", Color.parseColor("#17251E"), Color.WHITE) {
             getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
