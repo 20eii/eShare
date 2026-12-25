@@ -8356,6 +8356,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
 
             override fun onIncomingStateChanged() {
+                if (receiving) publishSharingMembers()
                 refreshReceivedFiles()
             }
         }
