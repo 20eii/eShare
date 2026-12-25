@@ -432,8 +432,12 @@ class MainActivity : ComponentActivity() {
     private fun isSharingAreaActive(): Boolean = isSharingAreaHost() || sharingSession?.isConnected() == true
 
     private val firstLaunchPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            // Izin file khusus Android 11+ diproses setelah dialog izin runtime selesai.
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val denied = result.filterValues { !it }.keys
+            if (denied.isNotEmpty()) {
+                Log.i("eShare-Permission", "Some initial permissions were denied: $denied")
+            }
+            // Akses Semua File adalah special app access dan harus dibuka terpisah.
             continueInitialFilePermissionSetup()
         }
 
@@ -945,6 +949,36 @@ class MainActivity : ComponentActivity() {
         showPermissionGuide()
     }
 
+    private fun startInitialPermissionRequests() {
+        getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE)
+            .edit().putBoolean("initial_setup_requested", true).apply()
+
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.NEARBY_WIFI_DEVICES
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.POST_NOTIFICATIONS
+            }
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.ACCESS_FINE_LOCATION
+            }
+            if (Build.VERSION.SDK_INT <= 32 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            needed += Manifest.permission.BLUETOOTH_CONNECT
+        }
+
+        if (needed.isNotEmpty()) firstLaunchPermissionLauncher.launch(needed.toTypedArray())
+        else continueInitialFilePermissionSetup()
+    }
+
     private fun continueInitialFilePermissionSetup() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) return
 
@@ -1075,7 +1109,10 @@ class MainActivity : ComponentActivity() {
         replaceScreen(
             EShareOnboardingView(
                 activity = this,
-                onFinish = { showDashboard() }
+                onFinish = {
+                    showDashboard()
+                    showPermissionGuide()
+                }
             )
         )
     }
@@ -1867,13 +1904,13 @@ class MainActivity : ComponentActivity() {
     private fun showPermissionGuide() {
         val root = pageRoot().apply { tag = "eshare-permission-guide" }
         root.addView(pageHeader("Panduan Izin") { showProfileTab() })
-        root.addView(eshareLabel("Izin diminta sesuai fitur, bukan semuanya sekaligus.", 12f, Color.parseColor("#93A89E")))
+        root.addView(eshareLabel("Tinjau izin berikut. eShare akan meminta akses Android yang tersedia, lalu membuka Pengaturan untuk akses khusus.", 12f, Color.parseColor("#93A89E")))
         val items = listOf(
-            Triple("Perangkat Wi-Fi terdekat", "Untuk menemukan dan bergabung ke Sharing Area lokal.", R.drawable.eshare_ic_wifi),
-            Triple("Bluetooth", "Untuk membagikan file instalasi eShare ke perangkat sekitar.", R.drawable.eshare_ic_smartphone),
-            Triple("Akses Semua File", "Untuk memilih, melihat, dan mengelola file melalui File Manager eShare.", R.drawable.eshare_ic_folder),
-            Triple("Notifikasi (opsional)", "Untuk melihat progres, kecepatan, dan perkiraan waktu transfer.", R.drawable.eshare_ic_send),
-            Triple("Instal aplikasi", "Hanya diperlukan saat memasang file APK yang diterima.", R.drawable.eshare_ic_shield_check)
+            Triple("Perangkat Wi-Fi terdekat", "Diperlukan untuk membuat dan bergabung ke Sharing Area lokal.", R.drawable.eshare_ic_wifi),
+            Triple("Bluetooth", "Untuk mengirim file instalasi eShare ke perangkat sekitar. Diminta pada Android 12 ke atas.", R.drawable.eshare_ic_smartphone),
+            Triple("Akses Semua File", "Untuk menampilkan dan mengelola file serta folder di File Manager. Diaktifkan melalui Pengaturan.", R.drawable.eshare_ic_folder),
+            Triple("Notifikasi", "Untuk menampilkan progres dan status transfer. Bisa ditolak; transfer tetap berjalan.", R.drawable.eshare_ic_send),
+            Triple("Instal aplikasi", "Akses khusus ini baru diminta saat kamu memilih memasang file APK.", R.drawable.eshare_ic_shield_check)
         )
         items.forEach { (title, detail, iconRes) ->
             val row = LinearLayout(this).apply {
@@ -1895,18 +1932,8 @@ class MainActivity : ComponentActivity() {
             row.addView(copy)
             root.addView(row)
         }
-        root.addView(eshareActionButton("Lanjutkan pengaturan izin", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) {
-            getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
-            val needed = mutableListOf<String>()
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
-                needed += Manifest.permission.NEARBY_WIFI_DEVICES
-            } else if (Build.VERSION.SDK_INT in 23..32 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                needed += Manifest.permission.ACCESS_FINE_LOCATION
-            }
-            if (needed.isNotEmpty()) firstLaunchPermissionLauncher.launch(needed.toTypedArray())
-            else continueInitialFilePermissionSetup()
+        root.addView(eshareActionButton("IZINKAN & LANJUTKAN", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) {
+            startInitialPermissionRequests()
         }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply { topMargin = eshareDp(18) } })
         root.addView(eshareActionButton("Nanti", Color.parseColor("#17251E"), Color.WHITE) {
             getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
