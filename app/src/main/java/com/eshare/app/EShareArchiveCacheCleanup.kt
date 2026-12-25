@@ -25,13 +25,14 @@ internal object EShareArchiveCacheCleanup {
         }
     }
     /**
-     * Removes expired or excess retry archives. The callback updates the
-     * Activity-owned pending queue only when a matching archive was removed.
+     * Removes expired or excess retry archives, but never removes an archive
+     * still referenced by the persistent outgoing queue. Pending files remain
+     * available across process death and are not subject to the cache budget.
      */
     fun cleanupSendArchives(
         cacheDir: File,
         now: Long = System.currentTimeMillis(),
-        onArchiveRemoved: (String) -> Boolean
+        isArchivePending: (String) -> Boolean
     ): Boolean {
         val directory = File(cacheDir, "manager-send")
         if (!directory.isDirectory) return false
@@ -43,13 +44,13 @@ internal object EShareArchiveCacheCleanup {
                 file.extension.equals("zip", ignoreCase = true)
         } ?: emptyList()
 
-        var queueChanged = false
+        var removedAny = false
         fun removeArchive(file: File): Boolean {
             val canonicalPath = runCatching { file.canonicalPath }.getOrNull()
+                ?: return false
+            if (isArchivePending(canonicalPath)) return false
             if (!file.delete()) return false
-            if (canonicalPath != null && onArchiveRemoved(canonicalPath)) {
-                queueChanged = true
-            }
+            removedAny = true
             return true
         }
 
@@ -72,7 +73,7 @@ internal object EShareArchiveCacheCleanup {
         if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
             runCatching { directory.delete() }
         }
-        return queueChanged
+        return removedAny
     }
 
 }
