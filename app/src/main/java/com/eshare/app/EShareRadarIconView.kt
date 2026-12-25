@@ -38,7 +38,7 @@ class EShareRadarIconView(context: Context, private val tint: Int) : View(contex
         canvas.drawCircle(cx, cy, radius * 0.58f, ring)
 
         sweep.shader = SweepGradient(cx, cy,
-            intArrayOf(Color.TRANSPARENT, tint and 0x00FFFFFF or (95 shl 24), Color.TRANSPARENT),
+            intArrayOf(Color.TRANSPARENT, Color.argb(95, Color.red(tint), Color.green(tint), Color.blue(tint)), Color.TRANSPARENT),
             floatArrayOf(0f, 0.14f, 0.32f))
         canvas.save()
         canvas.rotate(rotation, cx, cy)
