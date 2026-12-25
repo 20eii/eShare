@@ -179,6 +179,9 @@ class MainActivity : ComponentActivity() {
     private val incomingFileWriter by lazy(LazyThreadSafetyMode.NONE) {
         EShareIncomingFileWriter(applicationContext, pendingReceiveRecovery)
     }
+    private val outgoingFileStreamer by lazy(LazyThreadSafetyMode.NONE) {
+        EShareOutgoingFileStreamer()
+    }
     private val outgoingSourceOpener by lazy(LazyThreadSafetyMode.NONE) {
         EShareOutgoingSourceOpener(applicationContext)
     }
@@ -9234,70 +9237,38 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             runCatching { stream.close() }
                             throw IOException("Pengiriman dibatalkan.")
                         }
-                        val sourceReadActive = java.util.concurrent.atomic.AtomicBoolean(true)
-                        val lastSourceReadAt = java.util.concurrent.atomic.AtomicLong(android.os.SystemClock.elapsedRealtime())
-                        val sourceReadWatchdog = Thread({
-                            try {
-                                while (sourceReadActive.get() && !transferCancellation.get()) {
-                                    Thread.sleep(5_000L)
-                                    val idleMs = android.os.SystemClock.elapsedRealtime() - lastSourceReadAt.get()
-                                    if (sourceReadActive.get() && idleMs >= 120_000L) {
-                                        val timeout = IOException("Pembacaan sumber ${info.name} tidak aktif selama 120 detik.")
-                                        Log.e("eShare-Transfer", timeout.message ?: "Source read timeout")
-                                        EShareDiagnosticLog.record("send", "Source read idle timeout for ${info.name}", timeout)
-                                        runCatching { stream.close() }
-                                        activeSendWorkerThread?.interrupt()
-                                        break
-                                    }
-                                }
-                            } catch (_: InterruptedException) {
-                                Thread.currentThread().interrupt()
-                            }
-                        }, "eShare-source-read-watchdog").apply { isDaemon = true }
-                        sourceReadWatchdog.start()
                         try {
                             stream.use { input ->
-                            val buffer = ByteArray(BUFFER_SIZE)
-                            var fileSent = 0L
-                            // Frame protokol membawa ukuran file di depan payload.
-                            // Kirim tepat sejumlah byte tersebut; membaca sampai EOF
-                            // dapat mengirim byte ekstra dan merusak header frame berikutnya.
-                            while (fileSent < info.size) {
-                                if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
-                                val wanted = minOf(buffer.size.toLong(), info.size - fileSent).toInt()
-                                val read = input.read(buffer, 0, wanted)
-                                lastSourceReadAt.set(android.os.SystemClock.elapsedRealtime())
-                                if (read < 0) {
-                                    throw EOFException("File ${info.name} berakhir sebelum ukuran yang diumumkan.")
-                                }
-                                if (read == 0) continue
-                                if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
-                                output.write(buffer, 0, read)
-                                fileSent += read
-                                totalSent += read
-                                val now = android.os.SystemClock.elapsedRealtime()
-                                if (now - lastSpeedSampleAt >= 300L || fileSent == info.size) {
-                                    val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
-                                    val speed = (totalSent - lastSpeedSampleBytes) * 1000.0 / intervalMs
-                                    val percent = if (totalSize > 0L) ((totalSent.toDouble() / totalSize.toDouble()) * 100.0).toInt().coerceIn(0, 100) else 100
-                                    val remaining = (totalSize - totalSent).coerceAtLeast(0L)
-                                    val eta = if (speed > 0.0) (remaining / speed).toLong() else 0L
-                                    val item = sendItems[index]
-                                    item.progress = if (info.size > 0L) {
-                                        ((fileSent.toDouble() / info.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-                                    } else 100
-                                    item.speed = speed
-                                    updateTransferTile(item)
-                                    setProgress(percent,
-                                        "Menyalin ${info.name} • $percent% • ${eshareFormatBytes(totalSent)} / ${eshareFormatBytes(totalSize)}\nBaca & kirim: ${eshareFormatSpeed(speed)} • Sisa: ${eshareFormatDuration(eta)}")
-                                    lastSpeedSampleAt = now
-                                    lastSpeedSampleBytes = totalSent
-                                }
-                            }
+                                outgoingFileStreamer.write(
+                                    input = input,
+                                    output = output,
+                                    expectedBytes = info.size,
+                                    displayName = info.name,
+                                    cancelled = transferCancellation,
+                                    onBytesSent = { bytes -> totalSent += bytes },
+                                    onProgress = { fileSent ->
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
+                                        val speed = (totalSent - lastSpeedSampleBytes) * 1000.0 / intervalMs
+                                        val percent = if (totalSize > 0L) {
+                                            ((totalSent.toDouble() / totalSize.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                                        } else 100
+                                        val remaining = (totalSize - totalSent).coerceAtLeast(0L)
+                                        val eta = if (speed > 0.0) (remaining / speed).toLong() else 0L
+                                        val item = sendItems[index]
+                                        item.progress = if (info.size > 0L) {
+                                            ((fileSent.toDouble() / info.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                                        } else 100
+                                        item.speed = speed
+                                        updateTransferTile(item)
+                                        setProgress(percent,
+                                            "Menyalin ${info.name} • $percent% • ${eshareFormatBytes(totalSent)} / ${eshareFormatBytes(totalSize)}\\nBaca & kirim: ${eshareFormatSpeed(speed)} • Sisa: ${eshareFormatDuration(eta)}")
+                                        lastSpeedSampleAt = now
+                                        lastSpeedSampleBytes = totalSent
+                                    }
+                                )
                             }
                         } finally {
-                            sourceReadActive.set(false)
-                            sourceReadWatchdog.interrupt()
                             if (activeSendInputStream === stream) activeSendInputStream = null
                             runCatching { stream.close() }
                         }
