@@ -6699,13 +6699,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         ?: return@setOnTouchListener false
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
-                            view.setTag(R.id.eshare_mini_player_touch_state, floatArrayOf(
+                            view.tag = floatArrayOf(
                                 event.rawX, event.rawY, lp.leftMargin.toFloat(), lp.topMargin.toFloat()
                             ))
                             true
                         }
                         MotionEvent.ACTION_MOVE -> {
-                            val state = view.getTag(R.id.eshare_mini_player_touch_state) as? FloatArray
+                            val state = view.tag as? FloatArray
                                 ?: return@setOnTouchListener true
                             val dx = event.rawX - state[0]
                             val dy = event.rawY - state[1]
@@ -6722,8 +6722,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             true
                         }
                         MotionEvent.ACTION_UP -> {
-                            val state = view.getTag(R.id.eshare_mini_player_touch_state) as? FloatArray
-                            view.setTag(R.id.eshare_mini_player_touch_state, null)
+                            val state = view.tag as? FloatArray
+                            view.tag = null
                             if (state != null) {
                                 val moved = kotlin.math.hypot(
                                     (event.rawX - state[0]).toDouble(),
@@ -6734,7 +6734,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             true
                         }
                         MotionEvent.ACTION_CANCEL -> {
-                            view.setTag(R.id.eshare_mini_player_touch_state, null)
+                            view.tag = null
                             true
                         }
                         else -> true
