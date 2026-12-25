@@ -248,6 +248,15 @@ class MainActivity : ComponentActivity() {
     private fun persistPendingSendQueue(): Boolean =
         pendingSendQueue.persist(selectedUris, pendingSendBatchId)
 
+    // Clear the durable queue before changing the in-memory selection or UI.
+    private fun clearPendingSendQueueSafely(): Boolean {
+        val nextBatchId = java.util.UUID.randomUUID().toString()
+        if (!pendingSendQueue.persist(emptyList(), nextBatchId)) return false
+        selectedUris.clear()
+        pendingSendBatchId = nextBatchId
+        return true
+    }
+
     private fun restorePendingSendQueue() {
         val restored = pendingSendQueue.restore()
         pendingSendBatchId = restored.batchId
@@ -473,9 +482,10 @@ class MainActivity : ComponentActivity() {
                 }.show()
             return
         }
-        selectedUris.clear()
-        resetPendingSendBatchId()
-        persistPendingSendQueue()
+        if (!clearPendingSendQueueSafely()) {
+            setStatus("Antrean lama belum berhasil dibersihkan. Pilihan file sebelumnya tetap dipertahankan.")
+            return
+        }
         retrySendTargetPeerId = null
         retrySendDirectSession = null
         selectedManagerFiles.clear()
@@ -789,8 +799,11 @@ class MainActivity : ComponentActivity() {
                     input.use { source ->
                         java.io.FileOutputStream(stagedFile).use { target -> source.copyTo(target) }
                     }
-                    selectedUris.clear()
-                    persistPendingSendQueue()
+                    if (!clearPendingSendQueueSafely()) {
+                        stagedFile.delete()
+                        setStatus("Antrean pengiriman sebelumnya belum berhasil dibersihkan. File tidak jadi dibuka agar pilihan lama tetap aman.")
+                        return
+                    }
                     selectedManagerFiles.clear()
                     showDashboard()
                     openManagerFile(stagedFile)
@@ -1118,8 +1131,10 @@ class MainActivity : ComponentActivity() {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    selectedUris.clear()
-                    persistPendingSendQueue()
+                    if (!clearPendingSendQueueSafely()) {
+                        setStatus("Antrean belum berhasil dibatalkan. Pilihan file tetap dipertahankan.")
+                        return@setOnClickListener
+                    }
                     pendingManagerSendReturn = false
                     sendSelectionMode = true
                     setStatus("Kembali ke pilihan file.")
@@ -6860,8 +6875,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setStatus("File tidak bisa dikirim.")
             return
         }
-        selectedUris.clear()
-        persistPendingSendQueue()
+        if (!clearPendingSendQueueSafely()) {
+            setStatus("Antrean pengiriman sebelumnya belum berhasil dibersihkan. File baru belum dipilih.")
+            return
+        }
         selectedManagerFiles.clear()
         selectedManagerFiles.add(file)
         managerRangeAnchorIndex = -1
