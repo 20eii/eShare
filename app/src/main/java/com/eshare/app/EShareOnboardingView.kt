@@ -21,25 +21,21 @@ import kotlin.math.abs
 /** First-run interactive guide using eShare's dark / emerald visual language. */
 class EShareOnboardingView(
     private val activity: Activity,
-    private val onFinish: () -> Unit,
-    private val onCreateArea: () -> Unit,
-    private val onJoinArea: () -> Unit
+    private val onFinish: () -> Unit
 ) : LinearLayout(activity) {
     private val pages = listOf(
-        Page("Berbagi file,\nlebih simpel.", "Selamat datang di eShare. Hubungkan dua perangkat dan kirim file secara langsung, tanpa perlu internet.", "MULAI KENALAN", "RADAR"),
-        Page("Buat Sharing Area", "Jadikan perangkat ini sebagai host. eShare menyiapkan koneksi lokal dan kode QR untuk mengundang perangkat lain.", "COBA BUAT AREA", "CREATE"),
-        Page("Gabung lewat QR", "Pindai QR dari perangkat host. Setelah terhubung, kedua perangkat bisa saling mengirim dan menerima file.", "COBA GABUNG AREA", "SCAN"),
-        Page("Kirim tanpa ribet", "Pilih satu atau banyak file, tentukan perangkat tujuan, lalu pantau progres transfer secara langsung.", "LANJUTKAN", "TRANSFER"),
-        Page("Privat dan terkendali", "Koneksi dibuat antarperangkat dalam Sharing Area. Izin diminta sesuai fitur saat diperlukan, bukan sekaligus.", "MULAI GUNAKAN", "SECURE")
+        Page("Berbagi file,\nlebih simpel.", "Selamat datang di eShare. Hubungkan dua perangkat dan kirim file secara langsung, tanpa perlu internet.", "RADAR"),
+        Page("Buat Sharing Area", "Jadikan perangkat ini sebagai host. eShare menyiapkan koneksi lokal dan kode QR untuk mengundang perangkat lain.", "CREATE"),
+        Page("Gabung lewat QR", "Pindai QR dari perangkat host. Setelah terhubung, kedua perangkat bisa saling mengirim dan menerima file.", "SCAN"),
+        Page("Kirim tanpa ribet", "Pilih satu atau banyak file, tentukan perangkat tujuan, lalu pantau progres transfer secara langsung.", "TRANSFER"),
+        Page("Privat dan terkendali", "Koneksi dibuat antarperangkat dalam Sharing Area. Izin diminta sesuai fitur saat diperlukan, bukan sekaligus.", "SECURE")
     )
     private var pageIndex = 0
     private val visual = OnboardingVisual(context)
     private val title = label("", 25f, Color.WHITE, true)
     private val description = label("", 13f, Color.rgb(155, 177, 166), false)
     private val progress = LinearLayout(context)
-    private val action = button("", true)
-    private val back = button("KEMBALI", false)
-    private val skip = label("LEWATI", 11f, Color.rgb(110, 231, 183), true)
+    private val action = button("MULAI GUNAKAN", true)
     private var downX = 0f
     private var downY = 0f
 
@@ -55,10 +51,6 @@ class EShareOnboardingView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(label("eShare", 18f, Color.rgb(110, 231, 183), true), LayoutParams(0, dp(32), 1f))
-            addView(skip.apply {
-                setPadding(dp(12), dp(8), dp(4), dp(8))
-                setOnClickListener { finishGuide() }
-            })
         }
         addView(top, LayoutParams(-1, dp(38)))
 
@@ -90,27 +82,9 @@ class EShareOnboardingView(
         progress.gravity = Gravity.CENTER
         addView(progress, LayoutParams(-1, dp(18)).apply { bottomMargin = dp(18) })
 
-        action.setOnClickListener {
-            when (pageIndex) {
-                1 -> { finishStored(); onCreateArea() }
-                2 -> { finishStored(); onJoinArea() }
-                pages.lastIndex -> finishGuide()
-                else -> goTo(pageIndex + 1)
-            }
-        }
+        action.text = "MULAI GUNAKAN"
+        action.setOnClickListener { if (pageIndex == pages.lastIndex) finishGuide() }
         addView(action, LayoutParams(-1, dp(54)))
-
-        val navigation = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(back.apply {
-                setOnClickListener { if (pageIndex > 0) goTo(pageIndex - 1) }
-            }, LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
-            addView(button("NANTI SAJA", false).apply {
-                setOnClickListener { finishGuide() }
-            }, LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
-        }
-        addView(navigation, LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         visual.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; true }
@@ -133,8 +107,7 @@ class EShareOnboardingView(
         val page = pages[pageIndex]
         title.text = page.title
         description.text = page.description
-        action.text = page.action
-        back.visibility = if (pageIndex == 0) INVISIBLE else VISIBLE
+        action.visibility = if (pageIndex == pages.lastIndex) VISIBLE else INVISIBLE
         visual.setScene(page.scene)
         progress.removeAllViews()
         pages.indices.forEach { i ->
@@ -198,7 +171,7 @@ class EShareOnboardingView(
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    private data class Page(val title: String, val description: String, val action: String, val scene: String)
+    private data class Page(val title: String, val description: String, val scene: String)
 
     private class OnboardingVisual(context: Context) : View(context) {
         private val density = resources.displayMetrics.density
