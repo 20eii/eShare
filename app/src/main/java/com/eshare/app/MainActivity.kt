@@ -2386,29 +2386,31 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             )
             layoutParams = LinearLayout.LayoutParams(eshareDp(if (compact) 28 else 52), eshareDp(if (compact) 28 else 52))
         }
-        val fileExtension = item.name.substringAfterLast('.', "").lowercase(Locale.US)
+        val previewExtension = item.name.substringAfterLast('.', "").lowercase(Locale.US)
         val normalizedMime = item.mime.substringBefore(';').trim().lowercase(Locale.US)
         val isImage = normalizedMime.startsWith("image/") ||
-            fileExtension in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "tif", "tiff", "avif")
+            previewExtension in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "tif", "tiff", "avif")
         val isVideo = normalizedMime.startsWith("video/") ||
-            fileExtension in setOf("mp4", "mkv", "mov", "3gp", "webm", "avi", "m4v", "mpeg", "mpg")
+            previewExtension in setOf("mp4", "mkv", "mov", "3gp", "webm", "avi", "m4v", "mpeg", "mpg")
         val isVisualMedia = isImage || isVideo
         val fileIconRes = when {
             isImage -> R.drawable.eshare_ic_image
             isVideo -> R.drawable.eshare_ic_video
             normalizedMime.startsWith("audio/") ||
-                fileExtension in setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "aiff") ->
+                previewExtension in setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "aiff") ->
                 R.drawable.eshare_ic_audio
-            normalizedMime == "application/pdf" || fileExtension == "pdf" ->
+            normalizedMime == "application/vnd.android.package-archive" || previewExtension in setOf("apk", "aab", "xapk") ->
+                R.drawable.eshare_ic_smartphone
+            normalizedMime == "application/pdf" || previewExtension == "pdf" ->
                 R.drawable.eshare_ic_file_paper
             normalizedMime.contains("zip") || normalizedMime.contains("rar") ||
                 normalizedMime.contains("7z") || normalizedMime.contains("tar") ||
-                fileExtension in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "cab", "arj") ->
+                previewExtension in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "cab", "arj") ->
                 R.drawable.eshare_ic_archive
             normalizedMime.startsWith("text/") ||
                 normalizedMime.contains("word") || normalizedMime.contains("excel") ||
                 normalizedMime.contains("powerpoint") ||
-                fileExtension in setOf("txt", "md", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "csv") ->
+                previewExtension in setOf("txt", "md", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "csv") ->
                 R.drawable.eshare_ic_file_paper
             else -> R.drawable.eshare_ic_file
         }
