@@ -70,6 +70,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -83,6 +84,7 @@ import com.google.zxing.MultiFormatWriter
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.File
 import java.util.zip.ZipFile
 import android.media.MediaPlayer
@@ -450,7 +452,7 @@ class MainActivity : ComponentActivity() {
 
     private val bluetoothEnableLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == RESULT_OK) shareInvite("Kirim undangan via Bluetooth")
+            if (result.resultCode == RESULT_OK) shareAppApkViaBluetooth()
             else setStatus("Bluetooth belum diaktifkan.")
         }
 
@@ -469,6 +471,25 @@ class MainActivity : ComponentActivity() {
         runCatching {
             bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
         }.onFailure { setStatus("Tidak bisa membuka pengaturan Bluetooth: " + it.message) }
+    }
+
+    private fun shareAppApkViaBluetooth() {
+        runCatching {
+            val sourceApk = File(applicationInfo.sourceDir)
+            if (!sourceApk.isFile || !sourceApk.canRead()) throw IllegalStateException("File instalasi eShare tidak dapat dibaca.")
+            val shareDirectory = File(cacheDir, "eshare-share").apply { mkdirs() }
+            val sharedApk = File(shareDirectory, "eShare.apk")
+            sourceApk.inputStream().use { input -> FileOutputStream(sharedApk).use { output -> input.copyTo(output) } }
+            val apkUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", sharedApk)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, apkUri)
+                putExtra(Intent.EXTRA_TEXT, "eShare — aplikasi transfer file langsung antarperangkat. https://20eii.github.io/eShare/")
+                clipData = android.content.ClipData.newUri(contentResolver, "eShare.apk", apkUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Kirim eShare.apk via Bluetooth"))
+        }.onFailure { setStatus("Tidak dapat menyiapkan eShare.apk untuk dibagikan: ${it.message}") }
     }
 
     // Minta izin hanya setelah pengguna memulai aktivitas Sharing Area/transfer.
@@ -1768,7 +1789,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun inviteText(): String =
-        if (currentInvitePayload.isBlank()) "" else "Gabung ke Sharing Area saya melalui eShare.\n\n" + currentInvitePayload
+        if (currentInvitePayload.isBlank()) "" else "eShare — aplikasi transfer file langsung antarperangkat, tanpa internet.\nPelajari dan unduh eShare: https://20eii.github.io/eShare/\n\nGabung ke Sharing Area saya melalui eShare:\n" + currentInvitePayload
 
     private fun shareInvite(title: String) {
         val message = inviteText()
@@ -1793,7 +1814,7 @@ class MainActivity : ComponentActivity() {
         if (currentInvitePayload.isBlank()) { setStatus("Buat Sharing Area terlebih dahulu untuk membuat QR undangan."); return }
         val root = pageRoot().apply { tag = "eshare-invite-qr" }
         root.addView(pageHeader("QR Code") { showInvitePage() })
-        root.addView(eshareLabel("Pindai kode ini untuk bergabung.", 12f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER })
+        root.addView(eshareLabel("Pindai kode ini untuk bergabung ke Sharing Area.\n\neShare adalah aplikasi transfer file langsung antarperangkat, tanpa internet.\nhttps://20eii.github.io/eShare/", 12f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
         val frame = FrameLayout(this).apply {
             background = eshareRounded(Color.WHITE, 18); setPadding(eshareDp(16), eshareDp(16), eshareDp(16), eshareDp(16))
             layoutParams = LinearLayout.LayoutParams(eshareDp(260), eshareDp(260)).apply { gravity = Gravity.CENTER; topMargin = eshareDp(24) }
@@ -1831,21 +1852,31 @@ class MainActivity : ComponentActivity() {
         root.addView(pageHeader("Panduan Izin") { showProfileTab() })
         root.addView(eshareLabel("Izin diminta sesuai fitur, bukan semuanya sekaligus.", 12f, Color.parseColor("#93A89E")))
         val items = listOf(
-            "Perangkat Wi-Fi terdekat" to "Untuk menemukan dan bergabung ke Sharing Area lokal.",
-            "Bluetooth" to "Untuk mengaktifkan Bluetooth saat membagikan kode undangan ke perangkat sekitar.",
-            "Akses Semua File" to "Untuk memilih, melihat, dan mengelola file melalui File Manager eShare.",
-            "Notifikasi (opsional)" to "Untuk melihat progres, kecepatan, dan perkiraan waktu transfer.",
-            "Instal aplikasi" to "Hanya diminta saat kamu memilih memasang file APK."
+            Triple("Perangkat Wi-Fi terdekat", "Untuk menemukan dan bergabung ke Sharing Area lokal.", R.drawable.eshare_ic_wifi),
+            Triple("Bluetooth", "Untuk membagikan file instalasi eShare ke perangkat sekitar.", R.drawable.eshare_ic_smartphone),
+            Triple("Akses Semua File", "Untuk memilih, melihat, dan mengelola file melalui File Manager eShare.", R.drawable.eshare_ic_folder),
+            Triple("Notifikasi (opsional)", "Untuk melihat progres, kecepatan, dan perkiraan waktu transfer.", R.drawable.eshare_ic_send),
+            Triple("Instal aplikasi", "Hanya diperlukan saat memasang file APK yang diterima.", R.drawable.eshare_ic_shield_check)
         )
-        items.forEach { (title, detail) ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(eshareDp(14), eshareDp(12), eshareDp(14), eshareDp(12))
+        items.forEach { (title, detail, iconRes) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(14), eshareDp(13), eshareDp(14), eshareDp(13))
                 background = eshareRounded(Color.parseColor("#101C17"), 14, Color.parseColor("#263B31"))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
             }
-            card.addView(eshareLabel(title, 13f, Color.WHITE, true))
-            card.addView(eshareLabel(detail, 10.5f, Color.parseColor("#93A89E")))
-            root.addView(card)
+            row.addView(ImageView(this).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.parseColor("#6EE7B7"))
+                contentDescription = null
+                layoutParams = LinearLayout.LayoutParams(eshareDp(25), eshareDp(25)).apply { marginEnd = eshareDp(13) }
+            })
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+            copy.addView(eshareLabel(title, 13f, Color.WHITE, true))
+            copy.addView(eshareLabel(detail, 10.5f, Color.parseColor("#93A89E")))
+            row.addView(copy)
+            root.addView(row)
         }
         root.addView(eshareActionButton("Lanjutkan pengaturan izin", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) {
             getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
@@ -3480,45 +3511,35 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (::screenHost.isInitialized && screenHost.childCount > 0 &&
-            screenHost.getChildAt(0).tag == "eshare-file-manager") {
+        val currentPageTag = if (::screenHost.isInitialized && screenHost.childCount > 0) screenHost.getChildAt(0).tag as? String else null
+        if (currentPageTag == "eshare-file-manager") {
             if (isManagerSelectionMode()) {
-                selectedManagerFiles.clear()
-                sendSelectionMode = false
-                managerRangeAnchorIndex = -1
-                showFileManager()
-                return
+                selectedManagerFiles.clear(); sendSelectionMode = false; managerRangeAnchorIndex = -1; showFileManager(); return
             }
             val parent = managerDirectory.parentFile
             if (!isManagerRoot() && parent != null && parent.canRead()) {
-                managerDirectory = parent
-                managerRangeAnchorIndex = -1
-                managerSearchQuery = ""
-                managerSearchVisible = false
-                managerQuickFilter = null
-                selectedManagerFiles.clear()
-                showFileManager()
+                managerDirectory = parent; managerRangeAnchorIndex = -1; managerSearchQuery = ""; managerSearchVisible = false
+                managerQuickFilter = null; selectedManagerFiles.clear(); showFileManager()
             } else {
-                sendSelectionMode = false
-                selectedManagerFiles.clear()
-                managerSearchQuery = ""
-                managerSearchVisible = false
+                sendSelectionMode = false; selectedManagerFiles.clear(); managerSearchQuery = ""; managerSearchVisible = false
                 managerQuickFilter = null
                 if (isSharingAreaActive()) showSharingAreaPage() else showDashboard()
             }
             return
         }
-        val currentPageTag = if (::screenHost.isInitialized && screenHost.childCount > 0) {
-            screenHost.getChildAt(0).tag as? String
-        } else null
-        if (currentPageTag == "eshare-sharing-area") {
-            // Kembali ke Beranda tanpa memutus socket aktif atau menghapus riwayat.
-            showDashboard()
-            return
+        when (currentPageTag) {
+            "eshare-invite-qr" -> showInvitePage()
+            "eshare-invite-page", "eshare-about-page", "eshare-permission-guide" -> showProfileTab()
+            "eshare-sharing-area" -> showDashboard()
+            "eshare-sharing-history-grid", "eshare-sharing-30day-history" -> if (isSharingAreaActive()) showSharingAreaPage() else showDashboard()
+            "eshare-qr-scanner", "eshare-receive-qr" -> {
+                scannerPageOpen = false; autoSendAfterInitialJoin = false; showDashboard()
+            }
+            else -> {
+                if (currentPageTag == null) moveTaskToBack(true) else showDashboard()
+            }
         }
-        super.onBackPressed()
     }
-
 
     private fun calculateStorageCategoryStats(root: File): Map<String, Long> {
         synchronized(storageCategoryStatsLock) {
