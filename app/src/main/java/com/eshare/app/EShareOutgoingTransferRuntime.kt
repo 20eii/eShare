@@ -187,7 +187,7 @@ internal class EShareOutgoingTransferRuntime(
                                         ((fileSent.toDouble() / info.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
                                     } else 100
                                     item.speed = speed
-                                    val progressMessage = "Menyalin " + info.name + " • " + percent + "% • " + formatBytes(totalSent) + " / " + formatBytes(totalSize) + "\nBaca & kirim: " + formatSpeed(speed) + " • Sisa: " + formatDuration(eta)
+                                    val progressMessage = "Mengirim " + info.name + " • " + percent + "% • " + formatBytes(totalSent) + " / " + formatBytes(totalSize) + "\nBaca & kirim: " + formatSpeed(speed) + " • Sisa: " + formatDuration(eta)
                                     (appContext as? EShareApplication)?.updateForegroundTask("outgoing", progressMessage)
                                     notifyObserver { it.onOutgoingProgress(item, percent, progressMessage) }
                                     lastSpeedSampleAt = now
