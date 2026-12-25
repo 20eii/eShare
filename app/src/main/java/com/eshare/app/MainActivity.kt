@@ -166,15 +166,15 @@ class MainActivity : ComponentActivity() {
     private var scannedPassword: String = ""
     private var scannedIp: String = ""
 
-    private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
-    private var serverSocket: ServerSocket? = null
-    // Serializes server startup publication against receive-session teardown.
-    private val receiveServerLock = Any()
+    private val hostRuntime: EShareHostRuntime get() = appRuntime.hostRuntime
+    private val hotspotReservation: WifiManager.LocalOnlyHotspotReservation? get() = hostRuntime.hotspotReservation
+    private val serverSocket: ServerSocket? get() = hostRuntime.serverSocket
     // Session dan worker dimiliki Application agar tidak ikut hilang saat Activity dibuat ulang.
     private val appRuntime: EShareApplication get() = application as EShareApplication
     private var attachedSessionListener: SharingSession.Listener? = null
     private var attachedIncomingTransferObserver: EShareIncomingTransferRuntime.Observer? = null
     private var attachedOutgoingTransferObserver: EShareOutgoingTransferRuntime.Observer? = null
+    private var attachedHostRuntimeObserver: EShareHostRuntime.Observer? = null
     private var sharingSession: SharingSession?
         get() = appRuntime.sessionRegistry.primarySession
         set(value) { appRuntime.sessionRegistry.primarySession = value }
@@ -194,7 +194,7 @@ class MainActivity : ComponentActivity() {
     @Volatile private var lastConnectedHostName: String = "Perangkat host"
     @Volatile private var hostExitEventReceived = false
         private var pendingJoinAfterPermission = false
-    @Volatile private var receiving = false
+    private val receiving: Boolean get() = hostRuntime.isHosting
     @Volatile private var startingReceive = false
 
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -614,6 +614,7 @@ class MainActivity : ComponentActivity() {
         // Reattach the current screen to sessions that outlive Activity recreation.
         createSessionListener()
         attachOutgoingTransferObserver()
+        attachHostRuntimeObserver()
         sending = outgoingTransferRuntime.isSending || connectionAttemptActive
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
         if (startupArchiveCleanupNotice) {
@@ -846,6 +847,8 @@ class MainActivity : ComponentActivity() {
         attachedIncomingTransferObserver = null
         outgoingTransferRuntime.detach(attachedOutgoingTransferObserver)
         attachedOutgoingTransferObserver = null
+        hostRuntime.detach(attachedHostRuntimeObserver)
+        attachedHostRuntimeObserver = null
         super.onDestroy()
     }
 
@@ -8005,7 +8008,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 object : WifiManager.LocalOnlyHotspotCallback() {
                     override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
                         startingReceive = false
-                        synchronized(receiveServerLock) { hotspotReservation = reservation }
                         val ssid: String?
                         val pass: String?
                         val securityType: Int
@@ -8024,11 +8026,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (ssid.isNullOrBlank() || (pass.isNullOrBlank() && securityType != 0)) {
                             setStatus("Hotspot aktif, tetapi detail undangan tidak dapat dibaca. Coba buat area lagi.")
                             try { reservation.close() } catch (_: Exception) {}
-                            synchronized(receiveServerLock) { hotspotReservation = null }
                             return
                         }
                         localDeviceLabel = localDeviceIdentity()
-                        startServer()
+                        startServer(reservation)
                         Handler(Looper.getMainLooper()).postDelayed({
                             updateReceiveQr(ssid, pass ?: "", securityType, attempt = 0)
                         }, 600)
@@ -8036,7 +8037,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
                     override fun onStopped() {
                         startingReceive = false
-                        synchronized(receiveServerLock) { hotspotReservation = null }
                         // A system-stopped SoftAP invalidates the invite and its TCP listener.
                         // Reuse the normal teardown path so peers, socket and QR state cannot linger.
                         if (receiving || currentInvitePayload.isNotEmpty()) {
@@ -8049,7 +8049,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         Log.e("eShare-WiFi", "LocalOnlyHotspot failed reason=$reason, " +
                             "lifecycle=${lifecycle.currentState}, callbackActive=${networkCallback != null}, " +
                             "socketActive=${senderSocket?.isConnected == true && senderSocket?.isClosed == false}")
-                        hotspotReservation = null
+                        hostRuntime.clearReservation()
                         if (reason == WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE &&
                             retry < 2 && startingReceive) {
                             setStatus("Radio Wi-Fi masih berpindah dari mode pengirim. " +
@@ -8256,48 +8256,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         return candidates.maxByOrNull { it.score }?.let { Pair(it.ip, it.score) }
     }
 
-    private fun startServer() {
-        if (receiving) return
-        val reservation = hotspotReservation ?: return
-        Thread({
-            var server: ServerSocket? = null
-            try {
-                server = ServerSocket(PORT)
-                val published = synchronized(receiveServerLock) {
-                    if (hotspotReservation !== reservation || isFinishing || isDestroyed) {
-                        false
-                    } else {
-                        serverSocket = server
-                        receiving = true
-                        true
-                    }
-                }
-                if (!published) {
-                    try { server.close() } catch (_: Exception) {}
-                    return@Thread
-                }
-                if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
-                setStatus("Sharing Area dibuat. Menunggu perangkat bergabung.")
-                runOnUiThread { showSharingAreaPage() }
-                SharingSession.host(server, createSessionListener(), localDeviceLabel)
-            } catch (e: Exception) {
-                val stillCurrent = synchronized(receiveServerLock) {
-                    if (hotspotReservation !== reservation) {
-                        false
-                    } else {
-                        receiving = false
-                        if (serverSocket === server) serverSocket = null
-                        hotspotReservation = null
-                        true
-                    }
-                }
-                try { server?.close() } catch (_: Exception) {}
-                if (stillCurrent) {
-                    try { reservation.close() } catch (_: Exception) {}
-                    setStatus("Gagal menjalankan server Sharing Area: ${e.message}")
-                }
-            }
-        }, "eShare-Host-Server").apply { isDaemon = true; start() }
+    private fun startServer(reservation: WifiManager.LocalOnlyHotspotReservation) {
+        if (receiving || hostRuntime.isStarting) return
+        if (!hostRuntime.start(reservation, createSessionListener(), localDeviceLabel, PORT)) {
+            setStatus("Sharing Area sedang disiapkan. Tunggu sebentar.")
+        }
     }
 
     private fun broadcastSharingEvent(event: String, deviceName: String) {
@@ -8386,6 +8349,33 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         attachedOutgoingTransferObserver = observer
         outgoingTransferRuntime.attach(observer)
+    }
+
+    private fun attachHostRuntimeObserver() {
+        val observer = object : EShareHostRuntime.Observer {
+            override fun onHostStarted() {
+                if (sharingSessionStartedAt == 0L) sharingSessionStartedAt = System.currentTimeMillis()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && receiving) {
+                        setStatus("Sharing Area dibuat. Menunggu perangkat bergabung.")
+                        showSharingAreaPage()
+                    }
+                }
+            }
+
+            override fun onHostFailed(message: String) {
+                startingReceive = false
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        stopReceiveQrAnimation()
+                        showDashboard()
+                        setStatus(message)
+                    }
+                }
+            }
+        }
+        attachedHostRuntimeObserver = observer
+        hostRuntime.attach(observer)
     }
 
     private fun createSessionListener(expectedJoinGeneration: Long? = null): SharingSession.Listener {
@@ -8724,21 +8714,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         startingReceive = false
         val hostName = localDeviceLabel.ifBlank { "Host" }
         broadcastSharingEvent("HOST_EXIT", hostName)
-        hostSessions.toList().forEach { peer ->
-            try { peer.disconnect() } catch (e: Exception) {
-                Log.w("eShare-Session", "Gagal menutup koneksi anggota", e)
-            }
-        }
-        hostSessions.clear()
+        hostRuntime.stop()
         sharingSession = null
         sharingSessionStartedAt = 0L
-        synchronized(receiveServerLock) {
-            receiving = false
-            try { serverSocket?.close() } catch (_: Exception) {}
-            serverSocket = null
-            try { hotspotReservation?.close() } catch (_: Exception) {}
-            hotspotReservation = null
-        }
         inviteCardExpanded = false
         currentInvitePayload = ""
         expireHistoryFileAccess()
