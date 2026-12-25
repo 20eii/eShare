@@ -72,8 +72,19 @@ internal class EShareOutgoingSendControl {
         val activeSession = session
         activeWorker?.interrupt()
         if (activeSource != null) {
-            Thread({ closeSource(activeSource) }, "eShare-Cancel-Source")
-                .apply { isDaemon = true }.start()
+            try {
+                Thread({ closeSource(activeSource) }, "eShare-Cancel-Source")
+                    .apply { isDaemon = true }
+                    .start()
+            } catch (error: RuntimeException) {
+                // Still disconnect below: closing the session is the fallback
+                // that unblocks the worker if the source-close helper cannot start.
+                EShareDiagnosticLog.record(
+                    "send-cancel",
+                    "Unable to start source-close helper; falling back to session disconnect",
+                    error
+                )
+            }
         }
         runCatching { activeSession?.disconnect() }
         return activeSession
