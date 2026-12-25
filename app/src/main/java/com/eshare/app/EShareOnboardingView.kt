@@ -161,6 +161,10 @@ class EShareOnboardingView(
     private fun finishStored() {
         activity.getSharedPreferences("eshare_onboarding", Context.MODE_PRIVATE)
             .edit().putBoolean("completed", true).apply()
+        // The guide explains just-in-time permissions; avoid replacing onboarding
+        // with the legacy all-at-once setup screen on the next launch.
+        activity.getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE)
+            .edit().putBoolean("initial_setup_requested", true).apply()
     }
 
     private fun finishGuide() {
