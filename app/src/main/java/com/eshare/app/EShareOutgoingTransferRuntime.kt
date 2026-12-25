@@ -34,6 +34,7 @@ internal class EShareOutgoingTransferRuntime(
     private var observerRef = WeakReference<Observer>(null)
     @Volatile private var activeWorker: Thread? = null
     @Volatile private var activeBatch = false
+    @Volatile private var lastFailedResult: Result? = null
 
     data class Request(
         val session: SharingSession,
@@ -70,6 +71,9 @@ internal class EShareOutgoingTransferRuntime(
         synchronized(observerLock) { observerRef = WeakReference(observer) }
         notifyObserver { it.onSendingChanged(activeBatch) }
         if (activeBatch) notifyObserver { it.onOutgoingItemsChanged() }
+        lastFailedResult?.let { failed ->
+            notifyObserver { it.onOutgoingFinished(failed) }
+        }
     }
 
     fun detach(observer: Observer?) {
@@ -82,6 +86,7 @@ internal class EShareOutgoingTransferRuntime(
     fun start(request: Request): Boolean {
         if (activeBatch || request.uris.isEmpty() || !request.session.isConnected()) return false
         val cancellation = AtomicBoolean(false)
+        lastFailedResult = null
         control.begin(request.session, cancellation)
         activeBatch = true
         notifyObserver { it.onSendingChanged(true) }
@@ -227,7 +232,9 @@ internal class EShareOutgoingTransferRuntime(
                 request.batchId
             )
         } finally {
-            persistHistory()
+            runCatching { persistHistory() }.onFailure { error ->
+                EShareDiagnosticLog.record("history", "Outgoing history persistence failed; transfer lifecycle continues", error)
+            }
             control.finish(cancellation)
             activeWorker = null
             activeBatch = false
@@ -236,6 +243,7 @@ internal class EShareOutgoingTransferRuntime(
                 request.uris, request.targetPeerId,
                 if (request.directSession) request.session else null, request.batchId
             )
+            if (!completed.success) lastFailedResult = completed
             notifyObserver { it.onSendingChanged(false) }
             notifyObserver { it.onOutgoingItemsChanged() }
             notifyObserver { it.onOutgoingStatus(completed.message) }
