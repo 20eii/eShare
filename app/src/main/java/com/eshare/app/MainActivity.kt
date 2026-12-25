@@ -2386,15 +2386,44 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             )
             layoutParams = LinearLayout.LayoutParams(eshareDp(if (compact) 28 else 52), eshareDp(if (compact) 28 else 52))
         }
+        val fileExtension = item.name.substringAfterLast('.', "").lowercase(Locale.US)
+        val normalizedMime = item.mime.substringBefore(';').trim().lowercase(Locale.US)
+        val isImage = normalizedMime.startsWith("image/") ||
+            fileExtension in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "tif", "tiff", "avif")
+        val isVideo = normalizedMime.startsWith("video/") ||
+            fileExtension in setOf("mp4", "mkv", "mov", "3gp", "webm", "avi", "m4v", "mpeg", "mpg")
+        val isVisualMedia = isImage || isVideo
+        val fileIconRes = when {
+            isImage -> R.drawable.eshare_ic_image
+            isVideo -> R.drawable.eshare_ic_video
+            normalizedMime.startsWith("audio/") ||
+                fileExtension in setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "aiff") ->
+                R.drawable.eshare_ic_audio
+            normalizedMime == "application/pdf" || fileExtension == "pdf" ->
+                R.drawable.eshare_ic_file_paper
+            normalizedMime.contains("zip") || normalizedMime.contains("rar") ||
+                normalizedMime.contains("7z") || normalizedMime.contains("tar") ||
+                fileExtension in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "cab", "arj") ->
+                R.drawable.eshare_ic_archive
+            normalizedMime.startsWith("text/") ||
+                normalizedMime.contains("word") || normalizedMime.contains("excel") ||
+                normalizedMime.contains("powerpoint") ||
+                fileExtension in setOf("txt", "md", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "csv") ->
+                R.drawable.eshare_ic_file_paper
+            else -> R.drawable.eshare_ic_file
+        }
+        val previewSize = if (compact) 20 else 30
         val filePreview = ImageView(this).apply {
-            setImageResource(R.drawable.eshare_ic_file)
+            setImageResource(fileIconRes)
             setColorFilter(accentSoft)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            layoutParams = LinearLayout.LayoutParams(-1, -1)
-            contentDescription = "Pratinjau ${item.name}"
+            scaleType = if (isVisualMedia) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                if (isVisualMedia) -1 else eshareDp(previewSize),
+                if (isVisualMedia) -1 else eshareDp(previewSize)
+            )
+            contentDescription = "Ikon ${eshareFileKindLabel(item.name)}: ${item.name}"
         }
         iconBox.addView(filePreview)
-        val isVisualMedia = item.mime.startsWith("image/") || item.mime.startsWith("video/")
         if (isVisualMedia && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             item.uri?.let { previewUri ->
                 Thread {
@@ -2407,9 +2436,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     }
                 }.start()
             }
-        } else if (!isVisualMedia) {
+        } else if (!compact) {
             iconBox.addView(eshareUiLabel(eshareFileKindLabel(item.name), 6.5f, accentSoft, true).apply {
                 gravity = Gravity.CENTER
+                maxLines = 1
             })
         }
         topRow.addView(iconBox)
