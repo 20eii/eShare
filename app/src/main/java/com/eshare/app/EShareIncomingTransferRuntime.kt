@@ -162,11 +162,6 @@ internal class EShareIncomingTransferRuntime(
                 name = safeName,
                 size = size,
                 mime = mime,
-                onProgress = { percent, speed ->
-                    item.progress = percent
-                    item.speed = speed
-                    notifyObserver { it.onIncomingProgress(item, percent, speed, 0L, size) }
-                },
                 onTransferStatus = { percent, received, total, speed ->
                     item.progress = percent
                     item.speed = speed
