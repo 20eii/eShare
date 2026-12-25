@@ -176,8 +176,6 @@ class MainActivity : ComponentActivity() {
     @Volatile private var activeSendWorkerThread: Thread? = null
     @Volatile private var activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
-    // Serializes name-check + MediaStore insert across concurrent peer sessions.
-    private val receiveNameLock = Any()
     private val incomingFileWriter by lazy(LazyThreadSafetyMode.NONE) {
         EShareIncomingFileWriter(applicationContext, pendingReceiveRecovery)
     }
@@ -8684,13 +8682,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         size: Long,
         mime: String,
         onProgress: ((Int, Double) -> Unit)? = null
-    ): Pair<Uri, String> = incomingFileWriter.receive(
-        input, name, size, mime, onProgress
-    ) { percent, received, total, speed ->
-        setProgress(
-            percent,
-            "Menerima $name • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(total)}\\nTulis & terima: ${eshareFormatSpeed(speed)}"
-        )
+    ): Pair<Uri, String> {
+        val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
+        return incomingFileWriter.receive(input, safeName, size, mime, onProgress) { percent, received, total, speed ->
+            setProgress(
+                percent,
+                "Menerima $safeName • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(total)}\\nTulis & terima: ${eshareFormatSpeed(speed)}"
+            )
+        }
     }
 
     private fun stopReceive(showStatus: Boolean) {
