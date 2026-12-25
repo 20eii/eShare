@@ -8365,6 +8365,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             override fun onOutgoingFinished(result: EShareOutgoingTransferRuntime.Result) {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!result.success && !outgoingTransferRuntime.acknowledgeFailureResult(result)) {
+                        return@runOnUiThread
+                    }
                     pendingSendBatchId = result.nextBatchId
                     retrySendTargetPeerId = result.targetPeerId
                     retrySendDirectSession = result.directSession
@@ -8379,7 +8382,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         retrySendDirectSession = null
                     }
                     sending = connectionAttemptActive
-                    if (!result.success) outgoingTransferRuntime.acknowledgeFailureResult(result)
                 }
             }
         }
