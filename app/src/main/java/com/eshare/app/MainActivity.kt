@@ -4266,7 +4266,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         root.addView(sendSelectionFooter)
 
-        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+        if (
+            applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            getSharedPreferences("eshare_diagnostics", Context.MODE_PRIVATE)
+                .getBoolean("show_fm_inset_overlay", false)
+        ) {
             fmInsetDebugView = TextView(this).apply {
                 text = "DIAG INSET  menunggu WindowInsets..."
                 setTextColor(Color.parseColor("#FFD166"))
