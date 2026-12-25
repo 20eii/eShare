@@ -1807,15 +1807,15 @@ class MainActivity : ComponentActivity() {
     private fun showInvitePage() {
         val root = pageRoot().apply { tag = "eshare-invite-page" }
         root.addView(pageHeader("Invite") { showProfileTab() })
-        root.addView(eshareLabel("Ajak teman berbagi file melalui eShare.", 12f, Color.parseColor("#93A89E")))
+        root.addView(eshareLabel("Bagikan eShare dan ajak teman bergabung ke Sharing Area.", 12f, Color.parseColor("#93A89E")))
         root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(34)))
         root.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_send); setColorFilter(Color.parseColor("#10D98A")); contentDescription = "Bagikan undangan"; scaleType = ImageView.ScaleType.CENTER_INSIDE; layoutParams = LinearLayout.LayoutParams(eshareDp(64), eshareDp(64)).apply { gravity = Gravity.CENTER } })
         root.addView(eshareLabel(
-            if (currentInvitePayload.isBlank()) "Buat Sharing Area terlebih dahulu" else "Bagikan undangan eShare",
+            if (currentInvitePayload.isBlank()) "Bagikan eShare ke teman" else "Bagikan undangan eShare",
             16f, Color.WHITE, true
         ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
         root.addView(eshareLabel(
-            if (currentInvitePayload.isBlank()) "Kode undangan muncul setelah Sharing Area dibuat." else "Pilih cara untuk mengirim undangan.",
+            if (currentInvitePayload.isBlank()) "Kirim tautan website atau file APK eShare. QR Code selalu siap dipindai." else "Pilih cara untuk mengirim tautan dan kode undangan Sharing Area.",
             11.5f, Color.parseColor("#93A89E")
         ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
         root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(18)))
