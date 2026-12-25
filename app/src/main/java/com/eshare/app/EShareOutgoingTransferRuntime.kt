@@ -82,6 +82,17 @@ internal class EShareOutgoingTransferRuntime(
         }
     }
 
+    /**
+     * A failed result is retained until an Activity has applied it to its UI.
+     * This prevents replay after rotation while preserving recovery if the
+     * previous Activity was destroyed before its UI callback could run.
+     */
+    fun acknowledgeFailureResult(result: Result) {
+        synchronized(observerLock) {
+            if (lastFailedResult == result) lastFailedResult = null
+        }
+    }
+
     @Synchronized
     fun start(request: Request): Boolean {
         if (activeBatch || request.uris.isEmpty() || !request.session.isConnected()) return false
