@@ -120,21 +120,23 @@ internal class ESharePendingSendQueue(context: Context) {
         val unavailableCount: Int
     )
 
-    internal fun restoreUrisAtomically(
-        saved: List<String>,
-        canRead: (String) -> Boolean
-    ): UriRestoreSelection {
-        val available = saved.filter { raw -> runCatching { canRead(raw) }.getOrDefault(false) }
-        val unavailableCount = saved.size - available.size
-        // Never turn a multi-file retry into a silent partial send.
-        return if (unavailableCount == 0) {
-            UriRestoreSelection(available, 0)
-        } else {
-            UriRestoreSelection(emptyList(), unavailableCount)
+    internal companion object {
+        internal fun restoreUrisAtomically(
+            saved: List<String>,
+            canRead: (String) -> Boolean
+        ): UriRestoreSelection {
+            val available = saved.filter { raw ->
+                runCatching { canRead(raw) }.getOrDefault(false)
+            }
+            val unavailableCount = saved.size - available.size
+            // Never turn a multi-file retry into a silent partial send.
+            return if (unavailableCount == 0) {
+                UriRestoreSelection(available, 0)
+            } else {
+                UriRestoreSelection(emptyList(), unavailableCount)
+            }
         }
-    }
 
-    private companion object {
         const val PREFERENCES_NAME = "eshare_pending_send"
         const val KEY_ORDERED_URIS = "uris_ordered"
         const val KEY_LEGACY_URIS = "uris"
