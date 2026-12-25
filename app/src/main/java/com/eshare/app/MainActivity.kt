@@ -375,6 +375,33 @@ class MainActivity : ComponentActivity() {
             continueInitialFilePermissionSetup()
         }
 
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) {
+                Log.i("eShare-Permission", "Notification permission denied; transfers remain available.")
+            }
+        }
+
+    // Minta izin hanya setelah pengguna memulai aktivitas Sharing Area/transfer.
+    // Penolakan tidak pernah memblokir hotspot, kirim, atau terima file.
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val preferences = getSharedPreferences("eshare_permissions", Context.MODE_PRIVATE)
+        if (preferences.getBoolean("notification_permission_prompted", false)) return
+        preferences.edit().putBoolean("notification_permission_prompted", true).apply()
+
+        try {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } catch (error: IllegalStateException) {
+            Log.w("eShare-Permission", "Unable to request notification permission now.", error)
+        }
+    }
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             if (result.values.all { it }) {
@@ -8003,6 +8030,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         setStatus(preparationMessage)
         receiveWaitText?.text = preparationMessage
         hostRuntime.requestHotspot(retry)
+        requestNotificationPermissionIfNeeded()
     }
 
     private fun updateReceiveQr(ssid: String, pass: String, securityType: Int, attempt: Int) {
@@ -8969,6 +8997,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         runOnUiThread {
                             showSharingAreaPage()
                             setStatus("Berhasil bergabung ke Sharing Area. Kedua HP bisa saling kirim dan menerima.")
+                            requestNotificationPermissionIfNeeded()
                         }
                         connectionAttemptActive = false
                         sending = false
@@ -9127,6 +9156,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             selectedUris.addAll(urisToSend)
             setProgress(0, "")
             setStatus("Pengiriman belum dapat dimulai. Periksa koneksi Sharing Area lalu coba lagi.")
+        } else {
+            requestNotificationPermissionIfNeeded()
         }
     }
 
