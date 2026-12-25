@@ -260,13 +260,19 @@ class MainActivity : ComponentActivity() {
             pendingManagerSendReturn = false
             return
         }
+        if (restored.unavailableCount > 0) {
+            // Never expose only the readable subset of a saved multi-file batch.
+            // Keep the persisted record intact so the user can re-share the complete selection.
+            startupPendingSendUnavailableCount = restored.unavailableCount
+            startupArchiveCleanupNotice = true
+            pendingManagerSendReturn = false
+            return
+        }
         selectedUris.addAll(restored.uris)
         pendingManagerSendReturn = restored.uris.isNotEmpty()
         // Migrasi antrean lama dari StringSet dapat mengubah urutan; buang batch ID
         // lama agar dedupe tidak menganggap file pada indeks berbeda sebagai duplikat.
-        if (restored.uris.size != restored.savedCount ||
-            (restored.usedLegacyOrder && restored.savedCount > 0)
-        ) {
+        if (restored.usedLegacyOrder && restored.savedCount > 0) {
             resetPendingSendBatchId()
             startupArchiveCleanupNotice = true
             persistPendingSendQueue()
@@ -431,6 +437,7 @@ class MainActivity : ComponentActivity() {
     // Menandai pilihan File Manager yang menunggu Sharing Area dibuat/dimasuki.
     private var pendingManagerSendReturn = false
     private var startupArchiveCleanupNotice = false
+    private var startupPendingSendUnavailableCount = 0
 
     private fun startSendFileSelection() {
         // File boleh dipilih sebelum peer tersedia. finishSendFileSelection()
@@ -647,7 +654,13 @@ class MainActivity : ComponentActivity() {
         sending = outgoingTransferRuntime.isSending || connectionAttemptActive
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
         if (startupArchiveCleanupNotice) {
-            setStatus("Antrean lama diperbarui. Jika file dari aplikasi lain tidak bisa dipulihkan, bagikan ulang file tersebut.")
+            setStatus(
+                if (startupPendingSendUnavailableCount > 0) {
+                    "${startupPendingSendUnavailableCount} file dari antrean sebelumnya tidak lagi bisa diakses. Tidak ada file yang dikirim sebagian; bagikan ulang seluruh pilihan file."
+                } else {
+                    "Antrean lama diperbarui. Jika file dari aplikasi lain tidak bisa dipulihkan, bagikan ulang file tersebut."
+                }
+            )
             startupArchiveCleanupNotice = false
         }
         handleIncomingFileIntent(intent)
@@ -687,14 +700,28 @@ class MainActivity : ComponentActivity() {
                     // Minta izin persisten bila penyedia membagikan URI dengan
                     // flag persistable. Jika tidak, antrean hanya dapat dipulihkan
                     // selama izin sementara Android masih berlaku.
-                    if (incoming.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+                    val hasReadGrant =
+                        incoming.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+                    val hasPersistableGrant =
+                        incoming.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0
+                    if (hasReadGrant && hasPersistableGrant) {
                         incomingUris.filter { it.scheme == "content" }.forEach { uri ->
                             runCatching {
                                 contentResolver.takePersistableUriPermission(
                                     uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 )
+                            }.onFailure { error ->
+                                EShareDiagnosticLog.record(
+                                    "send-queue",
+                                    "Unable to persist incoming URI read grant: " + error.message
+                                )
                             }
                         }
+                    } else if (!hasReadGrant) {
+                        EShareDiagnosticLog.record(
+                            "send-queue",
+                            "Incoming share did not include a read permission flag; recovery depends on the provider's temporary grant."
+                        )
                     }
                     selectedUris.clear()
                     selectedUris.addAll(incomingUris)
