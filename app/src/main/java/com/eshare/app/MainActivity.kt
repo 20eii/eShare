@@ -171,10 +171,11 @@ class MainActivity : ComponentActivity() {
     // Serializes server startup publication against receive-session teardown.
     private val receiveServerLock = Any()
     @Volatile private var sharingSession: SharingSession? = null
-    @Volatile private var activeSendSession: SharingSession? = null
-    @Volatile private var activeSendInputStream: java.io.InputStream? = null
-    @Volatile private var activeSendWorkerThread: Thread? = null
-    @Volatile private var activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? = null
+    private val outgoingSendControl = EShareOutgoingSendControl()
+    private val activeSendSession: SharingSession? get() = outgoingSendControl.session
+    private val activeSendInputStream: java.io.InputStream? get() = outgoingSendControl.sourceStream
+    private val activeSendWorkerThread: Thread? get() = outgoingSendControl.workerThread
+    private val activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? get() = outgoingSendControl.cancellation
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     private val incomingFileWriter by lazy(LazyThreadSafetyMode.NONE) {
         EShareIncomingFileWriter(applicationContext, pendingReceiveRecovery)
@@ -9092,17 +9093,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun requestActiveSendCancellation() {
         // Per-transfer token tidak pernah di-reset; provider open yang terlambat
         // tetap mengetahui bahwa operasi asalnya sudah dibatalkan.
-        activeSendCancellation?.set(true)
         sendCancelled = true
-        val activeSession = activeSendSession
-        val sourceStream = activeSendInputStream
-        activeSendWorkerThread?.interrupt()
-        if (sourceStream != null) {
-            Thread({ runCatching { sourceStream.close() } }, "eShare-Cancel-Source")
-                .apply { isDaemon = true }.start()
-        }
+        val activeSession = outgoingSendControl.cancel()
         if (activeSession === sharingSession) sharingSession = null
-        runCatching { activeSession?.disconnect() }
     }
 
     private fun cancelActiveSend() {
@@ -9191,13 +9184,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         autoSendAfterInitialJoin = false
         sendCancelled = false
         val transferCancellation = java.util.concurrent.atomic.AtomicBoolean(false)
-        activeSendCancellation = transferCancellation
+        outgoingSendControl.begin(session, transferCancellation)
         sending = true
-        activeSendSession = session
         setProgress(0, "Menyalin ${urisToSend.size} file...")
         showSharingAreaPage()
         Thread {
-            activeSendWorkerThread = Thread.currentThread()
+            outgoingSendControl.attachWorker(Thread.currentThread())
             var sendItems: List<EShareReceivedFile> = emptyList()
             try {
                 if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
@@ -9231,10 +9223,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     SharingSession.OutgoingFile(info.name, info.mime, info.size) { output ->
                         val stream = outgoingSourceOpener.open(uri, info.name, transferCancellation)
                         // Publish the active source so Cancel can close a blocked read.
-                        activeSendInputStream = stream
-                        if (transferCancellation.get()) {
-                            if (activeSendInputStream === stream) activeSendInputStream = null
-                            runCatching { stream.close() }
+                        if (!outgoingSendControl.attachSource(stream)) {
                             throw IOException("Pengiriman dibatalkan.")
                         }
                         try {
@@ -9269,7 +9258,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 )
                             }
                         } finally {
-                            if (activeSendInputStream === stream) activeSendInputStream = null
+                            outgoingSendControl.detachSource(stream)
                             runCatching { stream.close() }
                         }
                     }
@@ -9322,14 +9311,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     setStatus("Pengiriman tidak terkonfirmasi: ${e.message}. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
                 }
             } finally {
-                activeSendInputStream?.let { source ->
-                    if (activeSendInputStream === source) activeSendInputStream = null
-                    runCatching { source.close() }
-                }
+                outgoingSendControl.finish(transferCancellation)
                 sending = connectionAttemptActive
-                activeSendSession = null
-                activeSendWorkerThread = null
-                if (activeSendCancellation === transferCancellation) activeSendCancellation = null
                 sendCancelled = false
                 runOnUiThread {
                     if (::progressContainer.isInitialized) progressContainer.visibility = View.GONE
