@@ -4181,8 +4181,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             tag = "eshare-manager-category-chips-scroll"
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            isHorizontalFadingEdgeEnabled = true
-            setFadingEdgeLength(eshareDp(16))
+            isHorizontalFadingEdgeEnabled = false
             clipChildren = false
             clipToPadding = false
             setPadding(eshareDp(2), eshareDp(2), eshareDp(22), eshareDp(2))
@@ -5282,9 +5281,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     ).apply {
                         layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                     })
-                    hiddenHeader.addView(eshareUiLabel(
-                        if (managerHiddenExpanded) "⌃" else "⌄", 15f, muted, true
-                    ))
+                    hiddenHeader.addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.eshare_ic_chevron_right)
+                        setColorFilter(muted)
+                        rotation = if (managerHiddenExpanded) 270f else 90f
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20))
+                        contentDescription = if (managerHiddenExpanded) "Ciutkan file tersembunyi" else "Tampilkan file tersembunyi"
+                    })
                     appendRenderItem("hidden-header", true) { hiddenHeader }
                     if (managerHiddenExpanded) {
                         hiddenEntries.forEachIndexed { hiddenIndex, file ->
@@ -5508,9 +5512,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     hiddenHeader.addView(eshareUiLabel("TERSEMBUNYI (${hiddenEntries.size})", 10f, muted, true).apply {
                         layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                     })
-                    hiddenHeader.addView(eshareUiLabel(
-                        if (managerHiddenExpanded) "⌃" else "⌄", 15f, muted, true
-                    ))
+                    hiddenHeader.addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.eshare_ic_chevron_right)
+                        setColorFilter(muted)
+                        rotation = if (managerHiddenExpanded) 270f else 90f
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20))
+                        contentDescription = if (managerHiddenExpanded) "Ciutkan file tersembunyi" else "Tampilkan file tersembunyi"
+                    })
                     appendRenderItem("hidden-grid-header", true) { hiddenHeader }
                     if (managerHiddenExpanded) {
                         hiddenEntries.forEachIndexed { hiddenIndex, file ->
