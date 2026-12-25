@@ -4393,12 +4393,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         panel.addView(eshareUiLabel("Rincian penyimpanan internal", 15f, Color.WHITE, true).apply {
                             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(4) }
                         })
-                        panel.addView(eshareUiLabel(
-                            "Ukuran aplikasi dihitung dari file APK terpasang, tidak termasuk data dan cache.",
-                            10f, Color.parseColor("#9FB3A7"), false
-                        ).apply {
-                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(12) }
-                        })
                         lateinit var categoryDialog: AlertDialog
                         categoryRows.chunked(2).forEach { rowItems ->
                             val gridRow = LinearLayout(this@MainActivity).apply {
