@@ -8002,94 +8002,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             "Menyiapkan ulang hotspot lokal (${retry + 1}/3)..."
         setStatus(preparationMessage)
         receiveWaitText?.text = preparationMessage
-        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        try {
-            wifiManager.startLocalOnlyHotspot(
-                object : WifiManager.LocalOnlyHotspotCallback() {
-                    override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
-                        startingReceive = false
-                        val ssid: String?
-                        val pass: String?
-                        val securityType: Int
-                        if (Build.VERSION.SDK_INT >= 30) {
-                            val config = reservation.softApConfiguration
-                            ssid = config.ssid
-                            pass = config.passphrase
-                            securityType = config.securityType
-                        } else {
-                            @Suppress("DEPRECATION")
-                            val config = reservation.wifiConfiguration
-                            ssid = config?.SSID?.trim('"')
-                            pass = config?.preSharedKey?.trim('"')
-                            securityType = -1
-                        }
-                        if (ssid.isNullOrBlank() || (pass.isNullOrBlank() && securityType != 0)) {
-                            setStatus("Hotspot aktif, tetapi detail undangan tidak dapat dibaca. Coba buat area lagi.")
-                            try { reservation.close() } catch (_: Exception) {}
-                            return
-                        }
-                        localDeviceLabel = localDeviceIdentity()
-                        startServer(reservation)
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            updateReceiveQr(ssid, pass ?: "", securityType, attempt = 0)
-                        }, 600)
-                    }
-
-                    override fun onStopped() {
-                        startingReceive = false
-                        // A system-stopped SoftAP invalidates the invite and its TCP listener.
-                        // Reuse the normal teardown path so peers, socket and QR state cannot linger.
-                        if (receiving || currentInvitePayload.isNotEmpty()) {
-                            stopReceive(showStatus = false)
-                        }
-                        setStatus("Hotspot lokal berhenti. Buat Sharing Area baru untuk menerima file lagi.")
-                    }
-
-                    override fun onFailed(reason: Int) {
-                        Log.e("eShare-WiFi", "LocalOnlyHotspot failed reason=$reason, " +
-                            "lifecycle=${lifecycle.currentState}, callbackActive=${networkCallback != null}, " +
-                            "socketActive=${senderSocket?.isConnected == true && senderSocket?.isClosed == false}")
-                        hostRuntime.clearReservation()
-                        if (reason == WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE &&
-                            retry < 2 && startingReceive) {
-                            setStatus("Radio Wi-Fi masih berpindah dari mode pengirim. " +
-                                "Mencoba menyalakan hotspot lagi otomatis...")
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                if (startingReceive && hotspotReservation == null && !receiving) {
-                                    startReceiveInternal(retry + 1)
-                                }
-                            }, 2000)
-                        } else {
-                            startingReceive = false
-                            val reasonText = when (reason) {
-                                WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE ->
-                                    "Mode Wi-Fi masih dipakai mode lain."
-                                WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL ->
-                                    "Tidak ada kanal Wi-Fi yang tersedia."
-                                WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED ->
-                                    "Hotspot dibatasi oleh kebijakan perangkat."
-                                else -> "Terjadi kesalahan sistem Wi-Fi."
-                            }
-                            val failureMessage = "Gagal menyalakan hotspot lokal (kode $reason): $reasonText " +
-                                "Tutup hotspot/tethering atau Wi-Fi Direct lain jika memang aktif, " +
-                                "lalu coba lagi."
-                            runOnUiThread {
-                                stopReceiveQrAnimation()
-                                showDashboard()
-                                setStatus(failureMessage)
-                            }
-                        }
-                    }
-                },
-                Handler(Looper.getMainLooper())
-            )
-        } catch (e: SecurityException) {
-            startingReceive = false
-            setStatus("Izin kurang buat hotspot lokal: ${e.message}")
-        } catch (e: Exception) {
-            startingReceive = false
-            setStatus("Gagal mulai terima: ${e.message}")
-        }
+        hostRuntime.requestHotspot(retry)
     }
 
     private fun updateReceiveQr(ssid: String, pass: String, securityType: Int, attempt: Int) {
@@ -8378,6 +8291,58 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         stopReceiveQrAnimation()
                         showDashboard()
                         setStatus(message)
+                    }
+                }
+            }
+
+            override fun onHotspotReady(ssid: String, password: String, securityType: Int) {
+                startingReceive = false
+                localDeviceLabel = localDeviceIdentity()
+                val reservation = hostRuntime.hotspotReservation ?: return
+                startServer(reservation)
+                Handler(Looper.getMainLooper()).postDelayed({
+                    updateReceiveQr(ssid, password, securityType, attempt = 0)
+                }, 600)
+            }
+
+            override fun onHotspotStopped() {
+                startingReceive = false
+                if (receiving || currentInvitePayload.isNotEmpty()) stopReceive(showStatus = false)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        stopReceiveQrAnimation()
+                        showDashboard()
+                        setStatus("Hotspot lokal berhenti. Buat Sharing Area baru untuk menerima file lagi.")
+                    }
+                }
+            }
+
+            override fun onHotspotFailed(reason: Int, retry: Int) {
+                Log.e("eShare-WiFi", "LocalOnlyHotspot failed reason=$reason, " +
+                    "lifecycle=${lifecycle.currentState}, callbackActive=${networkCallback != null}, " +
+                    "socketActive=${senderSocket?.isConnected == true && senderSocket?.isClosed == false}")
+                if (reason == WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE &&
+                    retry < 2 && startingReceive) {
+                    setStatus("Radio Wi-Fi masih berpindah dari mode pengirim. Mencoba menyalakan hotspot lagi otomatis...")
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        if (startingReceive && hotspotReservation == null && !receiving) {
+                            hostRuntime.requestHotspot(retry + 1)
+                        }
+                    }, 2000)
+                } else {
+                    startingReceive = false
+                    val reasonText = when (reason) {
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> "Mode Wi-Fi masih dipakai mode lain."
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "Tidak ada kanal Wi-Fi yang tersedia."
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> "Hotspot dibatasi oleh kebijakan perangkat."
+                        else -> "Terjadi kesalahan sistem Wi-Fi."
+                    }
+                    val failureMessage = "Gagal menyalakan hotspot lokal (kode $reason): $reasonText " +
+                        "Tutup hotspot/tethering atau Wi-Fi Direct lain jika memang aktif, lalu coba lagi."
+                    runOnUiThread {
+                        stopReceiveQrAnimation()
+                        showDashboard()
+                        setStatus(failureMessage)
                     }
                 }
             }
