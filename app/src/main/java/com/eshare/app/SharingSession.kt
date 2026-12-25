@@ -566,22 +566,29 @@ internal class SharingSession private constructor(
             deviceName: String = "Android"
         ): SharingSession {
             val peer = Socket()
-            network.bindSocket(peer)
-            peer.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-            val session = SharingSession(peer, listener)
-            session.start(deviceName)
-            val completed = try {
-                session.handshakeLatch.await(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                session.disconnect()
-                throw IOException("Handshake Sharing Area dibatalkan.", e)
+            try {
+                network.bindSocket(peer)
+                peer.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+                val session = SharingSession(peer, listener)
+                session.start(deviceName)
+                val completed = try {
+                    session.handshakeLatch.await(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    session.disconnect()
+                    throw IOException("Handshake Sharing Area dibatalkan.", e)
+                }
+                if (!completed || !session.isConnected()) {
+                    session.disconnect()
+                    throw IOException("Host tidak menyelesaikan handshake Sharing Area dalam batas waktu.")
+                }
+                return session
+            } catch (e: Throwable) {
+                // Binding, connect, or session startup may fail before ownership
+                // is transferred to a SharingSession. Always release the raw socket.
+                runCatching { peer.close() }
+                throw e
             }
-            if (!completed || !session.isConnected()) {
-                session.disconnect()
-                throw IOException("Host tidak menyelesaikan handshake Sharing Area dalam batas waktu.")
-            }
-            return session
         }
 
         private const val CONNECT_TIMEOUT_MS = 15_000
