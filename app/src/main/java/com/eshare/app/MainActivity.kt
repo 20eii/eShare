@@ -142,6 +142,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // File Manager memakai bobot semi-bold agar label lebih tegas,
+    // tanpa mengubah angka monospace atau ikon berbasis ImageView.
+    private fun applyFileManagerTypography(view: View) {
+        if (view is TextView && view.tag != "eshare_mono") {
+            val style = view.typeface?.style ?: Typeface.NORMAL
+            view.typeface = Typeface.create(plusJakartaTypeface, 600, false)
+            if (style == Typeface.ITALIC) {
+                view.typeface = Typeface.create(view.typeface, Typeface.ITALIC)
+            }
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                applyFileManagerTypography(view.getChildAt(index))
+            }
+        }
+    }
+
     private fun replaceScreen(root: View, animate: Boolean = true) {
         if (!::screenHost.isInitialized) return
         screenHost.animate().cancel()
@@ -5656,6 +5673,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         renderList()
         applyAppTypography(root)
+        applyFileManagerTypography(root)
         if (managerSearchVisible && managerSearchQuery.isBlank()) {
             searchInput.requestFocus()
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
