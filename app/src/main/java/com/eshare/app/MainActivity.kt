@@ -409,14 +409,18 @@ class MainActivity : ComponentActivity() {
     private var currentInvitePayload: String = ""
     private var inviteCardExpanded: Boolean = false
 
+    private fun localDeviceDisplayName(): String {
+        val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim().ifBlank { "Android" }
+        return listOf(manufacturer, model).filter { it.isNotBlank() }.distinct().joinToString(" ").ifBlank { "Perangkat Android" }
+    }
+
     private fun localDeviceIdentity(): String {
         val prefs = getSharedPreferences("eshare_device_identity", Context.MODE_PRIVATE)
         val installId = prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also {
             prefs.edit().putString("install_id", it).apply()
         }
-        val manufacturer = Build.MANUFACTURER.orEmpty().trim().replaceFirstChar { it.uppercase(Locale.getDefault()) }
-        val model = Build.MODEL.orEmpty().trim().ifBlank { "Android" }
-        val hardwareName = listOf(manufacturer, model).filter { it.isNotBlank() }.distinct().joinToString(" ")
+        val hardwareName = localDeviceDisplayName()
         return "$hardwareName · ${installId.take(4).uppercase(Locale.US)}".take(80)
     }
 
@@ -1363,7 +1367,7 @@ class MainActivity : ComponentActivity() {
                 memberStrip.addView(chip)
             }
             addMemberChip(
-                "HP Saya",
+                localDeviceDisplayName(),
                 if (isSharingAreaHost()) "Host" else "Anggota",
                 Color.parseColor("#064A34"),
                 false
@@ -1491,7 +1495,7 @@ class MainActivity : ComponentActivity() {
         })
         val deviceInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         deviceInfo.addView(TextView(this).apply {
-            text = "HP Saya"
+            text = localDeviceDisplayName()
             setTextSize(13f)
             setTextColor(Color.parseColor("#EEF7F2"))
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
@@ -1644,7 +1648,7 @@ class MainActivity : ComponentActivity() {
         identity.addView(avatar)
         val identityText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         identityText.addView(TextView(this).apply {
-            text = "HP Saya"
+            text = localDeviceDisplayName()
             textSize = 14f
             setTextColor(Color.WHITE)
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
