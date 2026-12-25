@@ -1,6 +1,8 @@
 package com.eshare.app
 
 import android.app.Application
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -35,6 +37,42 @@ internal class EShareApplication : Application() {
             hostSessions = sessionRegistry.hostSessions
         )
     }
+    private val foregroundTasks = ConcurrentHashMap<String, String>()
+
+    /**
+     * A task key is independently owned by its runtime, so concurrent host,
+     * send and receive work cannot stop the foreground service prematurely.
+     */
+    @Synchronized
+    fun setForegroundTask(key: String, message: String) {
+        foregroundTasks[key] = message
+        refreshForegroundService()
+    }
+
+    @Synchronized
+    fun clearForegroundTask(key: String) {
+        foregroundTasks.remove(key)
+        refreshForegroundService()
+    }
+
+    private fun refreshForegroundService() {
+        val intent = Intent(this, EShareForegroundService::class.java)
+        if (foregroundTasks.isEmpty()) {
+            intent.action = EShareForegroundService.ACTION_STOP
+            runCatching { startService(intent) }.onFailure {
+                EShareDiagnosticLog.record("foreground-service", "Unable to stop foreground service", it)
+            }
+        } else {
+            intent.putExtra(
+                EShareForegroundService.EXTRA_MESSAGE,
+                foregroundTasks.values.lastOrNull() ?: "Menjaga koneksi dan transfer tetap aktif"
+            )
+            runCatching { ContextCompat.startForegroundService(this, intent) }.onFailure {
+                EShareDiagnosticLog.record("foreground-service", "Unable to start foreground service", it)
+            }
+        }
+    }
+
 }
 
 /**
