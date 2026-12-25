@@ -3,10 +3,10 @@
 **Berbagi file antarperangkat Android melalui koneksi lokal.** eShare dibuat agar proses kirim dan terima file terasa praktis, dengan alur Sharing Area, QR koneksi, dan File Manager dalam satu aplikasi.
 
 <p align="center">
-  <a href="https://20eii.github.io/eShare-588/"><strong>Website Resmi</strong></a> ·
-  <a href="https://20eii.github.io/eShare-588/#updates"><strong>Update & Download</strong></a> ·
-  <a href="https://20eii.github.io/eShare-588/#privacy"><strong>Privacy Policy</strong></a> ·
-  <a href="https://github.com/20eii/eShare-588/releases"><strong>GitHub Releases</strong></a>
+  <a href="https://20eii.github.io/eShare/"><strong>Website Resmi</strong></a> ·
+  <a href="https://20eii.github.io/eShare/#updates"><strong>Update & Download</strong></a> ·
+  <a href="https://20eii.github.io/eShare/#privacy"><strong>Privacy Policy</strong></a> ·
+  <a href="https://github.com/20eii/eShare/releases"><strong>GitHub Releases</strong></a>
 </p>
 
 ## Tentang eShare
@@ -29,13 +29,13 @@ eShare adalah aplikasi Android native berbasis Kotlin untuk transfer file melalu
 
 Unduh aplikasi hanya dari kanal resmi:
 
-1. Buka [GitHub Releases](https://github.com/20eii/eShare-588/releases/latest).
+1. Buka [GitHub Releases](https://github.com/20eii/eShare/releases/latest).
 2. Baca catatan versi dan perubahan.
 3. Unduh file APK yang tersedia pada bagian **Assets**.
 4. Buka APK di perangkat Android dan ikuti konfirmasi sistem untuk memasang atau memperbarui aplikasi.
 
 Website eShare menampilkan rilis terbaru secara otomatis dari GitHub Releases:
-**https://20eii.github.io/eShare-588/#updates**
+**https://20eii.github.io/eShare/#updates**
 
 ### Menerbitkan rilis baru
 
@@ -49,7 +49,7 @@ Workflow Android CI menyiapkan APK dan akan membuat GitHub Release saat tag vers
 
 Jika signing belum dikonfigurasi, workflow hanya menyediakan artifact unsigned untuk pengujian; artifact tersebut tidak dipublikasikan sebagai update release.
 
-Pastikan APK berasal dari repositori `20eii/eShare-588`. Android dapat meminta izin instalasi dari sumber yang dipilih. Jangan memasang APK dari sumber yang tidak dikenal.
+Pastikan APK berasal dari repositori `20eii/eShare`. Android dapat meminta izin instalasi dari sumber yang dipilih. Jangan memasang APK dari sumber yang tidak dikenal.
 
 ## Cara menggunakan
 
@@ -92,7 +92,7 @@ Izin dapat dikelola kembali melalui pengaturan Android. Beberapa fitur tidak aka
 - Jika mengirim log diagnostik, periksa kontennya terlebih dahulu sebelum membagikannya.
 - Pemindaian kode dapat menggunakan Google Play services. Aplikasi eksternal yang dipilih untuk berbagi tunduk pada kebijakan penyedia masing-masing.
 
-Baca [Privacy Policy](https://20eii.github.io/eShare-588/#privacy) untuk penjelasan lebih lengkap.
+Baca [Privacy Policy](https://20eii.github.io/eShare/#privacy) untuk penjelasan lebih lengkap.
 
 ## Build dari source
 
@@ -127,15 +127,15 @@ Website statis berada di `index.html` pada root repository. Untuk menerbitkannya
 
 Alamat website yang digunakan aplikasi:
 
-- Website: https://20eii.github.io/eShare-588/
-- Update: https://20eii.github.io/eShare-588/#updates
-- Privacy Policy: https://20eii.github.io/eShare-588/#privacy
+- Website: https://20eii.github.io/eShare/
+- Update: https://20eii.github.io/eShare/#updates
+- Privacy Policy: https://20eii.github.io/eShare/#privacy
 
 Website membaca rilis terbaru melalui GitHub Releases API. Jika belum ada rilis publik atau API sedang tidak tersedia, tombol update tetap mengarah ke halaman Releases.
 
 ## Kontribusi dan laporan masalah
 
-Laporkan bug, usulan fitur, atau masalah keamanan melalui [GitHub Issues](https://github.com/20eii/eShare-588/issues). Sertakan versi aplikasi, versi Android, tipe perangkat, dan langkah untuk mereproduksi masalah. Jangan sertakan password Wi-Fi, QR undangan aktif, atau data pribadi.
+Laporkan bug, usulan fitur, atau masalah keamanan melalui [GitHub Issues](https://github.com/20eii/eShare/issues). Sertakan versi aplikasi, versi Android, tipe perangkat, dan langkah untuk mereproduksi masalah. Jangan sertakan password Wi-Fi, QR undangan aktif, atau data pribadi.
 
 ## Lisensi
 
