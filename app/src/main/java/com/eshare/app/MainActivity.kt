@@ -7975,7 +7975,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 object : WifiManager.LocalOnlyHotspotCallback() {
                     override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
                         startingReceive = false
-                        hotspotReservation = reservation
+                        synchronized(receiveServerLock) { hotspotReservation = reservation }
                         val ssid: String?
                         val pass: String?
                         val securityType: Int
@@ -7994,7 +7994,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         if (ssid.isNullOrBlank() || (pass.isNullOrBlank() && securityType != 0)) {
                             setStatus("Hotspot aktif, tetapi detail undangan tidak dapat dibaca. Coba buat area lagi.")
                             try { reservation.close() } catch (_: Exception) {}
-                            hotspotReservation = null
+                            synchronized(receiveServerLock) { hotspotReservation = null }
                             return
                         }
                         localDeviceLabel = localDeviceIdentity()
@@ -8006,7 +8006,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
                     override fun onStopped() {
                         startingReceive = false
-                        hotspotReservation = null
+                        synchronized(receiveServerLock) { hotspotReservation = null }
                         // A system-stopped SoftAP invalidates the invite and its TCP listener.
                         // Reuse the normal teardown path so peers, socket and QR state cannot linger.
                         if (receiving || currentInvitePayload.isNotEmpty()) {
