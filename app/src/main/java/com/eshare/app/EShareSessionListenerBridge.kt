@@ -112,6 +112,7 @@ internal class EShareSessionListenerBridge(
     }
 
     override fun onHostAcceptFailed(cause: Throwable) {
+        application?.hostRuntime?.handleAcceptLoopFailure(cause)
         current.get()?.onHostAcceptFailed(cause)
     }
 
