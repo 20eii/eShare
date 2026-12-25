@@ -152,6 +152,8 @@ internal class EShareIncomingTransferRuntime(
             senderName = senderName,
             recipientName = recipientName
         )
+        val foregroundTaskKey = "incoming:${item.id}"
+        (appContext as? EShareApplication)?.setForegroundTask(foregroundTaskKey, "Menerima ${safeName}...")
         synchronized(receivedFiles) { receivedFiles.add(item) }
         persistHistory()
         notifyObserver { it.onIncomingStarted(item) }
@@ -188,6 +190,8 @@ internal class EShareIncomingTransferRuntime(
             persistHistory()
             notifyObserver { it.onIncomingChanged(item) }
             throw error
+        } finally {
+            (appContext as? EShareApplication)?.clearForegroundTask(foregroundTaskKey)
         }
     }
 
