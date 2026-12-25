@@ -55,23 +55,24 @@ internal class EShareHostRuntime(
         Thread({
             var created: ServerSocket? = null
             try {
-                created = ServerSocket(port)
+                val listeningServer = ServerSocket(port)
+                created = listeningServer
                 val accepted = synchronized(lock) {
                     if (generation != token || reservation !== hotspot || !starting) false
                     else {
-                        server = created
+                        server = listeningServer
                         starting = false
                         hosting = true
                         true
                     }
                 }
                 if (!accepted) {
-                    runCatching { created.close() }
+                    runCatching { listeningServer.close() }
                     return@Thread
                 }
                 EShareDiagnosticLog.record("host", "Application-owned Sharing Area server started")
                 notifyObserver { it.onHostStarted() }
-                SharingSession.host(created, listener, deviceName)
+                SharingSession.host(listeningServer, listener, deviceName)
             } catch (error: Exception) {
                 val shouldNotify = synchronized(lock) {
                     if (generation != token) false else {
