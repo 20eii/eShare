@@ -98,7 +98,7 @@ internal class EShareOutgoingTransferRuntime(
         return true
     }
 
-    fun cancel(): SharingSession? = control.cancel()
+    fun cancel(): SharingSession? = control.cancel() as? SharingSession
 
     private fun runBatch(request: Request, cancellation: AtomicBoolean) {
         var items: List<EShareReceivedFile> = emptyList()
