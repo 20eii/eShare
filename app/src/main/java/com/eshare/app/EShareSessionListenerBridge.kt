@@ -11,7 +11,10 @@ import java.lang.ref.WeakReference
  * The current Activity listener is weakly attached and can be replaced after
  * Activity recreation without making a socket session retain the old screen.
  */
-internal class EShareSessionListenerBridge : SharingSession.Listener {
+internal class EShareSessionListenerBridge(
+    private val incomingFileHandler: ((String, String, Long, DataInputStream) -> Unit)? = null,
+    private val incomingFileFromHandler: ((SharingSession, String, String, Long, DataInputStream) -> Unit)? = null
+) : SharingSession.Listener {
     @Volatile
     private var current = WeakReference<SharingSession.Listener>(null)
 
@@ -32,6 +35,11 @@ internal class EShareSessionListenerBridge : SharingSession.Listener {
     }
 
     override fun onIncomingFile(name: String, mime: String, size: Long, input: DataInputStream) {
+        val handler = incomingFileHandler
+        if (handler != null) {
+            handler(name, mime, size, input)
+            return
+        }
         val target = current.get()
         if (target != null) {
             target.onIncomingFile(name, mime, size, input)
@@ -48,6 +56,11 @@ internal class EShareSessionListenerBridge : SharingSession.Listener {
         size: Long,
         input: DataInputStream
     ) {
+        val handler = incomingFileFromHandler
+        if (handler != null) {
+            handler(session, name, mime, size, input)
+            return
+        }
         val target = current.get()
         if (target != null) {
             target.onIncomingFileFrom(session, name, mime, size, input)
