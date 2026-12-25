@@ -58,9 +58,11 @@ internal class EShareHostRuntime(
             ++generation
         }
         val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        var callbackReservation: WifiManager.LocalOnlyHotspotReservation? = null
         try {
             wifiManager.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
                 override fun onStarted(value: WifiManager.LocalOnlyHotspotReservation) {
+                    callbackReservation = value
                     val accepted = synchronized(lock) {
                         if (generation != token || !starting) false
                         else {
@@ -99,7 +101,7 @@ internal class EShareHostRuntime(
                 override fun onStopped() {
                     var stoppedServer: ServerSocket? = null
                     val wasActive = synchronized(lock) {
-                        if (reservation !== value) false
+                        if (reservation !== callbackReservation) false
                         else {
                             reservation = null
                             starting = false
