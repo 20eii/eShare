@@ -360,6 +360,8 @@ class MainActivity : ComponentActivity() {
     private var managerContextSheetVisible: Boolean = false
     // Keep one File Manager selection sheet alive at a time.
     private var activeManagerSelectionDialog: android.app.Dialog? = null
+    // Aksi kembali khusus untuk halaman preview mandiri (foto, video, dan HTML).
+    private var standalonePreviewBackAction: (() -> Unit)? = null
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
     private var managerVisibleEntries: List<File> = emptyList()
     // Simpan instance halaman File Manager saat berpindah ke halaman lain.
@@ -772,6 +774,8 @@ class MainActivity : ComponentActivity() {
                     scannerPageOpen = false
                     autoSendAfterInitialJoin = false
                     showDashboard()
+                } else if (standalonePreviewBackAction != null) {
+                    standalonePreviewBackAction?.invoke()
                 } else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -6222,7 +6226,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun buildPreviewActions(file: File, onDeleted: () -> Unit): LinearLayout {
+    private fun buildPreviewActions(file: File, onDeleted: () -> Unit, onClose: (() -> Unit)? = null): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(eshareDp(14), eshareDp(12), eshareDp(14), eshareDp(8))
@@ -6250,12 +6254,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan file"))
             } catch (error: Exception) { setStatus("Gagal membagikan file: ${error.message}") }
         }
-        action("Buka dengan", Color.WHITE) {
-            try {
-                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan"))
-            } catch (error: Exception) { setStatus("Tidak ada aplikasi yang bisa membuka file ini: ${error.message}") }
+        if (onClose != null) {
+            action("Tutup", Color.WHITE, onClose)
+        } else {
+            action("Buka dengan", Color.WHITE) {
+                try {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan"))
+                } catch (error: Exception) { setStatus("Tidak ada aplikasi yang bisa membuka file ini: ${error.message}") }
+            }
         }
         action("Hapus", Color.parseColor("#FF8F8F")) {
             AlertDialog.Builder(this).setTitle("Hapus file?").setMessage("File \"${file.name}\" akan dihapus dari perangkat.")
@@ -6268,6 +6276,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Format gambar tidak didukung")
             var sample = 1
             while (bounds.outWidth / sample > 1800 || bounds.outHeight / sample > 1800) sample *= 2
             val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
@@ -6279,10 +6288,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 setImageBitmap(bitmap)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
-                setBackgroundColor(Color.parseColor("#050907"))
-                layoutParams = FrameLayout.LayoutParams(-1, -1).apply {
-                    setMargins(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(1))
-                }
+                setBackgroundColor(Color.BLACK)
+                layoutParams = FrameLayout.LayoutParams(-1, -1)
             }
             val zoomDetector = android.view.ScaleGestureDetector(
                 this,
@@ -6297,50 +6304,42 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             )
             image.setOnTouchListener { _, event ->
                 zoomDetector.onTouchEvent(event)
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP && zoomScale < 1.02f) {
+                if (event.actionMasked == MotionEvent.ACTION_UP && zoomScale < 1.02f) {
                     zoomScale = 1f
                     image.scaleX = 1f
                     image.scaleY = 1f
                 }
                 true
             }
-            val frame = FrameLayout(this).apply {
-                setPadding(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(1))
-                background = eshareRounded(Color.parseColor("#07110C"), 20, Color.parseColor("#6610D98A"))
-                clipToOutline = true
-                addView(image)
+            val previousSystemUiVisibility = window.decorView.systemUiVisibility
+            var closed = false
+            fun closePreview() {
+                if (closed) return
+                closed = true
+                standalonePreviewBackAction = null
+                image.setImageDrawable(null)
+                if (!bitmap.isRecycled) bitmap.recycle()
+                window.decorView.systemUiVisibility = previousSystemUiVisibility
+                showFileManager()
             }
-            var previewDialogRef: AlertDialog? = null
+            val frame = FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(image, FrameLayout.LayoutParams(-1, -1))
+            }
             val previewRoot = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, 0, 0, 0)
-                background = eshareRounded(Color.BLACK, 0)
-                layoutParams = ViewGroup.LayoutParams(-1, -1)
+                setBackgroundColor(Color.BLACK)
+                tag = "eshare-media-preview"
             }
             previewRoot.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
-            previewRoot.addView(buildPreviewActions(file) {
-                previewDialogRef?.dismiss()
+            previewRoot.addView(buildPreviewActions(file, {
+                closePreview()
                 setStatus("File dihapus.")
-                if (::screenHost.isInitialized && screenHost.getChildAt(0)?.tag == "eshare-file-manager") showFileManager()
-            })
-            val dialog = AlertDialog.Builder(this).setView(previewRoot).create()
-            previewDialogRef = dialog
-            val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
-            val previousNavVisibility = bottomNav?.visibility
-            val previousSystemUiVisibility = window.decorView.systemUiVisibility
-            bottomNav?.visibility = View.GONE
-            dialog.setOnDismissListener {
-                image.setImageDrawable(null)
-                bitmap.recycle()
-                window.decorView.systemUiVisibility = previousSystemUiVisibility
-                if (bottomNav != null && previousNavVisibility != null) bottomNav.visibility = previousNavVisibility
-            }
-            dialog.setCanceledOnTouchOutside(true)
-            dialog.show()
-            dialog.window?.setBackgroundDrawableResource(android.R.color.black)
-            dialog.window?.setDimAmount(0f)
-            dialog.window?.setLayout(-1, -1)
-            dialog.window?.decorView?.systemUiVisibility = (
+            }, ::closePreview))
+            standalonePreviewBackAction = ::closePreview
+            replaceScreen(previewRoot, animate = false)
+            window.decorView.systemUiVisibility = (
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
                 View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -6359,19 +6358,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
                 return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
             }
-
             val video = VideoView(this)
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                this, "$packageName.fileprovider", file
-            )
-            val frame = FrameLayout(this).apply {
-                setPadding(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(1))
-                background = eshareRounded(Color.parseColor("#050907"), 20, Color.parseColor("#6610D98A"))
-                clipToOutline = true
-            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             video.setVideoURI(uri)
-            frame.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-
+            val frame = FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            }
             val controlBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -6382,13 +6375,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 isClickable = true
                 isFocusable = true
-                layoutParams = FrameLayout.LayoutParams(
-                    -1, -2, Gravity.BOTTOM
-                ).apply {
+                layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
                     setMargins(eshareDp(10), 0, eshareDp(10), eshareDp(10))
                 }
             }
-            val playPause = ImageView(this).apply { setImageResource(android.R.drawable.ic_media_pause); setColorFilter(Color.parseColor("#5FE3B8")); scaleType = ImageView.ScaleType.CENTER_INSIDE; layoutParams = LinearLayout.LayoutParams(eshareDp(34), eshareDp(34)); contentDescription = "Putar atau jeda"; setOnClickListener { if (video.isPlaying) video.pause() else video.start(); setImageResource(if (video.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play) } }
+            val playPause = ImageView(this).apply {
+                setImageResource(android.R.drawable.ic_media_pause)
+                setColorFilter(Color.parseColor("#5FE3B8"))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = LinearLayout.LayoutParams(eshareDp(34), eshareDp(34))
+                contentDescription = "Putar atau jeda"
+                setOnClickListener {
+                    if (video.isPlaying) video.pause() else video.start()
+                    setImageResource(if (video.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+                }
+            }
             val seek = SeekBar(this).apply {
                 max = 1000
                 progressTintList = ColorStateList.valueOf(Color.parseColor("#1ED39A"))
@@ -6419,19 +6420,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
             val previousOrientation = requestedOrientation
+            val previousSystemUiVisibility = window.decorView.systemUiVisibility
             var landscapeFullscreen = false
-            controlBar.addView(playPause)
-            controlBar.addView(seek)
-            controlBar.addView(time)
-            controlBar.addView(fullscreen)
-            frame.addView(controlBar)
-
+            var videoPrepared = false
+            var closed = false
             val handler = Handler(Looper.getMainLooper())
             val hideControls = Runnable { controlBar.visibility = View.GONE }
-            var videoPrepared = false
             val updateProgress = object : Runnable {
                 override fun run() {
-                    if (!videoPrepared) return
+                    if (closed || !videoPrepared) return
                     val duration = video.duration.coerceAtLeast(0)
                     val position = video.currentPosition.coerceAtLeast(0)
                     if (!seek.isPressed && duration > 0) {
@@ -6446,21 +6443,35 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 handler.removeCallbacks(hideControls)
                 handler.postDelayed(hideControls, 3000L)
                 handler.removeCallbacks(updateProgress)
-                handler.post(updateProgress)
+                if (videoPrepared) handler.post(updateProgress)
             }
+            fun closePreview() {
+                if (closed) return
+                closed = true
+                standalonePreviewBackAction = null
+                handler.removeCallbacks(hideControls)
+                handler.removeCallbacks(updateProgress)
+                runCatching { video.stopPlayback() }
+                requestedOrientation = previousOrientation
+                window.decorView.systemUiVisibility = previousSystemUiVisibility
+                showFileManager()
+            }
+            controlBar.addView(playPause)
+            controlBar.addView(seek)
+            controlBar.addView(time)
+            controlBar.addView(fullscreen)
+            frame.addView(controlBar)
             fullscreen.setOnClickListener {
                 landscapeFullscreen = !landscapeFullscreen
                 requestedOrientation = if (landscapeFullscreen) {
                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                } else {
-                    previousOrientation
-                }
+                } else previousOrientation
                 fullscreen.contentDescription = if (landscapeFullscreen) "Kembali ke mode portrait" else "Putar dalam layar penuh landscape"
                 revealControls()
             }
             frame.setOnClickListener { revealControls() }
             video.setOnClickListener { revealControls() }
-            controlBar.setOnClickListener { /* keep taps inside the control surface */ }
+            controlBar.setOnClickListener { /* Pertahankan sentuhan di area kontrol. */ }
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -6468,9 +6479,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         time.text = "${formatTime((duration.toLong() * progress / 1000L).toInt())} / ${formatTime(duration)}"
                     }
                 }
-                override fun onStartTrackingTouch(bar: SeekBar?) {
-                    handler.removeCallbacks(hideControls)
-                }
+                override fun onStartTrackingTouch(bar: SeekBar?) { handler.removeCallbacks(hideControls) }
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     val duration = video.duration.coerceAtLeast(0)
                     if (videoPrepared && duration > 0) {
@@ -6481,40 +6490,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     revealControls()
                 }
             })
-
-            var previewDialogRef: AlertDialog? = null
             val previewRoot = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, 0, 0, 0)
-                background = eshareRounded(Color.BLACK, 0)
-                layoutParams = ViewGroup.LayoutParams(-1, -1)
+                setBackgroundColor(Color.BLACK)
+                tag = "eshare-media-preview"
             }
             previewRoot.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
-            previewRoot.addView(buildPreviewActions(file) {
-                previewDialogRef?.dismiss()
+            previewRoot.addView(buildPreviewActions(file, {
+                closePreview()
                 setStatus("File dihapus.")
-                if (::screenHost.isInitialized && screenHost.getChildAt(0)?.tag == "eshare-file-manager") showFileManager()
-            })
-            val dialog = AlertDialog.Builder(this).setView(previewRoot).create()
-            previewDialogRef = dialog
-            val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
-            val previousNavVisibility = bottomNav?.visibility
-            val previousSystemUiVisibility = window.decorView.systemUiVisibility
-            bottomNav?.visibility = View.GONE
-            dialog.setOnDismissListener {
-                handler.removeCallbacks(hideControls)
-                handler.removeCallbacks(updateProgress)
-                video.stopPlayback()
-                requestedOrientation = previousOrientation
-                window.decorView.systemUiVisibility = previousSystemUiVisibility
-                if (bottomNav != null && previousNavVisibility != null) bottomNav.visibility = previousNavVisibility
-            }
-            dialog.setCanceledOnTouchOutside(true)
-            dialog.show()
-            dialog.window?.setBackgroundDrawableResource(android.R.color.black)
-            dialog.window?.setDimAmount(0f)
-            dialog.window?.setLayout(-1, -1)
-            dialog.window?.decorView?.systemUiVisibility = (
+            }, ::closePreview))
+            standalonePreviewBackAction = ::closePreview
+            replaceScreen(previewRoot, animate = false)
+            window.decorView.systemUiVisibility = (
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
                 View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -6523,6 +6512,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             )
             video.setOnPreparedListener { player ->
+                if (closed) return@setOnPreparedListener
                 player.isLooping = false
                 videoPrepared = true
                 seek.max = 1000
@@ -6538,6 +6528,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 revealControls()
             }
         } catch (e: Exception) {
+            standalonePreviewBackAction = null
             setStatus("Gagal memutar video: ${e.message}")
         }
     }
@@ -7532,7 +7523,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }
         if (file.extension.equals("html", true) || file.extension.equals("htm", true)) {
-            tool("Preview", android.R.drawable.ic_menu_view) { showHtmlPreview(file, editor.text.toString()) }
+            tool("Preview", android.R.drawable.ic_menu_view) {
+                val previewHtml = editor.text.toString()
+                dialog.dismiss()
+                showHtmlPreview(file, previewHtml)
+            }
         }
 
         toolbarScroll.addView(toolbar)
@@ -7646,14 +7641,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }    }
 
     private fun showHtmlPreview(file: File, html: String) {
-        val baseUrl = file.parentFile?.toURI()?.toString() ?: "about:blank"
+        val parent = file.parentFile ?: filesDir
+        val baseUrl = Uri.fromFile(parent).toString().trimEnd('/') + "/"
+        val previousSystemUiVisibility = window.decorView.systemUiVisibility
+        var closed = false
         val web = android.webkit.WebView(this).apply {
             setBackgroundColor(Color.WHITE)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
             settings.allowContentAccess = false
-            settings.allowFileAccessFromFileURLs = false
+            // File HTML lokal perlu membaca CSS, gambar, dan skrip relatif dari folder yang sama.
+            // Akses universal tetap dimatikan agar halaman lokal tidak dapat membaca origin lain.
+            settings.allowFileAccessFromFileURLs = true
             settings.allowUniversalAccessFromFileURLs = false
             settings.loadsImagesAutomatically = true
             settings.javaScriptCanOpenWindowsAutomatically = false
@@ -7661,20 +7661,53 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             webViewClient = android.webkit.WebViewClient()
-            loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
+            webChromeClient = android.webkit.WebChromeClient()
+            loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", Uri.fromFile(file).toString())
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Preview • ${file.name}")
-            .setView(web)
-            .setPositiveButton("Tutup", null)
-            .create()
-        dialog.setOnDismissListener { web.stopLoading(); web.destroy() }
-        dialog.show()
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.96f).toInt(),
-            (resources.displayMetrics.heightPixels * 0.88f).toInt()
-        )
+        fun closePreview() {
+            if (closed) return
+            closed = true
+            standalonePreviewBackAction = null
+            web.stopLoading()
+            web.loadUrl("about:blank")
+            web.destroy()
+            window.decorView.systemUiVisibility = previousSystemUiVisibility
+            showFileManager()
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(eshareDp(14), eshareDp(10), eshareDp(14), 0)
+            setBackgroundColor(Color.parseColor("#0A120F"))
+            tag = "eshare-html-preview"
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(48))
+        }
+        header.addView(eshareUiLabel("Preview • ${file.name}", 13f, Color.WHITE, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        header.addView(ImageView(this).apply {
+            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            setColorFilter(Color.parseColor("#DCEAE1"))
+            contentDescription = "Tutup preview"
+            isClickable = true
+            isFocusable = true
+            setPadding(eshareDp(10), eshareDp(8), eshareDp(4), eshareDp(8))
+            setOnClickListener { closePreview() }
+            layoutParams = LinearLayout.LayoutParams(eshareDp(42), eshareDp(42))
+        })
+        root.addView(header)
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        standalonePreviewBackAction = ::closePreview
+        replaceScreen(root, animate = false)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
     }
 
     private fun installManagerApk(file: File) {
