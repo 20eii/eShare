@@ -1767,6 +1767,7 @@ class MainActivity : ComponentActivity() {
         root.addView(eshareLabel("Izin diminta sesuai fitur, bukan semuanya sekaligus.", 12f, Color.parseColor("#93A89E")))
         val items = listOf(
             "Perangkat Wi-Fi terdekat" to "Untuk menemukan dan bergabung ke Sharing Area lokal.",
+            "Bluetooth" to "Untuk mengaktifkan Bluetooth saat membagikan kode undangan ke perangkat sekitar.",
             "Akses Semua File" to "Untuk memilih, melihat, dan mengelola file melalui File Manager eShare.",
             "Notifikasi (opsional)" to "Untuk melihat progres, kecepatan, dan perkiraan waktu transfer.",
             "Instal aplikasi" to "Hanya diminta saat kamu memilih memasang file APK."
