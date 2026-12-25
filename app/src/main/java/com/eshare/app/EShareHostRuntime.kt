@@ -57,6 +57,7 @@ internal class EShareHostRuntime(
             starting = true
             ++generation
         }
+        (appContext as? EShareApplication)?.setForegroundTask("host", "Menyiapkan Sharing Area...")
         val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         var callbackReservation: WifiManager.LocalOnlyHotspotReservation? = null
         try {
@@ -113,6 +114,7 @@ internal class EShareHostRuntime(
                         }
                     }
                     if (wasActive) {
+                        (appContext as? EShareApplication)?.clearForegroundTask("host")
                         runCatching { stoppedServer?.close() }
                         sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
                         sessions.hostSessions.clear()
@@ -129,14 +131,19 @@ internal class EShareHostRuntime(
                             true
                         }
                     }
-                    if (wasCurrent) notifyObserver { it.onHotspotFailed(reason, retry) }
+                    if (wasCurrent) {
+                        (appContext as? EShareApplication)?.clearForegroundTask("host")
+                        notifyObserver { it.onHotspotFailed(reason, retry) }
+                    }
                 }
             }, Handler(Looper.getMainLooper()))
         } catch (error: SecurityException) {
             synchronized(lock) { if (generation == token) starting = false }
+            (appContext as? EShareApplication)?.clearForegroundTask("host")
             notifyObserver { it.onHostFailed("Izin kurang buat hotspot lokal: ${error.message}") }
         } catch (error: Exception) {
             synchronized(lock) { if (generation == token) starting = false }
+            (appContext as? EShareApplication)?.clearForegroundTask("host")
             notifyObserver { it.onHostFailed("Gagal mulai terima: ${error.message}") }
         }
     }
@@ -189,8 +196,9 @@ internal class EShareHostRuntime(
                 runCatching { hotspot.close() }
                 Log.e("eShare-Host", "Failed to start application-owned host server", error)
                 EShareDiagnosticLog.record("host", "Application-owned host server failed", error)
-                if (shouldNotify) notifyObserver {
-                    it.onHostFailed("Gagal menjalankan server Sharing Area: ${error.message}")
+                if (shouldNotify) {
+                    (appContext as? EShareApplication)?.clearForegroundTask("host")
+                    notifyObserver { it.onHostFailed("Gagal menjalankan server Sharing Area: ${error.message}") }
                 }
             }
         }, "eShare-Host-Runtime").apply { isDaemon = true; start() }
@@ -214,12 +222,14 @@ internal class EShareHostRuntime(
         sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
         sessions.hostSessions.clear()
         runCatching { oldReservation?.close() }
+        (appContext as? EShareApplication)?.clearForegroundTask("host")
         EShareDiagnosticLog.record("host", "Application-owned Sharing Area stopped")
     }
 
     fun clearReservation() {
         val old = synchronized(lock) { reservation.also { reservation = null } }
         runCatching { old?.close() }
+        (appContext as? EShareApplication)?.clearForegroundTask("host")
     }
 
     private inline fun notifyObserver(block: (Observer) -> Unit) {
