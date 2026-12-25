@@ -980,12 +980,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun continueInitialFilePermissionSetup() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) {
+            showDashboard()
+            return
+        }
 
         AlertDialog.Builder(this)
             .setTitle("Izin pengelola file")
             .setMessage("Agar File Manager eShare dapat menampilkan dan mengelola file serta folder di perangkat, aktifkan izin Izinkan akses untuk mengelola semua file pada halaman Pengaturan berikutnya.")
-            .setNegativeButton("Nanti", null)
+            .setNegativeButton("Nanti") { _, _ -> showDashboard() }
             .setPositiveButton("Buka Pengaturan") { _, _ ->
                 try {
                     startActivity(
@@ -997,6 +1000,7 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) {
                     startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                 }
+                showDashboard()
             }
             .show()
     }
