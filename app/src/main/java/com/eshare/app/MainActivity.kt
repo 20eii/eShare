@@ -393,11 +393,11 @@ class MainActivity : ComponentActivity() {
 
         val preferences = getSharedPreferences("eshare_permissions", Context.MODE_PRIVATE)
         if (preferences.getBoolean("notification_permission_prompted", false)) return
-        preferences.edit().putBoolean("notification_permission_prompted", true).apply()
-
         try {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            preferences.edit().putBoolean("notification_permission_prompted", true).apply()
         } catch (error: IllegalStateException) {
+            // A lifecycle timing issue must not consume the user's one-time prompt.
             Log.w("eShare-Permission", "Unable to request notification permission now.", error)
         }
     }
