@@ -9568,14 +9568,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun joinNetworkOnly(ssid: String, pass: String, ip: String) {
         // QR sudah membawa tipe keamanan hotspot. Gunakan satu request saja:
         // fallback berantai membuat Android memunculkan dialog join berulang.
-        val attempts = listOf(when (scannedSecurityType) {
-            0 -> "OPEN"
-            1 -> "WPA2"
-            2 -> "WPA2" // WPA3 transition menerima klien WPA2 maupun WPA3.
-            3 -> "WPA3"
-            4, 5 -> "OWE"
-            else -> "WPA2"
-        })
+        val attempts = EShareWifiJoinPolicy.attemptsFor(scannedSecurityType)
         tryJoin(ssid, pass, ip, attempts, 0)
     }
 
