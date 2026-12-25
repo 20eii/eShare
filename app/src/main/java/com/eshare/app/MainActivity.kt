@@ -174,22 +174,18 @@ class MainActivity : ComponentActivity() {
     private val appRuntime: EShareApplication get() = application as EShareApplication
     private var attachedSessionListener: SharingSession.Listener? = null
     private var attachedIncomingTransferObserver: EShareIncomingTransferRuntime.Observer? = null
+    private var attachedOutgoingTransferObserver: EShareOutgoingTransferRuntime.Observer? = null
     private var sharingSession: SharingSession?
         get() = appRuntime.sessionRegistry.primarySession
         set(value) { appRuntime.sessionRegistry.primarySession = value }
     private val outgoingSendControl: EShareOutgoingSendControl get() = appRuntime.outgoingSendControl
     private val incomingTransferRuntime: EShareIncomingTransferRuntime get() = appRuntime.incomingTransferRuntime
+    private val outgoingTransferRuntime: EShareOutgoingTransferRuntime get() = appRuntime.outgoingTransferRuntime
     private val activeSendSession: SharingSession? get() = outgoingSendControl.session as? SharingSession
     private val activeSendInputStream: java.io.InputStream? get() = outgoingSendControl.sourceStream
     private val activeSendWorkerThread: Thread? get() = outgoingSendControl.workerThread
     private val activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? get() = outgoingSendControl.cancellation
     private val hostSessions: MutableSet<SharingSession> get() = appRuntime.sessionRegistry.hostSessions
-    private val outgoingFileStreamer by lazy(LazyThreadSafetyMode.NONE) {
-        EShareOutgoingFileStreamer()
-    }
-    private val outgoingSourceOpener by lazy(LazyThreadSafetyMode.NONE) {
-        EShareOutgoingSourceOpener(applicationContext)
-    }
     private val outgoingFileMetadataReader by lazy(LazyThreadSafetyMode.NONE) {
         EShareOutgoingFileMetadataReader(applicationContext)
     }
@@ -611,6 +607,8 @@ class MainActivity : ComponentActivity() {
         showDashboard()
         // Reattach the current screen to sessions that outlive Activity recreation.
         createSessionListener()
+        attachOutgoingTransferObserver()
+        sending = outgoingTransferRuntime.isSending || connectionAttemptActive
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
         if (startupArchiveCleanupNotice) {
             setStatus("Antrean lama diperbarui. Jika file dari aplikasi lain tidak bisa dipulihkan, bagikan ulang file tersebut.")
@@ -840,6 +838,8 @@ class MainActivity : ComponentActivity() {
         attachedSessionListener = null
         incomingTransferRuntime.detach(attachedIncomingTransferObserver)
         attachedIncomingTransferObserver = null
+        outgoingTransferRuntime.detach(attachedOutgoingTransferObserver)
+        attachedOutgoingTransferObserver = null
         super.onDestroy()
     }
 
@@ -8330,6 +8330,53 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
+    private fun attachOutgoingTransferObserver() {
+        attachedOutgoingTransferObserver?.let(outgoingTransferRuntime::detach)
+        val observer = object : EShareOutgoingTransferRuntime.Observer {
+            override fun onSendingChanged(sendingNow: Boolean) {
+                sending = sendingNow || connectionAttemptActive
+                if (!sendingNow && ::progressContainer.isInitialized) {
+                    runOnUiThread { progressContainer.visibility = View.GONE }
+                }
+            }
+
+            override fun onOutgoingProgress(item: EShareReceivedFile, percent: Int, message: String) {
+                currentTransferPercent = percent
+                updateTransferTile(item)
+                setProgress(percent, message)
+            }
+
+            override fun onOutgoingItemsChanged() {
+                refreshReceivedFiles()
+            }
+
+            override fun onOutgoingStatus(message: String) {
+                setStatus(message)
+                if (message.startsWith("Penerima sudah menyimpan")) setProgress(100, "")
+                else setProgress(0, "")
+            }
+
+            override fun onOutgoingFinished(result: EShareOutgoingTransferRuntime.Result) {
+                pendingSendBatchId = result.nextBatchId
+                retrySendTargetPeerId = result.targetPeerId
+                retrySendDirectSession = result.directSession
+                if (!result.success) {
+                    synchronized(selectedUris) {
+                        selectedUris.clear()
+                        selectedUris.addAll(result.restoredUris)
+                    }
+                    updateFileText()
+                } else {
+                    retrySendTargetPeerId = null
+                    retrySendDirectSession = null
+                }
+                sending = connectionAttemptActive
+            }
+        }
+        attachedOutgoingTransferObserver = observer
+        outgoingTransferRuntime.attach(observer)
+    }
+
     private fun createSessionListener(expectedJoinGeneration: Long? = null): SharingSession.Listener {
         attachedIncomingTransferObserver?.let(incomingTransferRuntime::detach)
         val transferObserver = object : EShareIncomingTransferRuntime.Observer {
@@ -9006,7 +9053,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Per-transfer token tidak pernah di-reset; provider open yang terlambat
         // tetap mengetahui bahwa operasi asalnya sudah dibatalkan.
         sendCancelled = true
-        val activeSession = outgoingSendControl.cancel()
+        val activeSession = outgoingTransferRuntime.cancel()
         if (activeSession === sharingSession) sharingSession = null
     }
 
@@ -9078,13 +9125,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun doSendOnSession(targetPeerId: String? = null, directSession: SharingSession? = null) {
-        if (sending) return
+        if (sending || outgoingTransferRuntime.isSending) return
         val session = directSession ?: sharingSession
         if (session == null || !session.isConnected()) {
             setStatus("Sharing Area belum terhubung. Scan QR perangkat lain terlebih dahulu.")
             return
         }
-        // Kosongkan antrean UI sebelum mengirim. Reconnect tidak mengulang file lama.
+        // Snapshot antrean sebelum worker mengambil alih. Runtime aplikasi
+        // menjaga worker dan stream tetap hidup saat Activity dibuat ulang.
         val urisToSend = selectedUris.toList()
         if (urisToSend.isEmpty()) return
         val transferTimestamp = System.currentTimeMillis()
@@ -9095,143 +9143,29 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         selectedUris.clear()
         autoSendAfterInitialJoin = false
         sendCancelled = false
-        val transferCancellation = java.util.concurrent.atomic.AtomicBoolean(false)
-        outgoingSendControl.begin(session, transferCancellation)
         sending = true
         setProgress(0, "Menyalin ${urisToSend.size} file...")
         showSharingAreaPage()
-        Thread {
-            outgoingSendControl.attachWorker(Thread.currentThread())
-            var sendItems: List<EShareReceivedFile> = emptyList()
-            try {
-                if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
-                val infos = urisToSend.map { uri ->
-                    if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
-                    outgoingFileMetadataReader.read(uri)
-                }
-                if (infos.any { it.size < 0L }) throw IOException("Ukuran file tidak diketahui. Pilih file lain.")
-                val totalSize = infos.fold(0L) { total, info ->
-                    if (Long.MAX_VALUE - total < info.size) {
-                        throw IOException("Total ukuran file terlalu besar untuk dihitung dengan aman.")
-                    }
-                    total + info.size
-                }
-                sendItems = infos.map { info ->
-                    EShareReceivedFile(
-                        info.name, info.size, info.mime, null, localDeviceLabel,
-                        outgoing = true, id = transferIdCounter.incrementAndGet(),
-                        status = "Mengirim", progress = 0, timestamp = transferTimestamp,
-                        senderName = localDeviceLabel, recipientName = recipientName
-                    )
-                }
-                synchronized(receivedFiles) { receivedFiles.addAll(sendItems) }
-                currentTransferPercent = 0
-                refreshReceivedFiles()
-                var totalSent = 0L
-                var lastSpeedSampleAt = android.os.SystemClock.elapsedRealtime()
-                var lastSpeedSampleBytes = 0L
-                val outgoing = urisToSend.mapIndexed { index, uri ->
-                    val info = infos[index]
-                    SharingSession.OutgoingFile(info.name, info.mime, info.size) { output ->
-                        val stream = outgoingSourceOpener.open(uri, info.name, transferCancellation)
-                        // Publish the active source so Cancel can close a blocked read.
-                        if (!outgoingSendControl.attachSource(stream)) {
-                            throw IOException("Pengiriman dibatalkan.")
-                        }
-                        try {
-                            stream.use { input ->
-                                outgoingFileStreamer.write(
-                                    input = input,
-                                    output = output,
-                                    expectedBytes = info.size,
-                                    displayName = info.name,
-                                    cancelled = transferCancellation,
-                                    onBytesSent = { bytes -> totalSent += bytes },
-                                    onProgress = { fileSent ->
-                                        val now = android.os.SystemClock.elapsedRealtime()
-                                        val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
-                                        val speed = (totalSent - lastSpeedSampleBytes) * 1000.0 / intervalMs
-                                        val percent = if (totalSize > 0L) {
-                                            ((totalSent.toDouble() / totalSize.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-                                        } else 100
-                                        val remaining = (totalSize - totalSent).coerceAtLeast(0L)
-                                        val eta = if (speed > 0.0) (remaining / speed).toLong() else 0L
-                                        val item = sendItems[index]
-                                        item.progress = if (info.size > 0L) {
-                                            ((fileSent.toDouble() / info.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-                                        } else 100
-                                        item.speed = speed
-                                        updateTransferTile(item)
-                                        setProgress(percent,
-                                            "Menyalin ${info.name} • $percent% • ${eshareFormatBytes(totalSent)} / ${eshareFormatBytes(totalSize)}\\nBaca & kirim: ${eshareFormatSpeed(speed)} • Sisa: ${eshareFormatDuration(eta)}")
-                                        lastSpeedSampleAt = now
-                                        lastSpeedSampleBytes = totalSent
-                                    }
-                                )
-                            }
-                        } finally {
-                            outgoingSendControl.detachSource(stream)
-                            runCatching { stream.close() }
-                        }
-                    }
-                }
-                session.sendBatch(outgoing, targetPeerId, localDeviceLabel, recipientName, transferTimestamp, transferBatchId)
-                sendItems.forEach { item ->
-                    item.status = "Selesai"
-                    item.progress = 100
-                    item.speed = 0.0
-                }
-                retrySendTargetPeerId = null
-                retrySendDirectSession = null
-                resetPendingSendBatchId()
-                persistPendingSendQueue()
-                // Hapus ZIP sementara hanya setelah penerima mengirim ACK sukses.
-                urisToSend.filter { uri ->
-                    uri.scheme == "file" && (uri.path ?: "").startsWith(
-                        File(cacheDir, "manager-send").absolutePath + File.separator
-                    )
-                }.forEach { uri -> runCatching { File(uri.path!!).delete() } }
-                setProgress(100, "")
-                EShareDiagnosticLog.record("send", "Sender received success ACK for ${outgoing.size} file(s), bytes=$totalSent")
-                setStatus("Penerima sudah menyimpan ${outgoing.size} file.")
-                refreshReceivedFiles()
-            } catch (e: Exception) {
-                Log.e("eShare-Transfer", "Sender batch failed; sessionConnected=${session.isConnected()} fileCount=${sendItems.size}", e)
-                EShareDiagnosticLog.record("send-failed", "Sender batch failed; sessionConnected=${session.isConnected()} fileCount=${sendItems.size}", e)
-                sendItems.forEach { item ->
-                    if (item.status == "Mengirim") {
-                        // ACK batch hanya memberi hasil keseluruhan. Jika gagal,
-                        // sebagian file mungkin sudah tersimpan di penerima sehingga
-                        // status per-file tidak boleh dipastikan "Gagal".
-                        item.status = if (transferCancellation.get()) "Dibatalkan" else "Perlu dicek"
-                    }
-                    item.speed = 0.0
-                }
-                setProgress(0, "")
-                // Pertahankan antrean dan target agar retry tetap menuju perangkat yang sama.
-                retrySendTargetPeerId = targetPeerId
-                retrySendDirectSession = if (directSession != null) session else null
-                synchronized(selectedUris) {
-                    selectedUris.clear()
-                    selectedUris.addAll(urisToSend)
-                }
-                persistPendingSendQueue()
-                updateFileText()
-                if (transferCancellation.get()) {
-                    setStatus("Pengiriman dibatalkan. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
-                } else {
-                    setStatus("Pengiriman tidak terkonfirmasi: ${e.message}. Sebagian file mungkin sudah tersimpan; periksa riwayat penerima sebelum mengirim ulang. Pilihan file tetap dipertahankan.")
-                }
-            } finally {
-                outgoingSendControl.finish(transferCancellation)
-                sending = connectionAttemptActive
-                sendCancelled = false
-                runOnUiThread {
-                    if (::progressContainer.isInitialized) progressContainer.visibility = View.GONE
-                    refreshReceivedFiles()
-                }
-            }
-        }.start()
+
+        val started = outgoingTransferRuntime.start(
+            EShareOutgoingTransferRuntime.Request(
+                session = session,
+                uris = urisToSend,
+                targetPeerId = targetPeerId,
+                senderName = localDeviceLabel,
+                recipientName = recipientName,
+                transferTimestamp = transferTimestamp,
+                batchId = transferBatchId,
+                directSession = directSession != null
+            )
+        )
+        if (!started) {
+            sending = connectionAttemptActive
+            selectedUris.clear()
+            selectedUris.addAll(urisToSend)
+            setProgress(0, "")
+            setStatus("Pengiriman belum dapat dimulai. Periksa koneksi Sharing Area lalu coba lagi.")
+        }
     }
 
     private fun connectToSharingArea() {
