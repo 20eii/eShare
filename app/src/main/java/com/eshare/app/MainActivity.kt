@@ -6502,7 +6502,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val play = TextView(this).apply { text = "Putar"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#05251A")); setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0); compoundDrawablePadding = eshareDp(8); setPadding(eshareDp(22), eshareDp(11), eshareDp(22), eshareDp(11)); background = eshareRounded(Color.parseColor("#2BD8A6"), 13); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(10) } }
         panel.addView(play)
         val dialog = AlertDialog.Builder(this).setTitle("Pemutar audio")
-            .setView(panel).setNegativeButton("Tutup", null).create()
+            .setView(panel).setNegativeButton("Minimalkan", null)
+            .setPositiveButton("Tutup", null).create()
         var player: MediaPlayer? = null
         val handler = Handler(Looper.getMainLooper())
         val updater = object : Runnable {
@@ -6551,7 +6552,67 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
         })
+        var minimized = false
+        var miniPlayer: LinearLayout? = null
+        fun removeMiniPlayer() {
+            (miniPlayer?.parent as? ViewGroup)?.removeView(miniPlayer)
+            miniPlayer = null
+        }
+        fun minimizePlayer() {
+            if (minimized) return
+            minimized = true
+            dialog.hide()
+            val mini = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(14), eshareDp(9), eshareDp(12), eshareDp(9))
+                background = eshareRounded(Color.parseColor("#10251B"), 24, Color.parseColor("#3A8E6C"))
+                elevation = eshareDp(12).toFloat()
+                isClickable = true
+                isFocusable = true
+            }
+            mini.addView(ImageView(this).apply {
+                setImageResource(android.R.drawable.ic_media_play)
+                setColorFilter(Color.parseColor("#5FE3B8"))
+                layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)).apply { marginEnd = eshareDp(9) }
+            })
+            mini.addView(eshareUiLabel(file.name, 11f, Color.WHITE, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            mini.addView(eshareUiLabel("BUKA", 9f, Color.parseColor("#5FE3B8"), true).apply {
+                setPadding(eshareDp(10), eshareDp(5), eshareDp(4), eshareDp(5))
+            })
+            mini.setOnClickListener {
+                removeMiniPlayer()
+                minimized = false
+                dialog.show()
+                dialog.window?.setLayout(
+                    (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                    WindowManager.LayoutParams.WRAP_CONTENT
+                )
+            }
+            val decor = window.decorView as? ViewGroup
+            if (decor != null) {
+                val params = FrameLayout.LayoutParams(
+                    (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+                    -2,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                ).apply {
+                    bottomMargin = eshareDp(24)
+                    marginStart = eshareDp(12)
+                    marginEnd = eshareDp(12)
+                }
+                decor.addView(mini, params)
+                miniPlayer = mini
+            }
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener { minimizePlayer() }
+        }
         dialog.setOnDismissListener {
+            removeMiniPlayer()
             handler.removeCallbacksAndMessages(null)
             try { player?.stop() } catch (_: Exception) {}
             player?.release()
