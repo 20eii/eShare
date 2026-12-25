@@ -140,6 +140,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun replaceScreen(root: View, animate: Boolean = true) {
+        if (!::screenHost.isInitialized) return
+        screenHost.animate().cancel()
+        screenHost.removeAllViews()
+        applyAppTypography(root)
+        root.alpha = if (animate) 0f else 1f
+        root.translationY = if (animate) eshareDp(8).toFloat() else 0f
+        screenHost.addView(root)
+        if (animate) {
+            root.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(180L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+    }
+
     private lateinit var screenHost: FrameLayout
     private lateinit var statusText: TextView
     private lateinit var progressText: TextView
@@ -482,12 +500,6 @@ class MainActivity : ComponentActivity() {
                 }.show()
             return
         }
-        if (!clearPendingSendQueueSafely()) {
-            setStatus("Antrean lama belum berhasil dibersihkan. Pilihan file sebelumnya tetap dipertahankan.")
-            return
-        }
-        retrySendTargetPeerId = null
-        retrySendDirectSession = null
         selectedManagerFiles.clear()
         managerRangeAnchorIndex = -1
         managerSearchQuery = ""
@@ -518,6 +530,9 @@ class MainActivity : ComponentActivity() {
                 updateFileText()
                 return
             }
+            // Tujuan retry lama hanya diganti setelah antrean baru tersimpan permanen.
+            retrySendTargetPeerId = null
+            retrySendDirectSession = null
             updateFileText()
             if (hasAnyTransferPeer()) {
                 pendingManagerSendReturn = false
@@ -1555,9 +1570,7 @@ class MainActivity : ComponentActivity() {
         // Jaga bottom navigation tetap di atas tombol navigasi Android.
         applyBottomNavigationInsets(nav)
 
-        screenHost.removeAllViews()
-        applyAppTypography(root)
-        screenHost.addView(root)
+        replaceScreen(root)
     }
 
     private fun showProfileTab() {
@@ -1694,9 +1707,7 @@ class MainActivity : ComponentActivity() {
         scroll.addView(content)
         root.addView(scroll)
         addSimpleBottomNav(root, "me")
-        screenHost.removeAllViews()
-        applyAppTypography(root)
-        screenHost.addView(root)
+        replaceScreen(root)
     }
 
     private fun shareDiagnosticLog() {
@@ -2006,9 +2017,7 @@ class MainActivity : ComponentActivity() {
             includeFontPadding = false
         })
         root.addView(cancelReceive)
-        screenHost.removeAllViews()
-        applyAppTypography(root)
-        screenHost.addView(root)
+        replaceScreen(root)
         startReceiveRadarAnimation()
     }
 
@@ -2112,9 +2121,7 @@ class MainActivity : ComponentActivity() {
             autoSendAfterInitialJoin = false
             showDashboard()
         })
-        screenHost.removeAllViews()
-        applyAppTypography(root)
-        screenHost.addView(root)
+        replaceScreen(root)
     }
 
     private fun stopCameraScanner() {
@@ -3352,6 +3359,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
 
         fun exitToParentOrSharing() {
+            val returnToSharing = sendSelectionMode && isSharingAreaActive()
             sendSelectionMode = false
             selectedManagerFiles.clear()
             managerRangeAnchorIndex = -1
@@ -3359,7 +3367,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             managerSearchVisible = false
             managerQuickFilter = null
             managerContextSheetVisible = false
-            showDashboard()
+            if (returnToSharing) showSharingAreaPage() else showDashboard()
         }
 
         var fmStatusInsetPx = 0
@@ -5024,11 +5032,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         disableTransitions(root)
         list.itemAnimator = null
-        screenHost.removeAllViews()
-        applyAppTypography(root)
-        root.alpha = 1f
-        root.translationY = 0f
-        screenHost.addView(root)
+        replaceScreen(root)
         // Minta ulang inset setelah root dan RecyclerView benar-benar terpasang
         // pada window; diagnostik juga membedakan callback belum terpanggil.
         root.post {
