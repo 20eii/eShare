@@ -172,7 +172,7 @@ class MainActivity : ComponentActivity() {
     private val receiveServerLock = Any()
     @Volatile private var sharingSession: SharingSession? = null
     private val outgoingSendControl = EShareOutgoingSendControl()
-    private val activeSendSession: SharingSession? get() = outgoingSendControl.session
+    private val activeSendSession: SharingSession? get() = outgoingSendControl.session as? SharingSession
     private val activeSendInputStream: java.io.InputStream? get() = outgoingSendControl.sourceStream
     private val activeSendWorkerThread: Thread? get() = outgoingSendControl.workerThread
     private val activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? get() = outgoingSendControl.cancellation
