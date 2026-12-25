@@ -882,27 +882,7 @@ class MainActivity : ComponentActivity() {
     private fun requestInitialPermissionsOnce() {
         val prefs = getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE)
         if (prefs.getBoolean("initial_setup_requested", false)) return
-        prefs.edit().putBoolean("initial_setup_requested", true).apply()
-
-        val permissions = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
-                permissions += Manifest.permission.NEARBY_WIFI_DEVICES
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                permissions += Manifest.permission.ACCESS_FINE_LOCATION
-            }
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                permissions += Manifest.permission.READ_EXTERNAL_STORAGE
-            }
-        }
-
-        if (permissions.isNotEmpty()) {
-            firstLaunchPermissionLauncher.launch(permissions.toTypedArray())
-        } else {
-            continueInitialFilePermissionSetup()
-        }
+        showPermissionGuide()
     }
 
     private fun continueInitialFilePermissionSetup() {
@@ -1596,139 +1576,198 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showProfileTab() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#0D1713"), Color.parseColor("#0A120F"), Color.parseColor("#08100D"))
-            )
-            layoutParams = FrameLayout.LayoutParams(-1, -1)
-        }
-
-        val heading = TextView(this).apply {
-            text = "Saya"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-            includeFontPadding = false
-            setPadding(eshareDp(20), eshareDp(24), eshareDp(20), eshareDp(8))
-        }
-        root.addView(heading)
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = false
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-        }
+        val root = pageRoot()
+        root.addView(eshareLabel("Saya", 22f, Color.WHITE, true))
+        val scroll = ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(eshareDp(20), eshareDp(8), eshareDp(20), eshareDp(20))
+            setPadding(0, eshareDp(16), 0, eshareDp(18))
         }
-
         val identity = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
-            background = eshareRounded(Color.parseColor("#0AFFFFFF"), 16, Color.parseColor("#17FFFFFF"))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(12) }
+            background = eshareRounded(Color.parseColor("#14251E"), 16, Color.parseColor("#315744"))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(14) }
         }
-        val avatar = TextView(this).apply {
-            text = "HP"
-            textSize = 16f
+        identity.addView(TextView(this).apply {
+            text = localDeviceDisplayName().take(2).uppercase(Locale.getDefault())
+            textSize = 15f; gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#04150D"))
-            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#5EEAD4"), Color.parseColor("#059669"))
-            ).apply { shape = GradientDrawable.OVAL }
-            layoutParams = LinearLayout.LayoutParams(eshareDp(48), eshareDp(48)).apply { marginEnd = eshareDp(12) }
-        }
-        identity.addView(avatar)
-        val identityText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        identityText.addView(TextView(this).apply {
-            text = localDeviceDisplayName()
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-            includeFontPadding = false
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#5EEAD4"), Color.parseColor("#059669"))).apply { shape = GradientDrawable.OVAL }
+            layoutParams = LinearLayout.LayoutParams(eshareDp(46), eshareDp(46)).apply { marginEnd = eshareDp(12) }
         })
-        identityText.addView(TextView(this).apply {
-            text = "Nama tampil saat pairing"
-            textSize = 11.5f
-            setTextColor(Color.parseColor("#93A89E"))
-            typeface = plusJakartaTypeface
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(3) }
+        identity.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(eshareLabel(localDeviceDisplayName(), 14f, Color.WHITE, true))
+            addView(eshareLabel("Perangkat ini • eShare", 11f, Color.parseColor("#93A89E")))
         })
-        identity.addView(identityText)
         content.addView(identity)
-
-        fun infoRow(title: String, value: String) {
+        fun menuRow(title: String, subtitle: String, icon: String, action: () -> Unit) {
             val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(eshareDp(14), eshareDp(13), eshareDp(14), eshareDp(13))
-                background = eshareRounded(Color.parseColor("#0AFFFFFF"), 14, Color.parseColor("#17FFFFFF"))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(8) }
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
+                background = eshareRounded(Color.parseColor("#101C17"), 14, Color.parseColor("#263B31"))
+                isClickable = true; isFocusable = true; setOnClickListener { action() }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(9) }
             }
-            row.addView(TextView(this).apply {
-                text = title
-                textSize = 12.5f
-                setTextColor(Color.parseColor("#93A89E"))
-                typeface = plusJakartaTypeface
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(TextView(this).apply {
-                text = value
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-                gravity = Gravity.END
+            row.addView(eshareLabel(icon, 20f, Color.parseColor("#6EE7B7"), true).apply {
+                layoutParams = LinearLayout.LayoutParams(eshareDp(38), -2)
             })
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(eshareLabel(title, 13f, Color.WHITE, true))
+                addView(eshareLabel(subtitle, 10.5f, Color.parseColor("#93A89E")))
+            })
+            row.addView(eshareLabel("›", 22f, Color.parseColor("#6EE7B7")))
             content.addView(row)
         }
-
-        infoRow("Folder terima", "Download/eShare")
-        infoRow("Versi app", "eShare 1.0.0")
-        infoRow("Package", packageName)
-
-        val diagnosticsCard = LinearLayout(this).apply {
+        menuRow("Invite", "Bagikan eShare ke perangkat lain", "↗") { showInvitePage() }
+        menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", "ⓘ") { showAboutPage() }
+        menuRow("Panduan Izin", "Atur izin yang dibutuhkan eShare", "✓") { showPermissionGuide() }
+        val diagnostics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
             background = eshareRounded(Color.parseColor("#0AFFFFFF"), 14, Color.parseColor("#17FFFFFF"))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8) }
         }
-        diagnosticsCard.addView(TextView(this).apply {
-            text = "Log Diagnostik"
-            setTextSize(13f)
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-        })
-        diagnosticsCard.addView(TextView(this).apply {
-            text = "Catat proses koneksi dan transfer untuk mencari penyebab gagal. Tidak merekam isi file, password Wi-Fi, atau QR."
-            textSize = 11f
-            setTextColor(Color.parseColor("#93A89E"))
-            typeface = plusJakartaTypeface
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(5); bottomMargin = eshareDp(12) }
-        })
-        val exportDiagnostics = TextView(this).apply {
-            text = "KIRIM LOG DIAGNOSTIK"
-            textSize = 11.5f
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#04150D"))
-            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
-            setPadding(eshareDp(14), eshareDp(11), eshareDp(14), eshareDp(11))
-            background = eshareRounded(Color.parseColor("#10D98A"), 11)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { shareDiagnosticLog() }
-        }
-        diagnosticsCard.addView(exportDiagnostics)
-        content.addView(diagnosticsCard)
-
-        scroll.addView(content)
-        root.addView(scroll)
+        diagnostics.addView(eshareLabel("Log Diagnostik", 13f, Color.WHITE, true))
+        diagnostics.addView(eshareLabel("Catat proses koneksi dan transfer untuk membantu mencari kendala. Isi file, password Wi-Fi, dan QR tidak direkam.", 11f, Color.parseColor("#93A89E")))
+        diagnostics.addView(eshareActionButton("KIRIM LOG DIAGNOSTIK", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) { shareDiagnosticLog() })
+        content.addView(diagnostics)
+        scroll.addView(content); root.addView(scroll)
         addSimpleBottomNav(root, "me")
+        replaceScreen(root)
+    }
+
+    private fun showInvitePage() {
+        val root = pageRoot().apply { tag = "eshare-invite-page" }
+        root.addView(eshareActionButton("‹  Kembali", Color.parseColor("#17251E"), Color.WHITE) { showProfileTab() })
+        root.addView(eshareLabel("Invite", 24f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(22) }
+        })
+        root.addView(eshareLabel("Ajak teman berbagi file melalui eShare.", 12f, Color.parseColor("#93A89E")))
+        root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(34)))
+        root.addView(eshareLabel("↗", 54f, Color.parseColor("#10D98A"), true).apply { gravity = Gravity.CENTER })
+        root.addView(eshareLabel(
+            if (currentInvitePayload.isBlank()) "Buat Sharing Area terlebih dahulu" else "Bagikan undangan eShare",
+            16f, Color.WHITE, true
+        ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
+        root.addView(eshareLabel(
+            if (currentInvitePayload.isBlank()) "Kode undangan muncul setelah Sharing Area dibuat." else "Pilih cara untuk mengirim undangan.",
+            11.5f, Color.parseColor("#93A89E")
+        ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
+        root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(18)))
+        root.addView(eshareActionButton("Bluetooth", Color.parseColor("#17251E"), Color.WHITE) { shareInvite("Bluetooth") })
+        root.addView(eshareActionButton("WhatsApp", Color.parseColor("#123B2B"), Color.parseColor("#6EE7B7")) { shareInviteWhatsApp() })
+        root.addView(eshareActionButton("Share Link", Color.parseColor("#17251E"), Color.WHITE) { shareInvite("Bagikan undangan eShare") })
+        root.addView(eshareActionButton("QR Code", Color.parseColor("#17251E"), Color.WHITE) { showInviteQrPage() })
+        replaceScreen(root)
+    }
+
+    private fun inviteText(): String =
+        if (currentInvitePayload.isBlank()) "" else "Gabung ke Sharing Area saya melalui eShare.\n\n" + currentInvitePayload
+
+    private fun shareInvite(title: String) {
+        val message = inviteText()
+        if (message.isBlank()) { setStatus("Buat Sharing Area terlebih dahulu untuk membuat undangan."); return }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Undangan eShare"); putExtra(Intent.EXTRA_TEXT, message)
+        }
+        runCatching { startActivity(Intent.createChooser(send, title)) }
+            .onFailure { setStatus("Menu berbagi tidak dapat dibuka: " + it.message) }
+    }
+
+    private fun shareInviteWhatsApp() {
+        val message = inviteText()
+        if (message.isBlank()) { setStatus("Buat Sharing Area terlebih dahulu untuk membuat undangan."); return }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message); setPackage("com.whatsapp")
+        }
+        runCatching { startActivity(send) }.onFailure { shareInvite("WhatsApp tidak tersedia — bagikan undangan") }
+    }
+
+    private fun showInviteQrPage() {
+        if (currentInvitePayload.isBlank()) { setStatus("Buat Sharing Area terlebih dahulu untuk membuat QR undangan."); return }
+        val root = pageRoot().apply { tag = "eshare-invite-qr" }
+        root.addView(eshareActionButton("‹  Kembali ke Invite", Color.parseColor("#17251E"), Color.WHITE) { showInvitePage() })
+        root.addView(eshareLabel("QR Code", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        root.addView(eshareLabel("Pindai kode ini untuk bergabung.", 12f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER })
+        val frame = FrameLayout(this).apply {
+            background = eshareRounded(Color.WHITE, 18); setPadding(eshareDp(16), eshareDp(16), eshareDp(16), eshareDp(16))
+            layoutParams = LinearLayout.LayoutParams(eshareDp(260), eshareDp(260)).apply { gravity = Gravity.CENTER; topMargin = eshareDp(24) }
+        }
+        frame.addView(ImageView(this).apply {
+            setImageBitmap(makeQrBitmap(currentInvitePayload)); scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(-1, -1); contentDescription = "QR undangan eShare"
+        })
+        root.addView(frame); replaceScreen(root)
+    }
+
+    private fun showAboutPage() {
+        val root = pageRoot().apply { tag = "eshare-about-page" }
+        root.addView(eshareActionButton("‹  Kembali", Color.parseColor("#17251E"), Color.WHITE) { showProfileTab() })
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            setPadding(eshareDp(20), eshareDp(54), eshareDp(20), eshareDp(20))
+        }
+        body.addView(ImageView(this).apply {
+            setImageResource(R.drawable.eshare_launcher_foreground); scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(eshareDp(92), eshareDp(92)); contentDescription = "Ikon eShare"
+        })
+        body.addView(eshareLabel("eShare", 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "—" }.getOrDefault("—")
+        body.addView(eshareLabel("Versi $version", 11f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER })
+        body.addView(eshareActionButton("Privacy Policy", Color.TRANSPARENT, Color.parseColor("#AFC4B8")) {
+            AlertDialog.Builder(this).setTitle("Privacy Policy")
+                .setMessage("Tautan kebijakan privasi resmi belum dikonfigurasi.")
+                .setPositiveButton("Tutup", null).show()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(48)).apply { topMargin = eshareDp(36) } })
+        root.addView(body); replaceScreen(root)
+    }
+
+    private fun showPermissionGuide() {
+        val root = pageRoot().apply { tag = "eshare-permission-guide" }
+        root.addView(eshareActionButton("‹  Kembali", Color.parseColor("#17251E"), Color.WHITE) { showProfileTab() })
+        root.addView(eshareLabel("Panduan Izin", 23f, Color.WHITE, true))
+        root.addView(eshareLabel("Izin diminta sesuai fitur, bukan semuanya sekaligus.", 12f, Color.parseColor("#93A89E")))
+        val items = listOf(
+            "Perangkat Wi-Fi terdekat" to "Untuk menemukan dan bergabung ke Sharing Area lokal.",
+            "Akses Semua File" to "Untuk memilih, melihat, dan mengelola file melalui File Manager eShare.",
+            "Notifikasi (opsional)" to "Untuk melihat progres, kecepatan, dan perkiraan waktu transfer.",
+            "Instal aplikasi" to "Hanya diminta saat kamu memilih memasang file APK."
+        )
+        items.forEach { (title, detail) ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(eshareDp(14), eshareDp(12), eshareDp(14), eshareDp(12))
+                background = eshareRounded(Color.parseColor("#101C17"), 14, Color.parseColor("#263B31"))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
+            }
+            card.addView(eshareLabel(title, 13f, Color.WHITE, true))
+            card.addView(eshareLabel(detail, 10.5f, Color.parseColor("#93A89E")))
+            root.addView(card)
+        }
+        root.addView(eshareActionButton("Lanjutkan pengaturan izin", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) {
+            getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
+            val needed = mutableListOf<String>()
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.NEARBY_WIFI_DEVICES
+            } else if (Build.VERSION.SDK_INT in 23..32 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.ACCESS_FINE_LOCATION
+            }
+            if (needed.isNotEmpty()) firstLaunchPermissionLauncher.launch(needed.toTypedArray())
+            else continueInitialFilePermissionSetup()
+            if (Build.VERSION.SDK_INT >= 33) requestNotificationPermissionIfNeeded()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply { topMargin = eshareDp(18) } })
+        root.addView(eshareActionButton("Nanti", Color.parseColor("#17251E"), Color.WHITE) {
+            getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
+            showProfileTab()
+        })
         replaceScreen(root)
     }
 
