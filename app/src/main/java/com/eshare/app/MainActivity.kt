@@ -3836,35 +3836,37 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 } catch (_: Exception) {}
             }
         }
+        // Tanpa Usage Access, hitung ukuran APK yang bisa dibaca dari metadata
+        // aplikasi. Data dan cache aplikasi lain memang tidak tersedia untuk app biasa.
         var appsBytes = 0L
-        var appStatsComplete = true
+        val countedApkPaths = HashSet<String>()
         try {
-            val statsManager = getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
             for (app in packageManager.getInstalledApplications(0)) {
-                try {
-                    val stats = statsManager.queryStatsForPackage(
-                        android.os.storage.StorageManager.UUID_DEFAULT,
-                        app.packageName,
-                        UserHandle.getUserHandleForUid(app.uid)
-                    )
-                    appsBytes += stats.appBytes + stats.dataBytes + stats.cacheBytes
-                } catch (_: Exception) {
-                    appStatsComplete = false
+                val apkPaths = buildList {
+                    app.sourceDir?.let { add(it) }
+                    app.splitSourceDirs?.forEach { add(it) }
+                }
+                for (path in apkPaths) {
+                    try {
+                        val apk = File(path)
+                        val canonical = apk.canonicalPath
+                        if (countedApkPaths.add(canonical) && apk.isFile && apk.canRead()) {
+                            appsBytes += apk.length()
+                        }
+                    } catch (_: Exception) {
+                        // Lewati APK yang tidak dapat diakses; hasil tetap berguna sebagai estimasi.
+                    }
                 }
             }
         } catch (_: Exception) {
-            appStatsComplete = false
+            // Jika daftar aplikasi tidak tersedia, tampilkan 0 daripada meminta izin khusus.
         }
-        totals["APPS"] = if (appStatsComplete) appsBytes else -1L
+        totals["APPS"] = appsBytes
         return totals
     }
 
     private fun formatStorageCategorySize(bytes: Long): String =
-        when {
-            bytes < 0L -> "Perlu izin"
-            bytes == 0L -> "0 B"
-            else -> eshareFormatBytes(bytes)
-        }
+        if (bytes <= 0L) "0 B" else eshareFormatBytes(bytes)
 
     private fun showManagerSortDialog() {
         val options = listOf(
@@ -4391,6 +4393,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             background = eshareRounded(Color.parseColor("#101A15"), 22, Color.parseColor("#2B4036"))
                         }
                         panel.addView(eshareUiLabel("Rincian penyimpanan internal", 15f, Color.WHITE, true).apply {
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(4) }
+                        })
+                        panel.addView(eshareUiLabel(
+                            "Ukuran aplikasi dihitung dari file APK terpasang, tidak termasuk data dan cache.",
+                            10f, Color.parseColor("#9FB3A7"), false
+                        ).apply {
                             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(12) }
                         })
                         lateinit var categoryDialog: AlertDialog
