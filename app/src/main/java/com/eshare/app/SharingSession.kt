@@ -387,6 +387,7 @@ internal class SharingSession private constructor(
 
     private fun receiveBatch() {
         val id = input.readUTF()
+        if (id.isBlank() || id.length > 128) throw IOException("ID batch tidak valid.")
         incomingBatchId = id
         val count = input.readInt()
         EShareDiagnosticLog.record("receive", "Batch header received id=$id files=$count")
@@ -399,6 +400,7 @@ internal class SharingSession private constructor(
             val size = input.readLong()
             val mime = input.readUTF()
             EShareIncomingFramePolicy.requireValidFileSize(size)
+            EShareIncomingFramePolicy.requireWithinBatchLimit(total, size)
             if (routeFailure != null) {
                 drainExactly(input, size)
             } else {

@@ -9,8 +9,15 @@ internal object EShareOutgoingFramePolicy {
     fun requireValidFiles(files: List<SharingSession.OutgoingFile>, maxFiles: Int) {
         require(files.isNotEmpty()) { "Pilih minimal satu file." }
         require(files.size <= maxFiles) { "Terlalu banyak file dalam satu batch." }
+        var totalBytes = 0L
         files.forEach { file ->
-            require(file.size >= 0L) { "Ukuran file tidak valid: ${file.name}" }
+            require(file.size in 0L..EShareIncomingFramePolicy.MAX_BATCH_BYTES) {
+                "Ukuran file tidak valid atau melebihi batas transfer: ${file.name}"
+            }
+            require(file.size <= EShareIncomingFramePolicy.MAX_BATCH_BYTES - totalBytes) {
+                "Total batch melebihi batas transfer 2 GiB."
+            }
+            totalBytes += file.size
         }
     }
 
