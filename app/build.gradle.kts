@@ -49,6 +49,8 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-ktx:1.9.2")
+    // Activity Result API lint requires Fragment 1.3.0+; pin a compatible version.
+    implementation("androidx.fragment:fragment:1.8.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("io.coil-kt:coil:2.7.0")
     implementation("com.google.zxing:core:3.5.3")
