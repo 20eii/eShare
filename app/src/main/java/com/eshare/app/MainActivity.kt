@@ -2394,13 +2394,16 @@ class MainActivity : ComponentActivity() {
 
     private fun updateSharingEtaLabel() {
         val item = synchronized(receivedFiles) { receivedFiles.firstOrNull { it.status == "Mengirim" || it.status == "Menerima" } }
-        val label = item?.let {
-            val transferred = if (it.outgoing) it.size * it.progress.coerceIn(0, 100) / 100L else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
-            val remaining = (it.size - transferred).coerceAtLeast(0L)
-            val seconds = if (it.speed > 0.0) (remaining / it.speed).toLong().coerceAtLeast(0L) else -1L
-            (if (it.outgoing) "MENGIRIM" else "MENERIMA") + " • " + formatTransferEta(seconds)
-        } ?: "PERKIRAAN WAKTU • —"
-        sharingEtaText?.text = label
+        val etaView = sharingEtaText ?: return
+        if (item == null) {
+            etaView.visibility = View.GONE
+            return
+        }
+        val transferred = if (item.outgoing) item.size * item.progress.coerceIn(0, 100) / 100L else item.receivedBytes.coerceIn(0L, item.size.coerceAtLeast(0L))
+        val remaining = (item.size - transferred).coerceAtLeast(0L)
+        val seconds = if (item.speed > 0.0) (remaining / item.speed).toLong().coerceAtLeast(0L) else -1L
+        etaView.text = (if (item.outgoing) "MENGIRIM" else "MENERIMA") + " • " + formatTransferEta(seconds)
+        etaView.visibility = View.VISIBLE
     }
 
     private fun formatTransferEta(seconds: Long): String = when {
@@ -2811,17 +2814,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val dots = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             visibility = if (inviteReady) View.GONE else View.VISIBLE
-            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(12)).apply { topMargin = eshareDp(5) }
+            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(22)).apply { topMargin = eshareDp(4) }
         }
         receiveWaitDots.clear()
         repeat(3) {
             val dot = TextView(this).apply {
                 text = "•"
                 textSize = 14f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
                 setTextColor(Color.parseColor("#6EE7B7"))
                 alpha = 0.45f
-                layoutParams = LinearLayout.LayoutParams(eshareDp(12), -2)
+                layoutParams = LinearLayout.LayoutParams(eshareDp(13), eshareDp(20))
             }
             receiveWaitDots.add(dot)
             dots.addView(dot)
@@ -3232,6 +3239,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(statsRow)
             sharingEtaText = eshareUiLabel("PERKIRAAN WAKTU • —", 10f, muted, true).apply {
                 gravity = Gravity.CENTER
+                visibility = if (activeItems.isNotEmpty()) View.VISIBLE else View.GONE
                 setPadding(0, eshareDp(2), 0, eshareDp(10))
             }
             sharingEtaText?.let { root.addView(it) }
