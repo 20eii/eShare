@@ -178,6 +178,9 @@ class MainActivity : ComponentActivity() {
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     // Serializes name-check + MediaStore insert across concurrent peer sessions.
     private val receiveNameLock = Any()
+    private val outgoingSourceOpener by lazy(LazyThreadSafetyMode.NONE) {
+        EShareOutgoingSourceOpener(applicationContext)
+    }
     private val pendingReceiveRecovery by lazy(LazyThreadSafetyMode.NONE) {
         ESharePendingReceiveRecovery(applicationContext)
     }
@@ -9381,39 +9384,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val outgoing = urisToSend.mapIndexed { index, uri ->
                     val info = infos[index]
                     SharingSession.OutgoingFile(info.name, info.mime, info.size) { output ->
-                        val stream = if (uri.scheme == "file") {
-                            FileInputStream(File(uri.path ?: throw IOException("Lokasi file tidak valid.")))
-                        } else {
-                            // Provider dokumen pihak ketiga dapat macet saat membuka stream.
-                            // Isolasi operasi open di thread daemon dan batasi waktu tunggunya.
-                            val openTask = java.util.concurrent.FutureTask<java.io.InputStream?> {
-                                val opened = contentResolver.openInputStream(uri)
-                                // If cancellation arrives while the provider is opening,
-                                // close the descriptor as soon as the provider returns it.
-                                if (transferCancellation.get() || Thread.currentThread().isInterrupted) {
-                                    runCatching { opened?.close() }
-                                    throw IOException("Pembukaan file dibatalkan.")
-                                }
-                                opened
-                            }
-                            Thread(openTask, "eShare-Source-Open").apply {
-                                isDaemon = true
-                                start()
-                            }
-                            try {
-                                openTask.get(30, java.util.concurrent.TimeUnit.SECONDS)
-                                    ?: throw IOException("Tidak bisa membaca file ${info.name}")
-                            } catch (e: java.util.concurrent.TimeoutException) {
-                                openTask.cancel(true)
-                                throw IOException("Penyedia file terlalu lama membuka ${info.name}. Coba salin file ke penyimpanan lokal.", e)
-                            } catch (e: InterruptedException) {
-                                openTask.cancel(true)
-                                Thread.currentThread().interrupt()
-                                throw IOException("Pembukaan file dibatalkan.", e)
-                            } catch (e: java.util.concurrent.ExecutionException) {
-                                throw IOException("Gagal membuka file ${info.name}: ${e.cause?.message ?: e.message}", e.cause ?: e)
-                            }
-                        }
+                        val stream = outgoingSourceOpener.open(uri, info.name, transferCancellation)
                         // Publish the active source so Cancel can close a blocked read.
                         activeSendInputStream = stream
                         if (transferCancellation.get()) {
