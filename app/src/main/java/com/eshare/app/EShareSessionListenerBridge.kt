@@ -15,10 +15,12 @@ internal class EShareSessionListenerBridge : SharingSession.Listener {
     @Volatile
     private var current = WeakReference<SharingSession.Listener>(null)
 
+    @Synchronized
     fun attach(listener: SharingSession.Listener) {
         current = WeakReference(listener)
     }
 
+    @Synchronized
     fun detach(listener: SharingSession.Listener?) {
         if (listener != null && current.get() === listener) {
             current = WeakReference(null)
