@@ -8,6 +8,7 @@ import android.os.StatFs
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.IOException
@@ -94,8 +95,11 @@ internal class EShareIncomingFileWriter(
                 "Pembukaan file tujuan $chosenName",
                 lateResultCleanup = { lateOutput: OutputStream -> runCatching { lateOutput.close() } }
             ) {
-                resolver.openOutputStream(destinationUri)
-                    ?: throw IOException("Tidak bisa membuka file tujuan $chosenName")
+                BufferedOutputStream(
+                    resolver.openOutputStream(destinationUri)
+                        ?: throw IOException("Tidak bisa membuka file tujuan $chosenName"),
+                    BUFFER_SIZE
+                )
             }
         } catch (e: Exception) {
             storageFailure = e
@@ -114,9 +118,7 @@ internal class EShareIncomingFileWriter(
                 if (storageFailure == null) {
                     try {
                         val destination = output ?: throw IOException("Stream tujuan $safeName tidak tersedia.")
-                        EShareTimedStorageCall.call("Penulisan file $safeName") {
-                            destination.write(buffer, 0, read)
-                        }
+                        destination.write(buffer, 0, read)
                     } catch (e: Exception) {
                         storageFailure = e
                         val failedOutput = output
@@ -197,6 +199,6 @@ internal class EShareIncomingFileWriter(
     }
 
     private companion object {
-        const val BUFFER_SIZE = 64 * 1024
+        const val BUFFER_SIZE = 256 * 1024
     }
 }
