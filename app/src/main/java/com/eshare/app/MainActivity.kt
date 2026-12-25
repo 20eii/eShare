@@ -8347,7 +8347,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
 
             override fun onOutgoingItemsChanged() {
-                refreshReceivedFiles()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) refreshReceivedFiles()
+                }
             }
 
             override fun onOutgoingStatus(message: String) {
