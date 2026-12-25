@@ -505,11 +505,17 @@ class MainActivity : ComponentActivity() {
             return
         }
         fun continueWithUris(uris: List<Uri>) {
+            val previousUris = selectedUris.toList()
+            val previousBatchId = pendingSendBatchId
             selectedUris.clear()
             selectedUris.addAll(uris)
             resetPendingSendBatchId()
             if (!persistPendingSendQueue()) {
-                setStatus("Antrean belum berhasil disimpan. Pengiriman ditahan agar pilihan file tidak hilang saat aplikasi ditutup.")
+                selectedUris.clear()
+                selectedUris.addAll(previousUris)
+                pendingSendBatchId = previousBatchId
+                setStatus("Antrean baru belum berhasil disimpan. Pilihan file sebelumnya tetap dipertahankan.")
+                updateFileText()
                 return
             }
             updateFileText()
