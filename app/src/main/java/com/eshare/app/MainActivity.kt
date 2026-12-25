@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
     // Session dan worker dimiliki Application agar tidak ikut hilang saat Activity dibuat ulang.
     private val appRuntime: EShareApplication get() = application as EShareApplication
     private var attachedSessionListener: SharingSession.Listener? = null
+    private var attachedIncomingTransferObserver: EShareIncomingTransferRuntime.Observer? = null
     private var sharingSession: SharingSession?
         get() = appRuntime.sessionRegistry.primarySession
         set(value) { appRuntime.sessionRegistry.primarySession = value }
@@ -337,11 +338,11 @@ class MainActivity : ComponentActivity() {
     private var orbitBeamAnimator: ValueAnimator? = null
     private var orbitAnimationRequested = false
     private var orbitActivityStarted = false
-    private val transferIdCounter = java.util.concurrent.atomic.AtomicLong(1L)
+    private val transferIdCounter get() = incomingTransferRuntime.transferIdCounter
     private var pendingFileManagerPermission = false
     private var pendingSendFileSelection = false
     private var pendingApkInstall: File? = null
-    private val receivedFiles = mutableListOf<EShareReceivedFile>()
+    private val receivedFiles: MutableList<EShareReceivedFile> get() = incomingTransferRuntime.receivedFiles
     @Volatile private var autoSendAfterInitialJoin = false
     private var localDeviceLabel: String = ""
     private var scannedSecurityType: Int = -1
@@ -834,6 +835,8 @@ class MainActivity : ComponentActivity() {
         }
         appRuntime.sessionListenerBridge.detach(attachedSessionListener)
         attachedSessionListener = null
+        incomingTransferRuntime.detach(attachedIncomingTransferObserver)
+        attachedIncomingTransferObserver = null
         super.onDestroy()
     }
 
@@ -7790,6 +7793,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             return
         }
         synchronized(receivedFiles) {
+            // Keep live transfers owned by the Application while merging persisted history.
+            val activeItems = receivedFiles.filter { it.status == "Menerima" || it.status == "Mengirim" }
             receivedFiles.clear()
             for (index in 0 until history.length()) {
                 val entry = history.optJSONObject(index) ?: continue
@@ -7801,21 +7806,28 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val recipient = entry.optString("recipientName", "")
                 val oldStatus = entry.optString("status", "Selesai")
                 val status = if (oldStatus == "Mengirim" || oldStatus == "Menerima") "Terputus" else oldStatus
-                receivedFiles.add(EShareReceivedFile(
-                    name,
-                    size,
-                    entry.optString("mime", ""),
-                    null,
-                    entry.optString("source", sender),
-                    entry.optBoolean("outgoing", false),
-                    id = transferIdCounter.incrementAndGet(),
-                    status = status,
-                    progress = if (status == "Selesai") 100 else 0,
-                    timestamp = timestamp,
-                    senderName = sender,
-                    recipientName = recipient
-                ))
+                val alreadyActive = activeItems.any {
+                    it.name == name && it.timestamp == timestamp &&
+                        it.senderName == sender && it.recipientName == recipient
+                }
+                if (!alreadyActive) {
+                    receivedFiles.add(EShareReceivedFile(
+                        name,
+                        size,
+                        entry.optString("mime", ""),
+                        null,
+                        entry.optString("source", sender),
+                        entry.optBoolean("outgoing", false),
+                        id = transferIdCounter.incrementAndGet(),
+                        status = status,
+                        progress = if (status == "Selesai") 100 else 0,
+                        timestamp = timestamp,
+                        senderName = sender,
+                        recipientName = recipient
+                    ))
+                }
             }
+            receivedFiles.addAll(activeItems)
         }
         persistSharingHistory()
     }
@@ -8316,6 +8328,39 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun createSessionListener(expectedJoinGeneration: Long? = null): SharingSession.Listener {
+        attachedIncomingTransferObserver?.let(incomingTransferRuntime::detach)
+        val transferObserver = object : EShareIncomingTransferRuntime.Observer {
+            override fun onIncomingStarted(item: EShareReceivedFile) {
+                currentTransferPercent = 0
+                refreshReceivedFiles()
+            }
+
+            override fun onIncomingProgress(
+                item: EShareReceivedFile,
+                percent: Int,
+                speed: Double,
+                receivedBytes: Long,
+                totalBytes: Long
+            ) {
+                item.progress = percent
+                item.speed = speed
+                updateTransferTile(item)
+                setProgress(
+                    percent,
+                    "Menerima ${item.name} • $percent% • ${eshareFormatBytes(receivedBytes)} / ${eshareFormatBytes(totalBytes)}\\nTulis & terima: ${eshareFormatSpeed(speed)}"
+                )
+            }
+
+            override fun onIncomingChanged(item: EShareReceivedFile) {
+                refreshReceivedFiles()
+            }
+
+            override fun onIncomingStateChanged() {
+                refreshReceivedFiles()
+            }
+        }
+        attachedIncomingTransferObserver = transferObserver
+        incomingTransferRuntime.attach(transferObserver)
         val listener = object : SharingSession.Listener {
             override fun onPeerIdentity(session: SharingSession, peerId: String, displayName: String) {
                 if (receiving) {
@@ -8406,91 +8451,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 session: SharingSession,
                 name: String, mime: String, size: Long, input: DataInputStream
             ) {
-                val targetId = session.incomingTargetPeerId
-                val fileIndex = session.incomingFileIndex
-                val transferKey = receivedTransferKey(session.incomingBatchId, fileIndex)
-                EShareIncomingTransferRouter.route(
-                    input = input,
-                    byteCount = size,
-                    relayRequired = receiving && targetId != "host",
-                    bufferSize = BUFFER_SIZE,
-                    claim = { claimIncomingTransfer(transferKey) },
-                    release = { releaseIncomingTransfer(transferKey) },
-                    onCompletedDuplicate = {
-                        EShareDiagnosticLog.record("receive", "Duplicate completed file skipped id=$transferKey")
-                    },
-                    onConcurrentDuplicate = {
-                        EShareDiagnosticLog.record("receive", "Concurrent duplicate file rejected id=$transferKey")
-                    },
-                    relay = { writePayload ->
-                        val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
-                            ?: throw IOException("Perangkat tujuan sudah terputus.")
-                        target.sendBatch(listOf(SharingSession.OutgoingFile(name, mime, size) { output ->
-                            writePayload(output)
-                        }), senderName = session.incomingSenderName,
-                            recipientName = target.remotePeerName,
-                            transferTimestamp = session.incomingTransferTimestamp,
-                            batchId = "$transferKey:relay")
-                        if (!markReceivedTransferComplete(transferKey)) {
-                            throw IOException(
-                                "File sudah diteruskan, tetapi penanda deduplikasi relay gagal disimpan."
-                            )
-                        }
-                    },
-                    receiveLocally = {
-                        receiveIncomingFileLocally(name, mime, size, input, session.incomingSenderName,
-                            session.incomingRecipientName, session.incomingTransferTimestamp, transferKey)
-                    }
-                )
+                incomingTransferRuntime.handleIncomingFileFrom(session, name, mime, size, input)
             }
 
             override fun onIncomingFile(
                 name: String, mime: String, size: Long, input: DataInputStream
             ) {
-                receiveIncomingFileLocally(name, mime, size, input, "Perangkat", localDeviceLabel, System.currentTimeMillis())
-            }
-
-            private fun receiveIncomingFileLocally(
-                name: String, mime: String, size: Long, input: DataInputStream,
-                senderName: String, recipientName: String, transferTimestamp: Long,
-                dedupeKey: String? = null
-            ) {
-                val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
-                EShareDiagnosticLog.record("receive", "Incoming file started size=$size mime=$mime")
-                val item = EShareReceivedFile(
-                    safeName, size, mime, null, senderName,
-                    outgoing = false, id = transferIdCounter.incrementAndGet(),
-                    status = "Menerima", progress = 0, timestamp = transferTimestamp,
-                    senderName = senderName, recipientName = recipientName
+                incomingTransferRuntime.handleIncomingFile(
+                    name, mime, size, input,
+                    "Perangkat", localDeviceLabel, System.currentTimeMillis()
                 )
-                synchronized(receivedFiles) { receivedFiles.add(item) }
-                currentTransferPercent = 0
-                refreshReceivedFiles()
-                try {
-                    val savedFile = receiveOneFile(input, safeName, size, mime) { percent, speed ->
-                        item.progress = percent
-                        item.speed = speed
-                        updateTransferTile(item)
-                    }
-                    item.uri = savedFile.first
-                    item.name = savedFile.second
-                    item.status = "Selesai"
-                    EShareDiagnosticLog.record("receive", "File persisted successfully size=$size mime=$mime")
-                    item.progress = 100
-                    item.speed = 0.0
-                    if (dedupeKey != null && !markReceivedTransferComplete(dedupeKey)) {
-                        EShareDiagnosticLog.record(
-                            "receive",
-                            "WARNING: file saved but dedupe marker was not persisted id=$dedupeKey"
-                        )
-                    }
-                } catch (e: Exception) {
-                    item.status = "Gagal"
-                    item.speed = 0.0
-                    refreshReceivedFiles()
-                    throw e
-                }
-                refreshReceivedFiles()
             }
 
             override fun onIncomingBatchFailedFrom(session: SharingSession, fileCount: Int, error: String) {
