@@ -1800,7 +1800,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openEshareWebsite(section: String = "") {
-        val url = "https://20eii.github.io/eShare-588/" + section
+        val url = "https://20eii.github.io/eShare/" + section
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.onFailure {
