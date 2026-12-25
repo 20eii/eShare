@@ -178,6 +178,9 @@ class MainActivity : ComponentActivity() {
     private val hostSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<SharingSession>()
     // Serializes name-check + MediaStore insert across concurrent peer sessions.
     private val receiveNameLock = Any()
+    private val incomingFileWriter by lazy(LazyThreadSafetyMode.NONE) {
+        EShareIncomingFileWriter(applicationContext, pendingReceiveRecovery)
+    }
     private val outgoingSourceOpener by lazy(LazyThreadSafetyMode.NONE) {
         EShareOutgoingSourceOpener(applicationContext)
     }
@@ -8681,173 +8684,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         size: Long,
         mime: String,
         onProgress: ((Int, Double) -> Unit)? = null
-    ): Pair<Uri, String> {
-        EShareIncomingFilePolicy.requireValidSize(size)
-        val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
-        val relativePath = Environment.DIRECTORY_DOWNLOADS + "/eShare"
-        val values = ContentValues().apply {
-            if (mime.isNotBlank()) put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-
-        // Kegagalan penyimpanan tidak boleh membuat stream TCP kehilangan framing.
-        // Tetap baca seluruh payload file, lalu laporkan kegagalan agar batch dapat
-        // mengirim ACK ERROR dan koneksi tetap bisa dipakai.
-        var uri: Uri? = null
-        var chosenName = safeName
-        var output: java.io.OutputStream? = null
-        var storageFailure: Exception? = null
-        try {
-            val storage = android.os.StatFs(Environment.getExternalStorageDirectory().absolutePath)
-            val reserveBytes = 5L * 1024L * 1024L
-            if (storage.availableBytes < reserveBytes || size > storage.availableBytes - reserveBytes) {
-                throw IOException("Ruang penyimpanan tidak cukup untuk menerima $safeName.")
-            }
-
-            // Hindari tabrakan nama file, termasuk transfer bersamaan dari beberapa peer.
-            // Setiap panggilan provider dibatasi waktunya agar reader tidak tertahan selamanya.
-            val dot = safeName.lastIndexOf('.').takeIf { it > 0 } ?: safeName.length
-            val baseName = safeName.substring(0, dot)
-            val extension = safeName.substring(dot)
-            synchronized(receiveNameLock) {
-                var suffix = 1
-                while (true) {
-                    val queryName = chosenName
-                    val exists = receiveStorageCall("Pemeriksaan nama $queryName") {
-                        val cursor = contentResolver.query(
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            arrayOf(MediaStore.Downloads.DISPLAY_NAME),
-                            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
-                            arrayOf(relativePath, queryName), null
-                        ) ?: throw IOException("Tidak bisa memeriksa nama file tujuan $queryName")
-                        cursor.use { it.moveToFirst() }
-                    }
-                    if (!exists) break
-                    chosenName = "$baseName ($suffix)$extension"
-                    suffix++
-                }
-                values.put(MediaStore.Downloads.DISPLAY_NAME, chosenName)
-                val insertName = chosenName
-                uri = receiveStorageCall(
-                    "Pembuatan file $insertName",
-                    lateResultCleanup = { lateUri -> runCatching { contentResolver.delete(lateUri, null, null) } }
-                ) {
-                    contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: throw IOException("Tidak bisa membuat file $insertName di Download/eShare")
-                }
-                rememberPendingReceiveUri(uri ?: throw IOException("URI file sementara tidak tersedia"))
-            }
-            val destinationUri = uri ?: throw IOException("URI tujuan $chosenName tidak tersedia")
-            output = receiveStorageCall(
-                "Pembukaan file tujuan $chosenName",
-                lateResultCleanup = { lateOutput -> runCatching { lateOutput.close() } }
-            ) {
-                contentResolver.openOutputStream(destinationUri)
-                    ?: throw IOException("Tidak bisa membuka file tujuan $chosenName")
-            }
-        } catch (e: Exception) {
-            storageFailure = e
-        }
-
-        try {
-            val buffer = ByteArray(BUFFER_SIZE)
-            var remaining = size
-            var received = 0L
-            var lastSpeedSampleAt = android.os.SystemClock.elapsedRealtime()
-            var lastSpeedSampleBytes = 0L
-            while (remaining > 0L) {
-                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                if (read < 0) throw EOFException("Koneksi putus di tengah file $safeName")
-                if (read == 0) continue
-                if (storageFailure == null) {
-                    try {
-                        val destination = output ?: throw IOException("Stream tujuan $safeName tidak tersedia.")
-                        receiveStorageCall("Penulisan file $safeName") {
-                            destination.write(buffer, 0, read)
-                        }
-                    } catch (e: Exception) {
-                        storageFailure = e
-                        val failedOutput = output
-                        output = null
-                        // Jangan biarkan close() provider menghambat reader TCP.
-                        // Payload tetap dibaca sampai habis agar framing batch terjaga.
-                        if (failedOutput != null) {
-                            Thread({ runCatching { failedOutput.close() } }, "eShare-Receive-Stream-Cleanup")
-                                .apply { isDaemon = true; start() }
-                        }
-                    }
-                }
-                remaining -= read
-                received += read
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastSpeedSampleAt >= 300L || remaining == 0L) {
-                    val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
-                    val speed = (received - lastSpeedSampleBytes) * 1000.0 / intervalMs
-                    // Gunakan Double agar received * 100 tidak overflow pada file sangat besar.
-                    val percent = if (size > 0L) {
-                        ((received.toDouble() / size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-                    } else 100
-
-                    // Progress hanya pelengkap UI. Kegagalan callback/tampilan tidak
-                    // boleh menghentikan pembacaan payload dan merusak framing TCP.
-                    try {
-                        onProgress?.invoke(percent, speed)
-                    } catch (e: Exception) {
-                        Log.w("eShare-Transfer", "Callback progres penerimaan gagal; transfer tetap dilanjutkan.", e)
-                    }
-                    try {
-                        setProgress(percent,
-                            "Menerima $safeName • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(size)}\\nTulis & terima: ${eshareFormatSpeed(speed)}")
-                    } catch (e: Exception) {
-                        Log.w("eShare-Transfer", "Pembaruan tampilan progres gagal; transfer tetap dilanjutkan.", e)
-                    }
-                    lastSpeedSampleAt = now
-                    lastSpeedSampleBytes = received
-                }
-            }
-            if (storageFailure == null) {
-                try {
-                    val completedOutput = output
-                    if (completedOutput != null) {
-                        receiveStorageCall("Flush file $safeName") { completedOutput.flush() }
-                        receiveStorageCall("Penutupan file $safeName") { completedOutput.close() }
-                    }
-                    output = null
-                    val doneValues = ContentValues().apply {
-                        put(MediaStore.Downloads.IS_PENDING, 0)
-                    }
-                    val savedUri = uri ?: throw IOException("URI penyimpanan $safeName tidak tersedia")
-                    val updated = receiveStorageCall(
-                        "Penyelesaian penyimpanan $safeName",
-                        lateResultCleanup = {
-                            if (runCatching { contentResolver.delete(savedUri, null, null) > 0 }.getOrDefault(false)) {
-                                forgetPendingReceiveUri(savedUri)
-                            }
-                        }
-                    ) {
-                        contentResolver.update(savedUri, doneValues, null, null)
-                    }
-                    if (updated <= 0) {
-                        throw IOException("Tidak bisa menyelesaikan penyimpanan $safeName")
-                    }
-                    forgetPendingReceiveUri(savedUri)
-                    return savedUri to chosenName
-                } catch (e: Exception) {
-                    storageFailure = e
-                }
-            }
-            throw IOException("Gagal menyimpan $safeName: ${storageFailure?.message ?: "penyimpanan tidak tersedia"}", storageFailure)
-        } catch (e: Exception) {
-            val failedOutput = output
-            output = null
-            if (failedOutput != null) {
-                Thread({ runCatching { failedOutput.close() } }, "eShare-Receive-Final-Cleanup")
-                    .apply { isDaemon = true; start() }
-            }
-            uri?.let { failedUri -> deleteFailedPendingReceive(failedUri) }
-            throw e
-        }
+    ): Pair<Uri, String> = incomingFileWriter.receive(
+        input, name, size, mime, onProgress
+    ) { percent, received, total, speed ->
+        setProgress(
+            percent,
+            "Menerima $name • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(total)}\\nTulis & terima: ${eshareFormatSpeed(speed)}"
+        )
     }
 
     private fun stopReceive(showStatus: Boolean) {
