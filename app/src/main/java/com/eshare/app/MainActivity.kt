@@ -1440,7 +1440,7 @@ class MainActivity : ComponentActivity() {
                     marginEnd = eshareDp(8)
                 }
             }
-            connectionStatus.addView(View(this).apply {
+            val connectionDot = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(if (connected) Color.parseColor("#8BFFD0") else Color.parseColor("#F6C66D"))
@@ -1448,7 +1448,34 @@ class MainActivity : ComponentActivity() {
                 layoutParams = LinearLayout.LayoutParams(eshareDp(9), eshareDp(9)).apply {
                     marginEnd = eshareDp(6)
                 }
-            })
+                alpha = 0.72f
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    private var pulse: ValueAnimator? = null
+                    override fun onViewAttachedToWindow(view: View) {
+                        if (pulse?.isRunning == true) return
+                        pulse = ValueAnimator.ofFloat(0.72f, 1f).apply {
+                            duration = 850L
+                            repeatCount = ValueAnimator.INFINITE
+                            repeatMode = ValueAnimator.REVERSE
+                            addUpdateListener { value ->
+                                val level = value.animatedValue as Float
+                                view.alpha = level
+                                view.scaleX = 0.88f + (level - 0.72f) * 0.42f
+                                view.scaleY = view.scaleX
+                            }
+                            start()
+                        }
+                    }
+                    override fun onViewDetachedFromWindow(view: View) {
+                        pulse?.cancel()
+                        pulse = null
+                        view.alpha = 1f
+                        view.scaleX = 1f
+                        view.scaleY = 1f
+                    }
+                })
+            }
+            connectionStatus.addView(connectionDot)
             connectionStatus.addView(TextView(this).apply {
                 text = if (connected) "Terhubung" else "Menunggu"
                 textSize = 10f
@@ -1788,9 +1815,11 @@ class MainActivity : ComponentActivity() {
         }
         identity.addView(TextView(this).apply {
             text = localDeviceDisplayName().take(2).uppercase(Locale.getDefault())
-            textSize = 15f; gravity = Gravity.CENTER
+            textSize = 19f; gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#04150D"))
             typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+            includeFontPadding = false
+            letterSpacing = -0.035f
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.parseColor("#5EEAD4"), Color.parseColor("#059669"))).apply { shape = GradientDrawable.OVAL }
             layoutParams = LinearLayout.LayoutParams(eshareDp(46), eshareDp(46)).apply { marginEnd = eshareDp(12) }
@@ -3328,26 +3357,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     background = eshareRounded(Color.parseColor("#18221F"), 15, Color.parseColor("#33433D"))
                     layoutParams = LinearLayout.LayoutParams(eshareDp(48), eshareDp(48))
                 }
-                iconBox.addView(object : View(this@MainActivity) {
-                    private val phonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.STROKE
-                        strokeWidth = eshareDp(2).toFloat()
-                        color = tint
-                    }
-                    private val homePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.FILL
-                        color = tint
-                    }
-                    override fun onDraw(canvas: Canvas) {
-                        super.onDraw(canvas)
-                        val density = resources.displayMetrics.density
-                        val phone = android.graphics.RectF(
-                            width / 2f - 8.5f * density, height / 2f - 14.5f * density,
-                            width / 2f + 8.5f * density, height / 2f + 14.5f * density
-                        )
-                        canvas.drawRoundRect(phone, 5f * density, 5f * density, phonePaint)
-                        canvas.drawCircle(width / 2f, height / 2f + 9.5f * density, 1.8f * density, homePaint)
-                    }
+                iconBox.addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.eshare_ic_smartphone)
+                    setColorFilter(tint)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(eshareDp(10), eshareDp(8), eshareDp(10), eshareDp(8))
+                    contentDescription = "Perangkat"
                 }, FrameLayout.LayoutParams(-1, -1))
                 node.addView(iconBox)
                 node.addView(eshareUiLabel(deviceName.take(11), 12f, Color.WHITE, true).apply {
