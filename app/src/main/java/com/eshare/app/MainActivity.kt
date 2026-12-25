@@ -245,9 +245,8 @@ class MainActivity : ComponentActivity() {
         ESharePendingSendQueue(applicationContext)
     }
 
-    private fun persistPendingSendQueue() {
+    private fun persistPendingSendQueue(): Boolean =
         pendingSendQueue.persist(selectedUris, pendingSendBatchId)
-    }
 
     private fun restorePendingSendQueue() {
         val restored = pendingSendQueue.restore()
@@ -485,7 +484,10 @@ class MainActivity : ComponentActivity() {
             selectedUris.clear()
             selectedUris.addAll(uris)
             resetPendingSendBatchId()
-            persistPendingSendQueue()
+            if (!persistPendingSendQueue()) {
+                setStatus("Antrean belum berhasil disimpan. Pengiriman ditahan agar pilihan file tidak hilang saat aplikasi ditutup.")
+                return
+            }
             updateFileText()
             if (hasAnyTransferPeer()) {
                 pendingManagerSendReturn = false
@@ -697,7 +699,10 @@ class MainActivity : ComponentActivity() {
                     selectedUris.clear()
                     selectedUris.addAll(incomingUris)
                     resetPendingSendBatchId()
-                    persistPendingSendQueue()
+                    if (!persistPendingSendQueue()) {
+                        setStatus("Antrean file belum berhasil disimpan. Coba bagikan ulang file setelah ruang penyimpanan tersedia.")
+                        return
+                    }
                     selectedManagerFiles.clear()
                     sendSelectionMode = false
                     updateFileText()
