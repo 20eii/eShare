@@ -8408,48 +8408,36 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val targetId = session.incomingTargetPeerId
                 val fileIndex = session.incomingFileIndex
                 val transferKey = receivedTransferKey(session.incomingBatchId, fileIndex)
-                when (claimIncomingTransfer(transferKey)) {
-                    true -> {
-                        drainIncomingPayload(input, size)
+                EShareIncomingTransferRouter.route(
+                    input = input,
+                    byteCount = size,
+                    relayRequired = receiving && targetId != "host",
+                    bufferSize = BUFFER_SIZE,
+                    claim = { claimIncomingTransfer(transferKey) },
+                    release = { releaseIncomingTransfer(transferKey) },
+                    onCompletedDuplicate = {
                         EShareDiagnosticLog.record("receive", "Duplicate completed file skipped id=$transferKey")
-                        return
-                    }
-                    null -> {
-                        // Consume this frame before failing the batch so the socket stays aligned.
-                        drainIncomingPayload(input, size)
-                        EShareDiagnosticLog.record("receive", "Concurrent duplicate file rejected id=$transferKey")
-                        throw IOException("File yang sama sedang diproses. Coba ulang setelah proses pertama selesai.")
-                    }
-                    false -> Unit
-                }
-                try {
-                    if (receiving && targetId != "host") {
-                        EShareIncomingRelayRouter.route(
-                            input = input,
-                            byteCount = size,
-                            bufferSize = BUFFER_SIZE
-                        ) { writePayload ->
-                            val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
-                                ?: throw IOException("Perangkat tujuan sudah terputus.")
-                            target.sendBatch(listOf(SharingSession.OutgoingFile(name, mime, size) { output ->
-                                writePayload(output)
-                            }), senderName = session.incomingSenderName,
-                                recipientName = target.remotePeerName,
-                                transferTimestamp = session.incomingTransferTimestamp,
-                                batchId = "$transferKey:relay")
-                            if (!markReceivedTransferComplete(transferKey)) {
-                                throw IOException(
-                                    "File sudah diteruskan, tetapi penanda deduplikasi relay gagal disimpan."
-                                )
-                            }
+                    },
+                    relay = { writePayload ->
+                        val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
+                            ?: throw IOException("Perangkat tujuan sudah terputus.")
+                        target.sendBatch(listOf(SharingSession.OutgoingFile(name, mime, size) { output ->
+                            writePayload(output)
+                        }), senderName = session.incomingSenderName,
+                            recipientName = target.remotePeerName,
+                            transferTimestamp = session.incomingTransferTimestamp,
+                            batchId = "$transferKey:relay")
+                        if (!markReceivedTransferComplete(transferKey)) {
+                            throw IOException(
+                                "File sudah diteruskan, tetapi penanda deduplikasi relay gagal disimpan."
+                            )
                         }
-                        return
+                    },
+                    receiveLocally = {
+                        receiveIncomingFileLocally(name, mime, size, input, session.incomingSenderName,
+                            session.incomingRecipientName, session.incomingTransferTimestamp, transferKey)
                     }
-                    receiveIncomingFileLocally(name, mime, size, input, session.incomingSenderName,
-                        session.incomingRecipientName, session.incomingTransferTimestamp, transferKey)
-                } finally {
-                    releaseIncomingTransfer(transferKey)
-                }
+                )
             }
 
             override fun onIncomingFile(
