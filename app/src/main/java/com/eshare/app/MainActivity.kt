@@ -740,10 +740,10 @@ class MainActivity : ComponentActivity() {
         val openedFromExternalFile = intent?.action == Intent.ACTION_SEND ||
             intent?.action == Intent.ACTION_SEND_MULTIPLE || intent?.action == Intent.ACTION_VIEW
         showDashboard()
-        if (!openedFromExternalFile &&
+        val showFirstRunOnboarding = !openedFromExternalFile &&
             !getSharedPreferences("eshare_onboarding", Context.MODE_PRIVATE)
                 .getBoolean("completed", false)
-        ) {
+        if (showFirstRunOnboarding) {
             showOnboarding()
         }
         // Reattach the current screen to sessions that outlive Activity recreation.
@@ -766,7 +766,7 @@ class MainActivity : ComponentActivity() {
             startupArchiveCleanupNotice = false
         }
         handleIncomingFileIntent(intent)
-        requestInitialPermissionsOnce()
+        if (!showFirstRunOnboarding) requestInitialPermissionsOnce()
     }
 
     override fun onNewIntent(intent: Intent) {
