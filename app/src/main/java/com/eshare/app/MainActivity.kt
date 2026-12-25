@@ -3752,7 +3752,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         root.addView(header)
         val normalHeaderCollapseViews = mutableListOf<View>(header)
 
-        // Breadcrumb: Penyimpanan › Download › ...
+        // Breadcrumb: Penyimpanan / Download / ...
         val breadcrumbScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -4827,14 +4827,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     else -> "Tidak ada hasil."
                 }
                 val emptyIcon = when (managerQuickFilter) {
-                    "AUDIO" -> "♫"
-                    "PHOTO" -> "▧"
-                    "VIDEO" -> "▶"
+                    "AUDIO" -> "AUDIO"
+                    "PHOTO" -> "FOTO"
+                    "VIDEO" -> "VIDEO"
                     "APK" -> "APK"
                     "ARCHIVE" -> "ZIP"
                     "DOCS" -> "DOC"
                     "OTHER" -> "LAIN"
-                    else -> "▱"
+                    else -> "FILE"
                 }
                 val emptyTitle = when {
                     categoryScanPending -> "Memindai file…"
@@ -5391,13 +5391,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             "rar" -> Color.parseColor("#B99BFF") to "RAR"
             "apk", "aab", "apks", "xapk" -> Color.parseColor("#5FE3B8") to "APK"
             "mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "amr",
-            "aiff", "aif", "mid", "midi", "wma", "3ga" -> Color.parseColor("#5FE3B8") to "♪"
+            "aiff", "aif", "mid", "midi", "wma", "3ga" -> Color.parseColor("#5FE3B8") to "AUDIO"
             "mp4", "m4v", "mkv", "mov", "3gp", "3g2", "webm", "avi", "wmv",
             "flv", "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "vob", "ogv", "asf" ->
-                Color.parseColor("#E6A86B") to "▶"
+                Color.parseColor("#E6A86B") to "VIDEO"
             "jpg", "jpeg", "jpe", "png", "webp", "gif", "bmp", "heic", "heif",
             "avif", "tif", "tiff", "dng", "raw", "cr2", "nef", "arw", "rw2",
-            "orf", "pef", "srw", "jxl" -> Color.parseColor("#75B7E8") to "▧"
+            "orf", "pef", "srw", "jxl" -> Color.parseColor("#75B7E8") to "IMAGE"
             "kt", "xml", "html", "java", "jar", "json", "txt", "css", "js",
             "py", "c", "cpp", "h", "sh", "gradle", "properties", "md", "yaml",
             "yml", "sql" -> Color.parseColor("#5FE3B8") to when (ext) {
@@ -6101,10 +6101,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             seek.isEnabled = true
                             seek.max = it.duration
                             it.start()
-                            play.text = "Ⅱ  Jeda"
+                            play.text = "Jeda"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_pause, 0, 0, 0)
                             handler.post(updater)
                         }
-                        setOnCompletionListener { play.text = "▶  Putar"; seek.progress = 0 }
+                        setOnCompletionListener { play.text = "Putar"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0); seek.progress = 0 }
                         setOnErrorListener { _, _, _ -> setStatus("Format audio tidak didukung."); true }
                         prepareAsync()
                     }
@@ -6112,7 +6112,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 } catch (e: Exception) { setStatus("Gagal membuka audio: ${e.message}") }
             } else if (current.isPlaying) {
                 current.pause()
-                play.text = "▶  Lanjutkan"
+                play.text = "Lanjutkan"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0)
             } else {
                 current.start()
                 play.text = "Ⅱ  Jeda"
@@ -6346,7 +6346,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 addView(eshareUiLabel(label, 13f, Color.WHITE, true).apply {
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = eshareDp(10) }
                 })
-                addView(eshareUiLabel("›", 20f, Color.parseColor("#8FA69B"), true))
+                addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.eshare_ic_chevron_right); setColorFilter(Color.parseColor("#8FA69B")); contentDescription = "Buka folder"; layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20)) })
                 setOnClickListener {
                     createMenuDialog?.dismiss()
                     onClick()
