@@ -9129,9 +9129,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val wifiTransport = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
                 val wifiInfo = capabilities?.transportInfo as? android.net.wifi.WifiInfo
                 val actualSsid = wifiInfo?.ssid?.trim('"')
-                val ssidMismatch = !actualSsid.isNullOrBlank() &&
-                    actualSsid != "<unknown ssid>" && actualSsid != ssid
-                if (!wifiTransport || ssidMismatch) {
+                val expectedNetwork = EShareWifiJoinPolicy.isExpectedNetwork(
+                    wifiTransport, actualSsid, ssid
+                )
+                if (!expectedNetwork) {
                     Log.e("eShare-WiFi", "Rejected network: wifi=$wifiTransport, expectedSsid=$ssid, actualSsid=$actualSsid, attempt=$attempt")
                     try { connectivityManager.unregisterNetworkCallback(this) } catch (_: Exception) {}
                     if (networkCallback === this) networkCallback = null
