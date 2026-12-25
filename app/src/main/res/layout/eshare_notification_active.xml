@@ -30,7 +30,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="eShare sedang aktif"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="#F4FFF8"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -41,7 +41,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:text="Menjaga koneksi dan transfer tetap aktif"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="#D2E5DA"
             android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>
