@@ -89,6 +89,7 @@ internal class EShareOutgoingTransferRuntime(
         lastFailedResult = null
         control.begin(request.session, cancellation)
         activeBatch = true
+        (appContext as? EShareApplication)?.setForegroundTask("outgoing", "Mengirim file ke perangkat...")
         notifyObserver { it.onSendingChanged(true) }
         val worker = Thread({ runBatch(request, cancellation) }, "eShare-outgoing-batch")
             .apply { isDaemon = true }
@@ -236,6 +237,7 @@ internal class EShareOutgoingTransferRuntime(
                 EShareDiagnosticLog.record("history", "Outgoing history persistence failed; transfer lifecycle continues", error)
             }
             control.finish(cancellation)
+            (appContext as? EShareApplication)?.clearForegroundTask("outgoing")
             activeWorker = null
             activeBatch = false
             val completed = result ?: Result(
