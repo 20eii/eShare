@@ -1812,21 +1812,37 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showInviteQrPage() {
-        if (currentInvitePayload.isBlank()) { setStatus("Buat Sharing Area terlebih dahulu untuk membuat QR undangan."); return }
+        // QR pada menu Invite ditujukan untuk calon pengguna yang belum memasang eShare.
+        // Isinya URL website, bukan payload koneksi Sharing Area.
+        val websiteUrl = "https://20eii.github.io/eShare/"
         val root = pageRoot().apply { tag = "eshare-invite-qr" }
         root.addView(pageHeader("QR Code") { showInvitePage() })
-        root.addView(eshareLabel("Pindai kode ini untuk bergabung ke Sharing Area.\n\neShare adalah aplikasi transfer file langsung antarperangkat, tanpa internet.\nhttps://20eii.github.io/eShare/", 12f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
+        root.addView(eshareLabel(
+            "Pindai kode ini dengan kamera HP untuk membuka website eShare di Chrome atau browser bawaan.\n\nPelajari eShare dan unduh aplikasinya di:",
+            12f, Color.parseColor("#93A89E")
+        ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
+        root.addView(eshareLabel(websiteUrl, 12f, Color.parseColor("#6EE7B7"), true).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setPadding(eshareDp(12), eshareDp(10), eshareDp(12), 0)
+        })
         val frame = FrameLayout(this).apply {
-            background = eshareRounded(Color.WHITE, 18); setPadding(eshareDp(16), eshareDp(16), eshareDp(16), eshareDp(16))
-            layoutParams = LinearLayout.LayoutParams(eshareDp(260), eshareDp(260)).apply { gravity = Gravity.CENTER; topMargin = eshareDp(24) }
+            background = eshareRounded(Color.WHITE, 18)
+            setPadding(eshareDp(16), eshareDp(16), eshareDp(16), eshareDp(16))
+            layoutParams = LinearLayout.LayoutParams(eshareDp(260), eshareDp(260)).apply {
+                gravity = Gravity.CENTER
+                topMargin = eshareDp(24)
+            }
         }
         frame.addView(ImageView(this).apply {
-            setImageBitmap(makeQrBitmap(currentInvitePayload)); scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = FrameLayout.LayoutParams(-1, -1); contentDescription = "QR undangan eShare"
+            setImageBitmap(makeQrBitmap(websiteUrl))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+            contentDescription = "QR website eShare"
         })
-        root.addView(frame); replaceScreen(root)
+        root.addView(frame)
+        replaceScreen(root)
     }
-
     private fun showAboutPage() {
         val root = pageRoot().apply { tag = "eshare-about-page" }
         root.addView(pageHeader("Tentang") { showProfileTab() })
