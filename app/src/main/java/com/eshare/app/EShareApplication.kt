@@ -59,8 +59,9 @@ internal class EShareApplication : Application() {
     private fun refreshForegroundService() {
         val intent = Intent(this, EShareForegroundService::class.java)
         if (foregroundTasks.isEmpty()) {
-            intent.action = EShareForegroundService.ACTION_STOP
-            runCatching { startService(intent) }.onFailure {
+            // stopService() is allowed while the app is backgrounded; starting a
+            // regular service just to stop the FGS can be rejected on Android 8+.
+            runCatching { stopService(intent) }.onFailure {
                 EShareDiagnosticLog.record("foreground-service", "Unable to stop foreground service", it)
             }
         } else {
