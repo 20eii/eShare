@@ -6275,10 +6275,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             previewDialogRef = dialog
             val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
             val previousNavVisibility = bottomNav?.visibility
+            val previousSystemUiVisibility = window.decorView.systemUiVisibility
             bottomNav?.visibility = View.GONE
             dialog.setOnDismissListener {
                 image.setImageDrawable(null)
                 bitmap.recycle()
+                window.decorView.systemUiVisibility = previousSystemUiVisibility
                 if (bottomNav != null && previousNavVisibility != null) bottomNav.visibility = previousNavVisibility
             }
             dialog.setCanceledOnTouchOutside(true)
@@ -6286,6 +6288,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             dialog.window?.setBackgroundDrawableResource(android.R.color.black)
             dialog.window?.setDimAmount(0f)
             dialog.window?.setLayout(-1, -1)
+            dialog.window?.decorView?.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
         } catch (e: Exception) {
             setStatus("Gagal menampilkan gambar: ${e.message}")
         }
@@ -6308,7 +6318,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 clipToOutline = true
             }
             video.setVideoURI(uri)
-            frame.addView(video, FrameLayout.LayoutParams(-1, eshareDp(260), Gravity.CENTER))
+            frame.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
 
             val controlBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -6358,16 +6368,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             val previousOrientation = requestedOrientation
             var landscapeFullscreen = false
-            fullscreen.setOnClickListener {
-                landscapeFullscreen = !landscapeFullscreen
-                requestedOrientation = if (landscapeFullscreen) {
-                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                } else {
-                    previousOrientation
-                }
-                fullscreen.contentDescription = if (landscapeFullscreen) "Kembali ke mode portrait" else "Putar dalam layar penuh landscape"
-                revealControls()
-            }
             controlBar.addView(playPause)
             controlBar.addView(seek)
             controlBar.addView(time)
@@ -6394,6 +6394,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 handler.postDelayed(hideControls, 3000L)
                 handler.removeCallbacks(updateProgress)
                 handler.post(updateProgress)
+            }
+            fullscreen.setOnClickListener {
+                landscapeFullscreen = !landscapeFullscreen
+                requestedOrientation = if (landscapeFullscreen) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    previousOrientation
+                }
+                fullscreen.contentDescription = if (landscapeFullscreen) "Kembali ke mode portrait" else "Putar dalam layar penuh landscape"
+                revealControls()
             }
             frame.setOnClickListener { revealControls() }
             video.setOnClickListener { revealControls() }
@@ -6432,12 +6442,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             previewDialogRef = dialog
             val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
             val previousNavVisibility = bottomNav?.visibility
+            val previousSystemUiVisibility = window.decorView.systemUiVisibility
             bottomNav?.visibility = View.GONE
             dialog.setOnDismissListener {
                 handler.removeCallbacks(hideControls)
                 handler.removeCallbacks(updateProgress)
                 video.stopPlayback()
                 requestedOrientation = previousOrientation
+                window.decorView.systemUiVisibility = previousSystemUiVisibility
                 if (bottomNav != null && previousNavVisibility != null) bottomNav.visibility = previousNavVisibility
             }
             dialog.setCanceledOnTouchOutside(true)
@@ -6445,6 +6457,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             dialog.window?.setBackgroundDrawableResource(android.R.color.black)
             dialog.window?.setDimAmount(0f)
             dialog.window?.setLayout(-1, -1)
+            dialog.window?.decorView?.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
             video.setOnPreparedListener { player ->
                 player.isLooping = false
                 seek.max = 1000
