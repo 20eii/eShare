@@ -1088,6 +1088,7 @@ class MainActivity : ComponentActivity() {
         scannerPageOpen = false
         stopCameraScanner()
         val root = LinearLayout(this).apply {
+            tag = "eshare-dashboard"
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
@@ -1677,7 +1678,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showProfileTab() {
-        val root = pageRoot()
+        val root = pageRoot().apply { tag = "eshare-profile" }
         root.addView(eshareLabel("Saya", 22f, Color.WHITE, true))
         val scroll = ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         val content = LinearLayout(this).apply {
@@ -3536,7 +3537,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 scannerPageOpen = false; autoSendAfterInitialJoin = false; showDashboard()
             }
             else -> {
-                if (currentPageTag == null) moveTaskToBack(true) else showDashboard()
+                if (currentPageTag == "eshare-dashboard") moveTaskToBack(true) else showDashboard()
             }
         }
     }
