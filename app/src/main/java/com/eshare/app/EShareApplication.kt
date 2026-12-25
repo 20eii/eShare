@@ -80,10 +80,17 @@ internal class EShareApplication : Application() {
                 EShareDiagnosticLog.record("foreground-service", "Unable to stop foreground service", it)
             }
         } else {
-            intent.putExtra(
-                EShareForegroundService.EXTRA_MESSAGE,
-                foregroundTasks.values.lastOrNull() ?: "Menjaga koneksi dan transfer tetap aktif"
-            )
+            val priority = mapOf("incoming" to 0, "outgoing" to 1, "host" to 2)
+            val liveMessage = foregroundTasks.entries
+                .sortedWith(compareBy<Map.Entry<String, String>> { priority[it.key.substringBefore(':')] ?: 3 }
+                    .thenBy { it.key })
+                .map { it.value.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(3)
+                .joinToString("\n")
+                .ifBlank { "Menjaga koneksi dan transfer tetap aktif" }
+            intent.putExtra(EShareForegroundService.EXTRA_MESSAGE, liveMessage)
             runCatching { ContextCompat.startForegroundService(this, intent) }.onFailure {
                 EShareDiagnosticLog.record("foreground-service", "Unable to start foreground service", it)
             }
