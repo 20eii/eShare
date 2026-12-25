@@ -25,7 +25,7 @@ class EShareIncomingTransferRouterTest {
             claim = { true },
             release = { released = true },
             onCompletedDuplicate = { duplicateNotified = true },
-            relay = { _: (OutputStream) -> Unit -> dispatched = true },
+            relay = { _ -> dispatched = true },
             receiveLocally = { dispatched = true }
         )
 
@@ -47,7 +47,7 @@ class EShareIncomingTransferRouterTest {
                 relayRequired = false,
                 claim = { null },
                 release = { released = true },
-                relay = { _: (OutputStream) -> Unit -> },
+                relay = { _ -> },
                 receiveLocally = {}
             )
         }
@@ -68,7 +68,7 @@ class EShareIncomingTransferRouterTest {
             relayRequired = false,
             claim = { false },
             release = { released = true },
-            relay = { _: (OutputStream) -> Unit -> },
+            relay = { _ -> },
             receiveLocally = { received = true }
         )
 
@@ -89,7 +89,7 @@ class EShareIncomingTransferRouterTest {
                 relayRequired = false,
                 claim = { false },
                 release = { released = true },
-                relay = { _: (OutputStream) -> Unit -> },
+                relay = { _ -> },
                 receiveLocally = { throw IOException("storage failed") }
             )
         }
