@@ -3022,7 +3022,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 gravity = Gravity.CENTER
                 setPadding(0, eshareDp(2), 0, eshareDp(10))
             }
-            root.addView(sharingEtaText)
+            sharingEtaText?.let { root.addView(it) }
+            updateSharingEtaLabel()
 
             root.addView(eshareUiLabel("FILE DI RUANG INI", 9f, muted, true).apply {
                 letterSpacing = 0.08f
