@@ -6,6 +6,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class EShareOutgoingSendControlTest {
@@ -18,9 +20,11 @@ class EShareOutgoingSendControlTest {
     }
 
     private class TrackedInput : ByteArrayInputStream(byteArrayOf(1, 2, 3)) {
-        var closed = false
+        @Volatile var closed = false
+        val closedLatch = CountDownLatch(1)
         override fun close() {
             closed = true
+            closedLatch.countDown()
             super.close()
         }
     }
@@ -31,7 +35,15 @@ class EShareOutgoingSendControlTest {
         val session = FakeSession()
         val token = AtomicBoolean(false)
         val source = TrackedInput()
-        val worker = Thread {}
+        val workerInterrupted = AtomicBoolean(false)
+        val worker = Thread {
+            try {
+                CountDownLatch(1).await()
+            } catch (_: InterruptedException) {
+                workerInterrupted.set(true)
+            }
+        }
+        worker.start()
 
         control.begin(session, token)
         control.attachWorker(worker)
@@ -39,9 +51,10 @@ class EShareOutgoingSendControlTest {
 
         assertSame(session, control.cancel())
         assertTrue(token.get())
-        assertTrue(source.closed)
+        assertTrue(source.closedLatch.await(1, TimeUnit.SECONDS))
         assertTrue(session.disconnected)
-        assertTrue(worker.isInterrupted)
+        worker.join(1_000)
+        assertTrue(workerInterrupted.get())
 
         control.finish(token)
         assertNull(control.session)
