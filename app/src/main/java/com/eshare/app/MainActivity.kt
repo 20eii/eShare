@@ -1657,6 +1657,7 @@ class MainActivity : ComponentActivity() {
             content.addView(row)
         }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", "↗") { showInvitePage() }
+        menuRow("Update", "Unduh versi terbaru eShare", "⇧") { openEshareWebsite("#updates") }
         menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", "ⓘ") { showAboutPage() }
         menuRow("Panduan Izin", "Atur izin yang dibutuhkan eShare", "✓") { showPermissionGuide() }
         val diagnostics = LinearLayout(this).apply {
@@ -1753,9 +1754,7 @@ class MainActivity : ComponentActivity() {
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "—" }.getOrDefault("—")
         body.addView(eshareLabel("Versi $version", 11f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER })
         body.addView(eshareActionButton("Privacy Policy", Color.TRANSPARENT, Color.parseColor("#AFC4B8")) {
-            AlertDialog.Builder(this).setTitle("Privacy Policy")
-                .setMessage("Tautan kebijakan privasi resmi belum dikonfigurasi.")
-                .setPositiveButton("Tutup", null).show()
+            openEshareWebsite("#privacy")
         }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(48)).apply { topMargin = eshareDp(36) } })
         root.addView(body); replaceScreen(root)
     }
@@ -1800,6 +1799,15 @@ class MainActivity : ComponentActivity() {
             showProfileTab()
         })
         replaceScreen(root)
+    }
+
+    private fun openEshareWebsite(section: String = "") {
+        val url = "https://20eii.github.io/eShare-588/" + section
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            setStatus("Tidak bisa membuka website eShare: ${it.message}")
+        }
     }
 
     private fun shareDiagnosticLog() {
