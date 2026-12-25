@@ -177,22 +177,17 @@ class MainActivity : ComponentActivity() {
         get() = appRuntime.sessionRegistry.primarySession
         set(value) { appRuntime.sessionRegistry.primarySession = value }
     private val outgoingSendControl: EShareOutgoingSendControl get() = appRuntime.outgoingSendControl
+    private val incomingTransferRuntime: EShareIncomingTransferRuntime get() = appRuntime.incomingTransferRuntime
     private val activeSendSession: SharingSession? get() = outgoingSendControl.session as? SharingSession
     private val activeSendInputStream: java.io.InputStream? get() = outgoingSendControl.sourceStream
     private val activeSendWorkerThread: Thread? get() = outgoingSendControl.workerThread
     private val activeSendCancellation: java.util.concurrent.atomic.AtomicBoolean? get() = outgoingSendControl.cancellation
     private val hostSessions: MutableSet<SharingSession> get() = appRuntime.sessionRegistry.hostSessions
-    private val incomingFileWriter by lazy(LazyThreadSafetyMode.NONE) {
-        EShareIncomingFileWriter(applicationContext, pendingReceiveRecovery)
-    }
     private val outgoingFileStreamer by lazy(LazyThreadSafetyMode.NONE) {
         EShareOutgoingFileStreamer()
     }
     private val outgoingSourceOpener by lazy(LazyThreadSafetyMode.NONE) {
         EShareOutgoingSourceOpener(applicationContext)
-    }
-    private val pendingReceiveRecovery by lazy(LazyThreadSafetyMode.NONE) {
-        ESharePendingReceiveRecovery(applicationContext)
     }
     private val sharingMembers = java.util.concurrent.CopyOnWriteArrayList<SharingSession.PeerInfo>()
     @Volatile private var suppressDisconnectPopup = false
@@ -214,20 +209,17 @@ class MainActivity : ComponentActivity() {
     private var pendingJoinAfterWifi = false
 
     private val selectedUris = mutableListOf<Uri>()
-    private val receivedTransferDedupe by lazy(LazyThreadSafetyMode.NONE) {
-        EShareTransferDedupe(this)
-    }
 
     private fun receivedTransferKey(batchId: String, fileIndex: Int): String =
         "$batchId:$fileIndex".take(256)
 
     // Atomic claim: completed=true, in-flight=null, newly claimed=false.
-    private fun claimIncomingTransfer(key: String): Boolean? = receivedTransferDedupe.claim(key)
+    private fun claimIncomingTransfer(key: String): Boolean? = incomingTransferRuntime.dedupe.claim(key)
 
-    private fun releaseIncomingTransfer(key: String) = receivedTransferDedupe.release(key)
+    private fun releaseIncomingTransfer(key: String) = incomingTransferRuntime.dedupe.release(key)
 
     private fun markReceivedTransferComplete(key: String): Boolean =
-        receivedTransferDedupe.markComplete(key)
+        incomingTransferRuntime.dedupe.markComplete(key)
 
     private fun drainIncomingPayload(input: DataInputStream, size: Long) {
         var remaining = size
@@ -8687,7 +8679,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         onProgress: ((Int, Double) -> Unit)? = null
     ): Pair<Uri, String> {
         val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
-        return incomingFileWriter.receive(input, safeName, size, mime, onProgress) { percent, received, total, speed ->
+        return incomingTransferRuntime.fileWriter.receive(input, safeName, size, mime, onProgress) { percent, received, total, speed ->
             setProgress(
                 percent,
                 "Menerima $safeName • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(total)}\\nTulis & terima: ${eshareFormatSpeed(speed)}"
