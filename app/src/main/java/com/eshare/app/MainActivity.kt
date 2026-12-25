@@ -8524,9 +8524,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 item.progress = percent
                 item.speed = speed
                 updateTransferTile(item)
+                val remainingBytes = (totalBytes - receivedBytes).coerceAtLeast(0L)
+                val etaSeconds = if (speed > 0.0) (remainingBytes / speed).toLong().coerceAtLeast(0L) else -1L
+                val etaLabel = when {
+                    etaSeconds < 0L -> "Menghitung sisa waktu..."
+                    etaSeconds >= 3600L -> "Sisa ~${etaSeconds / 3600}j ${(etaSeconds % 3600) / 60}m"
+                    etaSeconds >= 60L -> "Sisa ~${etaSeconds / 60} menit"
+                    else -> "Sisa ~${etaSeconds} detik"
+                }
                 setProgress(
                     percent,
-                    "Menerima ${item.name} • $percent% • ${eshareFormatBytes(receivedBytes)} / ${eshareFormatBytes(totalBytes)}\nTulis & terima: ${eshareFormatSpeed(speed)}"
+                    "Menerima ${item.name} • $percent% • ${eshareFormatBytes(receivedBytes)} / ${eshareFormatBytes(totalBytes)}\n${etaLabel} • ${eshareFormatSpeed(speed)}"
                 )
             }
 
