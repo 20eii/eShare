@@ -1116,7 +1116,7 @@ class MainActivity : ComponentActivity() {
         return screenHost
     }
 
-    private fun pageRoot(): LinearLayout = LinearLayout(this).apply {
+    private fun pageRoot(includeNavigationInset: Boolean = true): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(eshareDp(20), eshareDp(28), eshareDp(20), eshareDp(20))
         setBackgroundColor(Color.parseColor("#0A120F"))
@@ -1134,7 +1134,7 @@ class MainActivity : ComponentActivity() {
                 eshareDp(20),
                 eshareDp(32) + bars.top,
                 eshareDp(20),
-                eshareDp(20) + bars.bottom
+                if (includeNavigationInset) eshareDp(20) + bars.bottom else 0
             )
             insets
         }
@@ -1772,7 +1772,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showProfileTab() {
-        val root = pageRoot().apply { tag = "eshare-profile" }
+        val root = pageRoot(includeNavigationInset = false).apply { tag = "eshare-profile" }
         root.addView(eshareLabel("Saya", 22f, Color.WHITE, true))
         val scroll = ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         val content = LinearLayout(this).apply {
