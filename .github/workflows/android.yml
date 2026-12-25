@@ -52,8 +52,18 @@ jobs:
         run: |
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK_PATH"
-          command -v apksigner
-          apksigner verify --verbose --print-certs "$APK_PATH"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/build-tools" ]; then
+            echo "Android SDK build-tools directory tidak ditemukan." >&2
+            exit 1
+          fi
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner tidak ditemukan di Android SDK build-tools." >&2
+            exit 1
+          fi
+          echo "Menggunakan: $APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
           sha256sum "$APK_PATH"
       - name: Remove temporary signing key
         if: always()
