@@ -255,6 +255,12 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { it.isNotBlank() && it.length <= 128 }
             ?: java.util.UUID.randomUUID().toString()
         selectedUris.clear()
+        // A live application-owned worker already owns this snapshot. Do not
+        // expose the persisted retry copy as a second sendable queue in a new Activity.
+        if (outgoingTransferRuntime.isSending) {
+            pendingManagerSendReturn = false
+            return
+        }
         selectedUris.addAll(restored.uris)
         pendingManagerSendReturn = restored.uris.isNotEmpty()
         // Migrasi antrean lama dari StringSet dapat mengubah urutan; buang batch ID
@@ -8359,20 +8365,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
 
             override fun onOutgoingFinished(result: EShareOutgoingTransferRuntime.Result) {
-                pendingSendBatchId = result.nextBatchId
-                retrySendTargetPeerId = result.targetPeerId
-                retrySendDirectSession = result.directSession
-                if (!result.success) {
-                    synchronized(selectedUris) {
-                        selectedUris.clear()
-                        selectedUris.addAll(result.restoredUris)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    pendingSendBatchId = result.nextBatchId
+                    retrySendTargetPeerId = result.targetPeerId
+                    retrySendDirectSession = result.directSession
+                    if (!result.success) {
+                        synchronized(selectedUris) {
+                            selectedUris.clear()
+                            selectedUris.addAll(result.restoredUris)
+                        }
+                        updateFileText()
+                    } else {
+                        retrySendTargetPeerId = null
+                        retrySendDirectSession = null
                     }
-                    updateFileText()
-                } else {
-                    retrySendTargetPeerId = null
-                    retrySendDirectSession = null
+                    sending = connectionAttemptActive
                 }
-                sending = connectionAttemptActive
             }
         }
         attachedOutgoingTransferObserver = observer
