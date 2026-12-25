@@ -275,7 +275,13 @@ class MainActivity : ComponentActivity() {
         if (restored.usedLegacyOrder && restored.savedCount > 0) {
             resetPendingSendBatchId()
             startupArchiveCleanupNotice = true
-            persistPendingSendQueue()
+            if (!persistPendingSendQueue()) {
+                // Keep the legacy record untouched and never expose a queue whose
+                // new batch ID was not durably committed.
+                selectedUris.clear()
+                pendingManagerSendReturn = false
+                startupPendingSendQueuePersistFailed = true
+            }
         }
     }
     // Satu sumber kebenaran pilihan: path absolut, bukan warna/highlight View.
@@ -438,6 +444,7 @@ class MainActivity : ComponentActivity() {
     private var pendingManagerSendReturn = false
     private var startupArchiveCleanupNotice = false
     private var startupPendingSendUnavailableCount = 0
+    private var startupPendingSendQueuePersistFailed = false
 
     private fun startSendFileSelection() {
         // File boleh dipilih sebelum peer tersedia. finishSendFileSelection()
@@ -655,10 +662,13 @@ class MainActivity : ComponentActivity() {
         setStatus("Buat Area atau Gabung Area untuk mulai berbagi.")
         if (startupArchiveCleanupNotice) {
             setStatus(
-                if (startupPendingSendUnavailableCount > 0) {
-                    "${startupPendingSendUnavailableCount} file dari antrean sebelumnya tidak lagi bisa diakses. Tidak ada file yang dikirim sebagian; bagikan ulang seluruh pilihan file."
-                } else {
-                    "Antrean lama diperbarui. Jika file dari aplikasi lain tidak bisa dipulihkan, bagikan ulang file tersebut."
+                when {
+                    startupPendingSendUnavailableCount > 0 ->
+                        "${startupPendingSendUnavailableCount} file dari antrean sebelumnya tidak lagi bisa diakses. Tidak ada file yang dikirim sebagian; bagikan ulang seluruh pilihan file."
+                    startupPendingSendQueuePersistFailed ->
+                        "Antrean lama belum berhasil diperbarui. Pengiriman ditahan; pilih dan bagikan ulang file agar antrean tersimpan dengan aman."
+                    else ->
+                        "Antrean lama diperbarui. Jika file dari aplikasi lain tidak bisa dipulihkan, bagikan ulang file tersebut."
                 }
             )
             startupArchiveCleanupNotice = false
