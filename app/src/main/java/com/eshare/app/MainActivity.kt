@@ -6097,6 +6097,33 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         } catch (error: Exception) { setStatus("Paket aplikasi tidak dapat diperiksa: ${error.message}"); openManagerFileExternally(file) }
     }
 
+    private fun showTarContents(file: File) {
+        try {
+            val listing = EShareExtendedFormats.readTarListing(file)
+            val content = TextView(this).apply {
+                text = listing
+                textSize = 12f
+                setTextColor(Color.parseColor("#DCEAE1"))
+                setPadding(eshareDp(16), eshareDp(12), eshareDp(16), eshareDp(12))
+                typeface = Typeface.create("monospace", Typeface.NORMAL)
+                setTextIsSelectable(true)
+            }
+            val scroll = ScrollView(this).apply {
+                addView(content, ViewGroup.LayoutParams(-1, -2))
+                setBackgroundColor(Color.parseColor("#0A120E"))
+            }
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Isi arsip • " + file.name)
+                .setView(scroll)
+                .setPositiveButton("Tutup", null)
+                .create()
+            dialog.show()
+            dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.78f).toInt())
+        } catch (error: Exception) {
+            setStatus("Arsip TAR tidak dapat dibaca: " + error.message)
+        }
+    }
+
     private fun showArchiveCompatibility(file: File) {
         AlertDialog.Builder(this).setTitle("Arsip ${file.extension.uppercase(Locale.US)}")
             .setMessage("Arsip terdeteksi. Pembacaan RAR/7Z belum tersedia di viewer internal agar ukuran APK tetap ringan. Buka dengan aplikasi arsip yang terpasang.")
@@ -6125,6 +6152,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun openManagerFile(file: File) {
         if (!file.isFile || !file.canRead()) {
             setStatus("File tidak dapat dibuka.")
+            return
+        }
+        val lowerName = file.name.lowercase(Locale.US)
+        if (lowerName.endsWith(".tar") || lowerName.endsWith(".tar.gz") || lowerName.endsWith(".tgz")) {
+            showTarContents(file)
             return
         }
         when (file.extension.lowercase(Locale.US)) {
