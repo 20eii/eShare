@@ -39,7 +39,7 @@ class EShareRadarLaunchOverlay(context: Context) : View(context) {
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val maxRadius = hypot(width.toFloat(), height.toFloat()) * 0.58f
+        val maxRadius = hypot(width.toDouble(), height.toDouble()).toFloat() * 0.58f
         val alpha = ((1f - progress) * 150f).toInt().coerceIn(0, 150)
 
         // A subtle radar wash keeps the sweep visible without obscuring the app.
