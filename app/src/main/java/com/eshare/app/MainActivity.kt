@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ContentValues
 import android.app.AlertDialog
 import android.app.ProgressDialog
-import android.app.usage.StorageStatsManager
 import android.animation.ValueAnimator
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
@@ -30,7 +29,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
-import android.os.UserHandle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
