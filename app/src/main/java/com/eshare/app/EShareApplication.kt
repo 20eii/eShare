@@ -2,6 +2,7 @@ package com.eshare.app
 
 import android.app.Application
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import java.util.concurrent.ConcurrentHashMap
 
@@ -39,6 +40,7 @@ internal class EShareApplication : Application() {
         )
     }
     private val foregroundTasks = ConcurrentHashMap<String, String>()
+    private var lastForegroundNotificationAt = 0L
 
     /**
      * A task key is independently owned by its runtime, so concurrent host,
@@ -48,6 +50,19 @@ internal class EShareApplication : Application() {
     fun setForegroundTask(key: String, message: String) {
         foregroundTasks[key] = message
         refreshForegroundService()
+    }
+
+    @Synchronized
+    fun updateForegroundTask(key: String, message: String) {
+        if (!foregroundTasks.containsKey(key)) return
+        foregroundTasks[key] = message
+        val now = SystemClock.elapsedRealtime()
+        // Progress callbacks can arrive many times per second; coalesce notification
+        // updates to keep Android's notification pipeline responsive.
+        if (now - lastForegroundNotificationAt >= 750L) {
+            lastForegroundNotificationAt = now
+            refreshForegroundService()
+        }
     }
 
     @Synchronized
