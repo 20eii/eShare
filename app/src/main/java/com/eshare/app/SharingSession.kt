@@ -31,7 +31,7 @@ internal class SharingSession private constructor(
     val peerId: String = UUID.randomUUID().toString(),
     private val hostSide: Boolean = false,
     private val onClosed: (() -> Unit)? = null
-) {
+) : EShareOutgoingSession {
     data class PeerInfo(val id: String, val name: String)
     class TargetRouteException(message: String) : IOException(message)
 
@@ -458,7 +458,7 @@ internal class SharingSession private constructor(
         }
     }
 
-    fun disconnect() {
+    override fun disconnect() {
         closeInternal(IOException("Anda keluar dari Sharing Area."))
     }
 
