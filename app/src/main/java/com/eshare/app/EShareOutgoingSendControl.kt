@@ -4,14 +4,18 @@ import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Owns the cancellable resources for one outgoing batch.
- *
- * It deliberately has no Activity or UI references so the transfer-control
- * state can be retained independently from an Activity instance.
+ * Small session contract keeps cancellation ownership independently testable.
+ */
+internal interface EShareOutgoingSession {
+    fun disconnect()
+}
+
+/**
+ * Owns the cancellable resources for one outgoing batch without retaining UI.
  */
 internal class EShareOutgoingSendControl {
     @Volatile
-    var session: SharingSession? = null
+    var session: EShareOutgoingSession? = null
         private set
 
     @Volatile
@@ -27,7 +31,7 @@ internal class EShareOutgoingSendControl {
         private set
 
     @Synchronized
-    fun begin(session: SharingSession, cancellation: AtomicBoolean) {
+    fun begin(session: EShareOutgoingSession, cancellation: AtomicBoolean) {
         check(this.cancellation == null) { "An outgoing transfer is already active." }
         this.session = session
         this.cancellation = cancellation
@@ -60,7 +64,8 @@ internal class EShareOutgoingSendControl {
      * Signals cancellation before touching blocking resources. Returns the
      * session that was active so the owner can update its own session pointer.
      */
-    fun cancel(): SharingSession? {
+    @Synchronized
+    fun cancel(): EShareOutgoingSession? {
         cancellation?.set(true)
         val activeWorker = workerThread
         val activeSource = sourceStream
