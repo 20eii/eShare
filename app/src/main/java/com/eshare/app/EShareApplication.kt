@@ -11,6 +11,9 @@ internal class EShareApplication : Application() {
     val sessionRegistry = EShareSessionRegistry<SharingSession>()
     val outgoingSendControl = EShareOutgoingSendControl()
     val sessionListenerBridge = EShareSessionListenerBridge()
+    val incomingTransferRuntime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        EShareIncomingTransferRuntime(this)
+    }
 }
 
 /**
