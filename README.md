@@ -1,55 +1,130 @@
 # eShare
 
-App Android native (Kotlin) buat transfer file lokal tanpa internet, mirip SHAREit versi MVP.
+**Berbagi file antarperangkat Android melalui koneksi lokal.** eShare dibuat agar proses kirim dan terima file terasa praktis, dengan alur Sharing Area, QR koneksi, dan File Manager dalam satu aplikasi.
 
-## Cara kerja
+<p align="center">
+  <a href="https://20eii.github.io/eShare-588/"><strong>Website Resmi</strong></a> ·
+  <a href="https://20eii.github.io/eShare-588/#updates"><strong>Update & Download</strong></a> ·
+  <a href="https://20eii.github.io/eShare-588/#privacy"><strong>Privacy Policy</strong></a> ·
+  <a href="https://github.com/20eii/eShare-588/releases"><strong>GitHub Releases</strong></a>
+</p>
 
-- HP penerima menekan **Mulai Terima**: app menyalakan hotspot lokal
-  (`startLocalOnlyHotspot`), lalu menampilkan QR berisi SSID, password, IP, dan port.
-- HP pengirim menekan **Scan QR Penerima**, memilih file, lalu menekan **Kirim File**.
-  App join ke hotspot penerima pakai `WifiNetworkSpecifier` (muncul popup persetujuan
-  dari sistem), lalu mengirim file lewat socket TCP ke IP penerima port 8888.
-- File yang diterima tersimpan di folder `Download/eShare`.
+## Tentang eShare
 
-## Build di GitHub Actions
+eShare adalah aplikasi Android native berbasis Kotlin untuk transfer file melalui jaringan lokal. Pada alur transfer langsung, file dikirim dari perangkat pengirim ke perangkat penerima melalui koneksi lokal; koneksi internet tidak diperlukan untuk proses transfer tersebut.
 
-1. Buat repo baru kosong di GitHub (jangan centang README biar tidak konflik).
-2. Upload **isi folder eShare ini** ke root repo. Bukan folder eShare-nya,
-   tapi isinya: `app`, `settings.gradle.kts`, `build.gradle.kts`, dan seterusnya.
-3. Pastikan folder `.github` ikut ke-upload. Di root repo harus ada
-   `.github/workflows/android.yml`. Kalau folder `.github` tidak kelihatan di
-   file manager HP, buat file itu manual di GitHub lalu copy isi `build.yml`
-   yang ada di repo ini.
-4. Buka tab **Actions**, tunggu workflow **Android CI** hijau.
-5. Download artifact **eShare-debug-apk**, extract, install `app-debug.apk`
-   di 2 HP.
+### Fitur utama
 
-## Test pertama
+- **Sharing Area** — perangkat penerima membuat area berbagi lokal.
+- **QR koneksi** — membantu perangkat pengirim bergabung ke Sharing Area.
+- **Kirim & terima file** — transfer file melalui koneksi TCP lokal.
+- **File Manager** — menjelajahi file dan mengakses hasil penerimaan.
+- **Folder penerimaan** — file hasil transfer disimpan di `Download/eShare`.
+- **Status transfer** — menampilkan status dan progres proses berbagi.
+- **Invite** — membagikan informasi undangan melalui opsi berbagi perangkat.
 
-1. HP A: buka eShare, tekan **Mulai Terima**, izinkan permission.
-   Tunggu QR muncul. Catat SSID, password, dan IP yang tampil.
-2. HP B: tekan **Scan QR Penerima**, arahkan ke QR di HP A.
-3. HP B: tekan **Pilih File**, pilih 1 file kecil dulu buat test.
-4. HP B: tekan **Kirim File**, setujui popup join Wi-Fi dari sistem.
-5. Cek folder `Download/eShare` di HP A.
+> Fitur dan kompatibilitas dapat berubah mengikuti versi aplikasi. Baca catatan pada setiap GitHub Release.
 
-Kalau gagal, catat tulisan status terakhir di kedua HP (termasuk IP yang tampil
-di HP A), itu bahan buat revisi berikutnya.
+## Download dan update
 
-## Catatan
+Unduh aplikasi hanya dari kanal resmi:
 
-- Minimal Android 10 (API 29), target Android 14 (API 34).
-- Scan QR pakai Google Code Scanner, jadi HP pengirim butuh Google Play services.
-  Kalau scan gagal, SSID, password, dan IP bisa diketik manual.
-- Ini APK debug buat test, belum signing release.
+1. Buka [GitHub Releases](https://github.com/20eii/eShare-588/releases/latest).
+2. Baca catatan versi dan perubahan.
+3. Unduh file APK yang tersedia pada bagian **Assets**.
+4. Buka APK di perangkat Android dan ikuti konfirmasi sistem untuk memasang atau memperbarui aplikasi.
 
-## v0.2.0
+Website eShare menampilkan rilis terbaru secara otomatis dari GitHub Releases:
+**https://20eii.github.io/eShare-588/#updates**
 
-- QR sekarang format ESHARE2, menyertakan tipe keamanan hotspot
-  (WPA2/WPA3) dari `SoftApConfiguration.getSecurityType()`.
-- HP pengirim join sesuai tipe itu (`setWpa3Passphrase` /
-  `setWpa2Passphrase`), dan otomatis coba tipe satunya kalau gagal.
-- Mode kirim sekarang juga meminta izin NEARBY_WIFI_DEVICES
-  (Android 13+) / ACCESS_FINE_LOCATION (Android 12 ke bawah).
-- Kedua HP harus update ke versi ini, QR lama tidak membawa
-  info tipe keamanan.
+Pastikan APK berasal dari repositori `20eii/eShare-588`. Android dapat meminta izin instalasi dari sumber yang dipilih. Jangan memasang APK dari sumber yang tidak dikenal.
+
+## Cara menggunakan
+
+### Menerima file
+
+1. Buka eShare pada perangkat penerima.
+2. Pilih **Mulai Terima** untuk membuat Sharing Area.
+3. Ikuti instruksi koneksi dan tampilkan QR.
+4. Minta perangkat pengirim memindai QR dan menyetujui permintaan koneksi Android.
+5. File yang berhasil diterima tersedia di folder `Download/eShare`.
+
+### Mengirim file
+
+1. Buka eShare pada perangkat pengirim.
+2. Pilih **Scan QR Penerima** dan pindai QR dari perangkat penerima.
+3. Pilih file yang ingin dikirim.
+4. Setujui permintaan koneksi Wi-Fi dari Android bila muncul.
+5. Mulai transfer dan pantau statusnya.
+
+Kedua perangkat perlu berada dalam jangkauan koneksi lokal. Nama menu atau dialog dapat berbeda tergantung versi Android dan produsen perangkat.
+
+## Izin Android
+
+eShare meminta izin sesuai fitur yang digunakan, antara lain:
+
+- **Nearby Wi-Fi Devices** pada Android versi yang mendukung izin tersebut untuk operasi perangkat/jaringan Wi-Fi terdekat.
+- **Location** pada versi Android tertentu karena persyaratan sistem untuk operasi Wi-Fi.
+- **Akses file** untuk memilih, membaca, menyimpan, dan mengelola file.
+- **Notifikasi** untuk menampilkan informasi aktivitas transfer.
+- **Bluetooth** saat pengguna memilih alur undangan Bluetooth.
+- **Install packages** hanya ketika pengguna memilih memasang file APK.
+
+Izin dapat dikelola kembali melalui pengaturan Android. Beberapa fitur tidak akan berfungsi jika izin terkait ditolak.
+
+## Privasi dan keamanan
+
+- Transfer file langsung dirancang berjalan melalui jaringan lokal, bukan melalui server penyimpanan eShare.
+- Kode QR Sharing Area dapat memuat informasi koneksi lokal. Bagikan hanya kepada orang/perangkat yang dipercaya.
+- File yang diterima disimpan secara lokal di perangkat.
+- Jika mengirim log diagnostik, periksa kontennya terlebih dahulu sebelum membagikannya.
+- Pemindaian kode dapat menggunakan Google Play services. Aplikasi eksternal yang dipilih untuk berbagi tunduk pada kebijakan penyedia masing-masing.
+
+Baca [Privacy Policy](https://20eii.github.io/eShare-588/#privacy) untuk penjelasan lebih lengkap.
+
+## Build dari source
+
+Persyaratan pengembangan:
+
+- Android SDK dengan compile SDK 34.
+- JDK 17.
+- Gradle Wrapper yang disertakan pada repository.
+
+Build lokal:
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+APK debug berada di:
+
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+Build dan artefak APK juga disediakan melalui GitHub Actions pada workflow **Android CI**. Untuk distribusi publik, gunakan APK pada GitHub Releases setelah memeriksa tag, catatan rilis, dan sumber build.
+
+## Website dan GitHub Pages
+
+Website statis berada di `index.html` pada root repository. Untuk menerbitkannya melalui GitHub Pages:
+
+1. Buka **Settings → Pages** pada repository.
+2. Pilih **Deploy from a branch**.
+3. Pilih branch `main` dan folder `/(root)`.
+4. Simpan, lalu tunggu GitHub Pages menerbitkan website.
+
+Alamat website yang digunakan aplikasi:
+
+- Website: https://20eii.github.io/eShare-588/
+- Update: https://20eii.github.io/eShare-588/#updates
+- Privacy Policy: https://20eii.github.io/eShare-588/#privacy
+
+Website membaca rilis terbaru melalui GitHub Releases API. Jika belum ada rilis publik atau API sedang tidak tersedia, tombol update tetap mengarah ke halaman Releases.
+
+## Kontribusi dan laporan masalah
+
+Laporkan bug, usulan fitur, atau masalah keamanan melalui [GitHub Issues](https://github.com/20eii/eShare-588/issues). Sertakan versi aplikasi, versi Android, tipe perangkat, dan langkah untuk mereproduksi masalah. Jangan sertakan password Wi-Fi, QR undangan aktif, atau data pribadi.
+
+## Lisensi
+
+Lihat file lisensi pada repository jika tersedia. Penggunaan dan distribusi binary harus mengikuti ketentuan lisensi yang berlaku.
