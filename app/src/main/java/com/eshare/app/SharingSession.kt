@@ -32,6 +32,7 @@ internal class SharingSession private constructor(
     private val hostSide: Boolean = false,
     private val onClosed: (() -> Unit)? = null
 ) : EShareOutgoingSession {
+    val isHostSide: Boolean get() = hostSide
     data class PeerInfo(val id: String, val name: String)
     class TargetRouteException(message: String) : IOException(message)
 
