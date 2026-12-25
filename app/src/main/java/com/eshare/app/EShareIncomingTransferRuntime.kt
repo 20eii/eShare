@@ -153,12 +153,16 @@ internal class EShareIncomingTransferRuntime(
             recipientName = recipientName
         )
         val foregroundTaskKey = "incoming:${item.id}"
-        (appContext as? EShareApplication)?.setForegroundTask(foregroundTaskKey, "Menerima ${safeName}...")
-        synchronized(receivedFiles) { receivedFiles.add(item) }
-        persistHistory()
-        notifyObserver { it.onIncomingStarted(item) }
-
+        var payloadConsumerStarted = false
         try {
+            (appContext as? EShareApplication)?.setForegroundTask(foregroundTaskKey, "Menerima ${safeName}...")
+            synchronized(receivedFiles) { receivedFiles.add(item) }
+            persistHistorySafely()
+            notifyObserver { it.onIncomingStarted(item) }
+
+            // From this point the file writer owns consuming exactly `size` bytes,
+            // including draining the payload when storage setup or writes fail.
+            payloadConsumerStarted = true
             val savedFile = fileWriter.receive(
                 input = input,
                 name = safeName,
@@ -182,16 +186,36 @@ internal class EShareIncomingTransferRuntime(
                     "WARNING: file saved but dedupe marker was not persisted id=$dedupeKey"
                 )
             }
-            persistHistory()
+            persistHistorySafely()
             notifyObserver { it.onIncomingChanged(item) }
         } catch (error: Exception) {
+            // If setup failed before the writer took ownership, consume the payload
+            // here so the persistent TCP reader remains aligned for the next frame.
+            if (!payloadConsumerStarted) {
+                try {
+                    EShareIncomingRelayStreamer.drainExactly(input, size)
+                } catch (drainError: Exception) {
+                    error.addSuppressed(drainError)
+                }
+            }
             item.status = "Gagal"
             item.speed = 0.0
-            persistHistory()
+            persistHistorySafely()
             notifyObserver { it.onIncomingChanged(item) }
             throw error
         } finally {
             (appContext as? EShareApplication)?.clearForegroundTask(foregroundTaskKey)
+        }
+
+    private fun persistHistorySafely() {
+        try {
+            persistHistory()
+        } catch (error: Exception) {
+            EShareDiagnosticLog.record(
+                "receive-history",
+                "Unable to persist receive history; transfer continues",
+                error
+            )
         }
     }
 
