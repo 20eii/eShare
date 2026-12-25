@@ -171,6 +171,7 @@ internal class EShareIncomingTransferRuntime(
                 onTransferStatus = { percent, received, total, speed ->
                     item.progress = percent
                     item.speed = speed
+                    item.receivedBytes = received
                     notifyObserver { it.onIncomingProgress(item, percent, speed, received, total) }
                 }
             )
@@ -178,6 +179,7 @@ internal class EShareIncomingTransferRuntime(
             item.name = savedFile.second
             item.status = "Selesai"
             item.progress = 100
+            item.receivedBytes = size
             item.speed = 0.0
             EShareDiagnosticLog.record("receive", "File persisted successfully size=$size mime=$mime")
             if (dedupeKey != null && !dedupe.markComplete(dedupeKey)) {
