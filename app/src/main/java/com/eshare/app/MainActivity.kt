@@ -8424,18 +8424,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 try {
                     if (receiving && targetId != "host") {
-                        var remaining = size
-                        try {
+                        EShareIncomingRelayRouter.route(
+                            input = input,
+                            byteCount = size,
+                            bufferSize = BUFFER_SIZE
+                        ) { writePayload ->
                             val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
                                 ?: throw IOException("Perangkat tujuan sudah terputus.")
                             target.sendBatch(listOf(SharingSession.OutgoingFile(name, mime, size) { output ->
-                                val copied = EShareIncomingRelayStreamer.copyExactly(
-                                    input = input,
-                                    output = output,
-                                    byteCount = remaining,
-                                    bufferSize = BUFFER_SIZE
-                                )
-                                remaining -= copied
+                                writePayload(output)
                             }), senderName = session.incomingSenderName,
                                 recipientName = target.remotePeerName,
                                 transferTimestamp = session.incomingTransferTimestamp,
@@ -8445,20 +8442,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                     "File sudah diteruskan, tetapi penanda deduplikasi relay gagal disimpan."
                                 )
                             }
-                        } catch (e: Exception) {
-                            val copyFailure = e as? EShareIncomingRelayStreamer.CopyException
-                            if (copyFailure != null) {
-                                remaining = (remaining - copyFailure.bytesRead).coerceAtLeast(0L)
-                            }
-                            EShareIncomingRelayStreamer.drainExactly(
-                                input = input,
-                                byteCount = remaining,
-                                bufferSize = BUFFER_SIZE
-                            )
-                            remaining = 0L
-                            throw SharingSession.TargetRouteException(
-                                "Penerima terputus atau gagal menerima. File tidak dialihkan ke perangkat lain."
-                            )
                         }
                         return
                     }
