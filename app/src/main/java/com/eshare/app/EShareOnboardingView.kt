@@ -111,6 +111,20 @@ class EShareOnboardingView(
             }, LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
         }
         addView(navigation, LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        visual.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; true }
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    if (abs(dx) > dp(44) && abs(dx) > abs(dy) * 1.2f) {
+                        goTo((pageIndex + if (dx < 0) 1 else -1).coerceIn(0, pages.lastIndex))
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
         goTo(0)
     }
 
