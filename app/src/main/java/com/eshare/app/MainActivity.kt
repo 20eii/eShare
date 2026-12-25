@@ -6086,7 +6086,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 play.text = "Lanjutkan"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0)
             } else {
                 current.start()
-                play.text = "Ⅱ  Jeda"
+                play.text = "Jeda"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_pause, 0, 0, 0)
                 handler.post(updater)
             }
         }
