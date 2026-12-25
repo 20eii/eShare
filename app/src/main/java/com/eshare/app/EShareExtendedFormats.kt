@@ -34,7 +34,7 @@ internal object EShareExtendedFormats {
        }
       }.joinToString("  |  ")
      }.toList()
-     "Sheet " + (index + 1) + "\\n" + rows.joinToString("\n")
+     "Sheet " + (index + 1) + "\n" + rows.joinToString("\n")
     }.joinToString("\n\n").trim().ifBlank { "Spreadsheet tidak berisi data yang dapat ditampilkan." }
    }
    val targets = when (file.extension.lowercase()) {
@@ -45,7 +45,7 @@ internal object EShareExtendedFormats {
    if (targets.isEmpty()) return "Format Office lama perlu aplikasi Office eksternal."
    val chunks = targets.mapNotNull { name -> zip.getEntry(name)?.let { e -> zip.getInputStream(e).bufferedReader(Charsets.UTF_8).use { it.readText() } } }
    if (chunks.isEmpty()) return "Konten dokumen tidak ditemukan atau file rusak."
-   return chunks.joinToString("\\n\\n") { xmlToText(it) }.trim().ifBlank { "Dokumen tidak berisi teks yang dapat ditampilkan." }
+   return chunks.joinToString("\n\n") { xmlToText(it) }.trim().ifBlank { "Dokumen tidak berisi teks yang dapat ditampilkan." }
   }
  }
  fun readTarListing(file: File): String {
@@ -79,7 +79,7 @@ internal object EShareExtendedFormats {
      } else remaining -= skipped
     }
    }
-   return entries.joinToString("\\n").ifBlank { "Arsip TAR kosong atau formatnya tidak valid." }
+   return entries.joinToString("\n").ifBlank { "Arsip TAR kosong atau formatnya tidak valid." }
   }
  }
  fun readEpub(file: File): String {
