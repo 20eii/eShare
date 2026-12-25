@@ -47,6 +47,9 @@ internal class SharingSession private constructor(
         fun onSharingEvent(session: SharingSession, event: String, deviceName: String) = Unit
         fun onIncomingBatchFailedFrom(session: SharingSession, fileCount: Int, error: String) = Unit
 
+        /** Host accept-loop failures are not peer disconnect events. */
+        fun onHostAcceptFailed(cause: Throwable) = Unit
+
         /** Origin-aware callback; legacy listeners remain source-compatible. */
         @Throws(IOException::class)
         fun onIncomingFileFrom(
@@ -546,7 +549,7 @@ internal class SharingSession private constructor(
                     } catch (e: Throwable) {
                         if (!server.isClosed) {
                             Log.e(TAG, "Host accept failed", e)
-                            listener.onDisconnected(e)
+                            listener.onHostAcceptFailed(e)
                         }
                         break
                     }
