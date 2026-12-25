@@ -375,6 +375,7 @@ class MainActivity : ComponentActivity() {
     private var orbitSpeedText: TextView? = null
     private var orbitHeroBackdropView: EShareOrbitHeroBackdropView? = null
     private var sharingSpeedText: TextView? = null
+    private var sharingReceivedText: TextView? = null
     private var managerOperationAnimator: ValueAnimator? = null
     private var managerOrbitAnimator: ValueAnimator? = null
     private var activeManagerProgressUi: ManagerProgressUi? = null
@@ -2161,6 +2162,11 @@ class MainActivity : ComponentActivity() {
                 item.progress.coerceIn(0, 100)
             screenHost.findViewWithTag<TextView>("transfer-status-${item.id}")?.text =
                 eshareTransferStatusText(item)
+            sharingReceivedText?.text = eshareFormatBytes(synchronized(receivedFiles) {
+                receivedFiles.asSequence()
+                    .filter { !it.outgoing && sharingSessionStartedAt > 0L && it.timestamp >= sharingSessionStartedAt }
+                    .sumOf { if (it.status == "Selesai") it.size else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L)) }
+            })
             if (item.speed > 0.0) {
                 currentTransferSpeed = item.speed
                 sharingSpeedText?.text = eshareFormatSpeed(item.speed)
@@ -2870,7 +2876,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 else item.size * item.progress.coerceIn(0, 100) / 100L
             }
             val totalSent = sessionSnapshot.filter { it.outgoing }.sumOf { transferredBytes(it) }
-            val totalReceived = sessionSnapshot.filter { !it.outgoing }.sumOf { transferredBytes(it) }
+            val totalReceived = sessionSnapshot.filter { !it.outgoing }.sumOf {
+                if (it.status == "Selesai") it.size else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
+            }
             val statsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(eshareDp(6), eshareDp(10), eshareDp(6), eshareDp(10))
@@ -2889,6 +2897,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
                 }
                 if (caption == "KECEPATAN") sharingSpeedText = valueView
+                if (caption == "DITERIMA • SESI INI") sharingReceivedText = valueView
                 cell.addView(valueView)
                 cell.addView(eshareUiLabel(caption, 8.5f, muted, true).apply {
                     gravity = Gravity.CENTER
