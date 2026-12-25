@@ -13,7 +13,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -82,7 +81,7 @@ internal class SharingSession private constructor(
     private val closedLatch = CountDownLatch(1)
     private val handshakeLatch = CountDownLatch(1)
     @Volatile private var handshakeComplete = false
-    private val pendingAcks = ConcurrentHashMap<String, CompletableFuture<String>>()
+    private val pendingAcks = ESharePendingAckRegistry()
     @Volatile var remotePeerId: String = ""
         private set
     @Volatile var localPeerId: String = peerId
@@ -181,7 +180,7 @@ internal class SharingSession private constructor(
             // Catat sebelum mendaftarkan ACK agar kegagalan logger tidak meninggalkan
             // future yatim di pendingAcks.
             EShareDiagnosticLog.record("send", "Batch started id=$id files=${files.size} bytes=$loggedTotalBytes")
-            pendingAcks[id] = ack
+            pendingAcks.register(id, ack)
         // Jika penulisan berhenti sebelum seluruh frame ter-flush, socket tidak
         // boleh dipakai lagi: peer masih menunggu sisa payload batch ini.
         var payloadComplete = false
@@ -352,7 +351,7 @@ internal class SharingSession private constructor(
                     CMD_ACK -> {
                         val id = input.readUTF()
                         val result = input.readUTF()
-                        val waiter = pendingAcks.remove(id)
+                        val waiter = pendingAcks.take(id)
                         Log.i(TAG, "ACK received id=$id result=$result matched=${waiter != null}")
                         EShareDiagnosticLog.record("ack", "ACK received id=$id result=$result matched=${waiter != null}")
                         waiter?.complete(result)
@@ -465,8 +464,7 @@ internal class SharingSession private constructor(
         if (!closed.compareAndSet(false, true)) return
         EShareDiagnosticLog.record("socket-close", "Closing session socket", cause)
         try { socket.close() } catch (_: Exception) { }
-        pendingAcks.values.forEach { it.completeExceptionally(cause ?: IOException("Koneksi ditutup.")) }
-        pendingAcks.clear()
+        pendingAcks.failAll(cause)
         closedLatch.countDown()
         handshakeLatch.countDown()
         // Disconnect notification is secondary to socket cleanup. A history/UI
