@@ -7776,24 +7776,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Cleanup tidak berjalan saat transfer aktif agar antrean tidak berubah di tengah proses.
         if (sending) return
 
-        val queueChanged = EShareArchiveCacheCleanup.cleanupSendArchives(cacheDir) { canonicalPath ->
-            val beforeCount = selectedUris.size
-            selectedUris.removeAll { uri ->
+        // Arsip ZIP yang masih ada di antrean retry harus dipertahankan, termasuk
+        // setelah aplikasi dimatikan atau melewati batas umur/ukuran cache.
+        EShareArchiveCacheCleanup.cleanupSendArchives(cacheDir) { canonicalPath ->
+            selectedUris.any { uri ->
                 uri.scheme == "file" &&
                     uri.path?.let { path ->
                         runCatching { File(path).canonicalPath }.getOrNull() == canonicalPath
                     } == true
             }
-            selectedUris.size != beforeCount
-        }
-
-        if (queueChanged) {
-            // Isi batch berubah setelah sebagian arsip dibuang. Gunakan ID baru
-            // agar indeks file pada retry tidak bertabrakan dengan ledger dedupe.
-            resetPendingSendBatchId()
-            pendingManagerSendReturn = selectedUris.isNotEmpty()
-            persistPendingSendQueue()
-            startupArchiveCleanupNotice = true
         }
     }
     private fun persistSharingHistory() {
