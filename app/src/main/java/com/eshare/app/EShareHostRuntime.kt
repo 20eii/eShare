@@ -97,18 +97,21 @@ internal class EShareHostRuntime(
                 }
 
                 override fun onStopped() {
+                    var stoppedServer: ServerSocket? = null
                     val wasActive = synchronized(lock) {
                         if (reservation !== value) false
                         else {
                             reservation = null
                             starting = false
                             hosting = false
+                            stoppedServer = server
                             server = null
                             activeInvite = null
                             true
                         }
                     }
                     if (wasActive) {
+                        runCatching { stoppedServer?.close() }
                         sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
                         sessions.hostSessions.clear()
                         notifyObserver { it.onHotspotStopped() }
