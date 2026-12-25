@@ -12,6 +12,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -45,6 +47,12 @@ class EShareOnboardingView(
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(24), dp(20), dp(24), dp(18))
         setBackgroundColor(Color.rgb(8, 17, 13))
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            view.setPadding(dp(24), dp(20) + top, dp(24), dp(24) + bottom)
+            insets
+        }
         clipChildren = false
         clipToPadding = false
 
