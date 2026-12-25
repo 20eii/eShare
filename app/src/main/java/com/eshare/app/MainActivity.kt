@@ -7773,8 +7773,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     }
 
     private fun cleanupStaleManagerSendArchives() {
-        // Cleanup tidak berjalan saat transfer aktif agar antrean tidak berubah di tengah proses.
-        if (sending) return
+        // Activity dapat dibuat ulang saat worker tetap hidup di Application.
+        // Periksa runtime juga karena pilihan lokal Activity sengaja dikosongkan
+        // selama worker memegang snapshot URI.
+        if (sending || outgoingTransferRuntime.isSending) return
 
         // Arsip ZIP yang masih ada di antrean retry harus dipertahankan, termasuk
         // setelah aplikasi dimatikan atau melewati batas umur/ukuran cache.
