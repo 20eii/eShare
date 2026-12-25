@@ -28,7 +28,7 @@ class EShareOnboardingView(
         Page("Buat Sharing Area", "Jadikan perangkat ini sebagai host. eShare menyiapkan koneksi lokal dan kode QR untuk mengundang perangkat lain.", "CREATE"),
         Page("Gabung lewat QR", "Pindai QR dari perangkat host. Setelah terhubung, kedua perangkat bisa saling mengirim dan menerima file.", "SCAN"),
         Page("Kirim tanpa ribet", "Pilih satu atau banyak file, tentukan perangkat tujuan, lalu pantau progres transfer secara langsung.", "TRANSFER"),
-        Page("Privat dan terkendali", "Koneksi dibuat antarperangkat dalam Sharing Area. Izin diminta sesuai fitur saat diperlukan, bukan sekaligus.", "SECURE")
+        Page("Privat dan terkendali", "Setelah panduan, tinjau izin Wi-Fi, Bluetooth, notifikasi, dan akses file. Izin instalasi APK diminta hanya saat diperlukan.", "SECURE")
     )
     private var pageIndex = 0
     private val visual = OnboardingVisual(context)
