@@ -3272,9 +3272,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     background = eshareRounded(Color.parseColor("#101916"), 12, Color.parseColor("#294438"))
                     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = eshareDp(7) }
                 }
-                chip.addView(View(this).apply {
-                    background = eshareRounded(Color.parseColor("#1ED39A"), 20)
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(6), eshareDp(6)).apply { marginEnd = eshareDp(6) }
+                chip.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.eshare_ic_smartphone)
+                    setColorFilter(Color.parseColor("#5FE3B8"))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "Perangkat"
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(16), eshareDp(16)).apply {
+                        marginEnd = eshareDp(6)
+                    }
                 })
                 chip.addView(eshareUiLabel(displaySharingDeviceName(peer.name), 10f, Color.WHITE, true))
                 chip.addView(eshareUiLabel(" $role", 8f, Color.parseColor("#6EE7B7"), true).apply {
