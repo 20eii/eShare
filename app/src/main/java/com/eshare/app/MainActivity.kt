@@ -7595,14 +7595,35 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }    }
 
     private fun showHtmlPreview(file: File, html: String) {
+        val baseUrl = file.parentFile?.toURI()?.toString() ?: "about:blank"
         val web = android.webkit.WebView(this).apply {
             setBackgroundColor(Color.WHITE)
-            settings.javaScriptEnabled = false
-            settings.domStorageEnabled = false
-            loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.loadsImagesAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            webViewClient = android.webkit.WebViewClient()
+            loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
         }
-        AlertDialog.Builder(this).setTitle("Preview • ${file.name}")
-            .setView(web).setPositiveButton("Tutup", null).show()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Preview • ${file.name}")
+            .setView(web)
+            .setPositiveButton("Tutup", null)
+            .create()
+        dialog.setOnDismissListener { web.stopLoading(); web.destroy() }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.96f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.88f).toInt()
+        )
     }
 
     private fun installManagerApk(file: File) {
