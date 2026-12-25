@@ -8429,14 +8429,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             val target = hostSessions.firstOrNull { it.peerId == targetId && it.isConnected() }
                                 ?: throw IOException("Perangkat tujuan sudah terputus.")
                             target.sendBatch(listOf(SharingSession.OutgoingFile(name, mime, size) { output ->
-                                val buffer = ByteArray(BUFFER_SIZE)
-                                while (remaining > 0L) {
-                                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                                    if (read < 0) throw EOFException("Koneksi pengirim putus saat relay $name")
-                                    if (read == 0) continue
-                                    remaining -= read
-                                    output.write(buffer, 0, read)
-                                }
+                                val copied = EShareIncomingRelayStreamer.copyExactly(
+                                    input = input,
+                                    output = output,
+                                    byteCount = remaining,
+                                    bufferSize = BUFFER_SIZE
+                                )
+                                remaining -= copied
                             }), senderName = session.incomingSenderName,
                                 recipientName = target.remotePeerName,
                                 transferTimestamp = session.incomingTransferTimestamp,
@@ -8447,13 +8446,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 )
                             }
                         } catch (e: Exception) {
-                            val buffer = ByteArray(BUFFER_SIZE)
-                            while (remaining > 0L) {
-                                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                                if (read < 0) throw EOFException("Koneksi pengirim putus saat relay $name")
-                                if (read == 0) continue
-                                remaining -= read
+                            val copyFailure = e as? EShareIncomingRelayStreamer.CopyException
+                            if (copyFailure != null) {
+                                remaining = (remaining - copyFailure.bytesRead).coerceAtLeast(0L)
                             }
+                            EShareIncomingRelayStreamer.drainExactly(
+                                input = input,
+                                byteCount = remaining,
+                                bufferSize = BUFFER_SIZE
+                            )
+                            remaining = 0L
                             throw SharingSession.TargetRouteException(
                                 "Penerima terputus atau gagal menerima. File tidak dialihkan ke perangkat lain."
                             )
