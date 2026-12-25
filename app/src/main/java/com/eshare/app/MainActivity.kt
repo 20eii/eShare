@@ -8210,19 +8210,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
             for (iface in interfaces) {
                 if (!iface.isUp || iface.isLoopback) continue
-                val name = iface.name.lowercase(Locale.US)
-                if (name.startsWith("rmnet") || name.startsWith("tun") || name.startsWith("dummy")) continue
                 for (addr in Collections.list(iface.inetAddresses)) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         val ip = addr.hostAddress ?: continue
-                        var score = 0
-                        if (name.startsWith("ap") || name.contains("softap")) score += 100
-                        if (name.contains("swlan")) score += 90
-                        if (name == "wlan1") score += 80
-                        if (name == "wlan0") score += 10
-                        if (ip.startsWith("192.168.43.")) score += 50
-                        if (ip.startsWith("192.168.49.")) score += 50
-                        if (ip.startsWith("192.168.")) score += 20
+                        val score = EShareLocalIpCandidatePolicy.score(iface.name, ip) ?: continue
                         candidates.add(Candidate(score, ip))
                     }
                 }
