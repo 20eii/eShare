@@ -151,6 +151,11 @@ class MainActivity : ComponentActivity() {
         root.alpha = if (animate) 0f else 1f
         root.translationY = if (animate) eshareDp(8).toFloat() else 0f
         screenHost.addView(root, 0)
+        // Setiap halaman penuh punya root inset listener masing-masing (Beranda,
+        // Saya/halaman turunan, Sharing Area, dan File Manager). Minta ulang inset
+        // setelah root benar-benar terpasang agar status bar Android selalu
+        // diperhitungkan saat berpindah halaman, bukan hanya saat Activity dibuat.
+        ViewCompat.requestApplyInsets(root)
         floatingTransferPill?.let { attachFloatingTransferPill(root, it) }
         if (floatingTransferPill != null) refreshFloatingTransferPill()
         if (animate) {
