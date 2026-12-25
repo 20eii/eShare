@@ -215,6 +215,7 @@ class EShareOnboardingView(
 
         fun setScene(value: String) {
             scene = value
+            animator?.duration = if (value == "SECURE") 4200L else 2600L
             invalidate()
         }
 
@@ -222,7 +223,7 @@ class EShareOnboardingView(
             super.onAttachedToWindow()
             if (animator?.isRunning == true) return
             animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 2600L
+                duration = if (scene == "SECURE") 4200L else 2600L
                 repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
                 addUpdateListener {
@@ -367,7 +368,6 @@ class EShareOnboardingView(
         // Halaman 04: alur transfer berbasis file tray dan progress lane.
         // Komposisi ini sengaja berbeda dari ilustrasi pairing pada halaman 01.
         private fun drawTransfer(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val panelW = r * .88f
             val panelH = r * 1.16f
             val left = RectF(cx - r * 1.48f, cy - panelH / 2f,
                 cx - r * .60f, cy + panelH / 2f)
