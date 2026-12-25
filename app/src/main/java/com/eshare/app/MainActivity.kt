@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.app.ProgressDialog
 import android.app.usage.StorageStatsManager
 import android.animation.ValueAnimator
+import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -440,6 +441,35 @@ class MainActivity : ComponentActivity() {
                 Log.i("eShare-Permission", "Notification permission denied; transfers remain available.")
             }
         }
+
+    private val bluetoothConnectPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) requestBluetoothEnable()
+            else setStatus("Izin Bluetooth ditolak. Kamu masih bisa membagikan undangan lewat Share Link atau QR Code.")
+        }
+
+    private val bluetoothEnableLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) shareInvite("Kirim undangan via Bluetooth")
+            else setStatus("Bluetooth belum diaktifkan.")
+        }
+
+    private fun startBluetoothInvite() {
+        if (currentInvitePayload.isBlank()) {
+            setStatus("Buat Sharing Area terlebih dahulu untuk membuat undangan.")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else requestBluetoothEnable()
+    }
+
+    private fun requestBluetoothEnable() {
+        runCatching {
+            bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        }.onFailure { setStatus("Tidak bisa membuka pengaturan Bluetooth: " + it.message) }
+    }
 
     // Minta izin hanya setelah pengguna memulai aktivitas Sharing Area/transfer.
     // Penolakan tidak pernah memblokir hotspot, kirim, atau terima file.
@@ -1661,7 +1691,7 @@ class MainActivity : ComponentActivity() {
             11.5f, Color.parseColor("#93A89E")
         ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
         root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(18)))
-        root.addView(eshareActionButton("Bluetooth", Color.parseColor("#17251E"), Color.WHITE) { shareInvite("Bluetooth") })
+        root.addView(eshareActionButton("Bluetooth", Color.parseColor("#17251E"), Color.WHITE) { startBluetoothInvite() })
         root.addView(eshareActionButton("WhatsApp", Color.parseColor("#123B2B"), Color.parseColor("#6EE7B7")) { shareInviteWhatsApp() })
         root.addView(eshareActionButton("Share Link", Color.parseColor("#17251E"), Color.WHITE) { shareInvite("Bagikan undangan eShare") })
         root.addView(eshareActionButton("QR Code", Color.parseColor("#17251E"), Color.WHITE) { showInviteQrPage() })
