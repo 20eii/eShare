@@ -252,7 +252,7 @@ class EShareOnboardingView(
                 "RADAR", "CREATE" -> drawRadar(canvas, cx, cy, radius)
                 "SCAN" -> drawQr(canvas, cx, cy, radius)
                 "TRANSFER" -> drawTransfer(canvas, cx, cy, radius)
-                "SECURE" -> drawShield(canvas, cx, cy, radius)
+                "SECURE" -> drawSecureOrbit(canvas, cx, cy, radius)
             }
         }
 
@@ -362,38 +362,64 @@ class EShareOnboardingView(
             canvas.drawText("TRANSFER", cx, cy + cardH * .72f + 28f * density, textPaint)
         }
 
-        private fun drawShield(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val path = Path().apply {
-                moveTo(cx, cy - r)
-                lineTo(cx + r * .72f, cy - r * .68f)
-                lineTo(cx + r * .62f, cy + r * .28f)
-                quadTo(cx + r * .42f, cy + r * .82f, cx, cy + r)
-                quadTo(cx - r * .42f, cy + r * .82f, cx - r * .62f, cy + r * .28f)
-                lineTo(cx - r * .72f, cy - r * .68f)
-                close()
+        // Visual keamanan baru: orbit enkripsi + kunci digital. Tidak memakai
+        // siluet perisai/checklist lama agar halaman terakhir onboarding benar-benar berbeda.
+        private fun drawSecureOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val orbit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(67, 224, 163)
+                style = Paint.Style.STROKE
+                strokeWidth = 2.2f * density
             }
-            stroke.color = Color.rgb(75, 224, 166)
-            stroke.strokeWidth = 3f * density
-            canvas.drawPath(path, stroke)
-            val check = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(110, 231, 183)
+            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb((28 + 30 * phase).toInt(), 16, 217, 138)
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, r * 1.22f, glow)
+            canvas.save()
+            canvas.rotate(phase * 360f, cx, cy)
+            val orbitBounds = RectF(cx - r * 1.05f, cy - r * .48f, cx + r * 1.05f, cy + r * .48f)
+            canvas.drawOval(orbitBounds, orbit)
+            canvas.drawCircle(cx + r * 1.05f, cy, r * .075f, fill.apply { color = Color.rgb(110, 231, 183) })
+            canvas.restore()
+
+            orbit.color = Color.argb(170, 67, 224, 163)
+            canvas.drawCircle(cx, cy, r * .78f, orbit)
+            fill.color = Color.rgb(16, 217, 138)
+            canvas.drawCircle(cx, cy, r * .57f, fill)
+
+            val lock = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(4, 30, 20)
+                style = Paint.Style.STROKE
                 strokeWidth = 5f * density
                 strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-                style = Paint.Style.STROKE
             }
-            val tick = Path().apply {
-                moveTo(cx - r * .32f, cy)
-                lineTo(cx - r * .08f, cy + r * .24f)
-                lineTo(cx + r * .36f, cy - r * .28f)
+            val shackle = Path().apply {
+                moveTo(cx - r * .22f, cy - r * .04f)
+                lineTo(cx - r * .22f, cy - r * .25f)
+                quadTo(cx - r * .22f, cy - r * .48f, cx, cy - r * .48f)
+                quadTo(cx + r * .22f, cy - r * .48f, cx + r * .22f, cy - r * .25f)
+                lineTo(cx + r * .22f, cy - r * .04f)
             }
-            canvas.drawPath(tick, check)
-            val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((45 + 35 * phase).toInt(), 16, 217, 138)
-                style = Paint.Style.STROKE
-                strokeWidth = 2f * density
-            }
-            canvas.drawCircle(cx, cy, r * (1.12f + .12f * phase), halo)
+            canvas.drawPath(shackle, lock)
+            val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(4, 30, 20) }
+            canvas.drawRoundRect(
+                RectF(cx - r * .34f, cy - r * .10f, cx + r * .34f, cy + r * .37f),
+                9f * density, 9f * density, body
+            )
+            fill.color = Color.rgb(110, 231, 183)
+            canvas.drawCircle(cx, cy + r * .08f, r * .055f, fill)
+            canvas.drawRoundRect(
+                RectF(cx - r * .025f, cy + r * .10f, cx + r * .025f, cy + r * .24f),
+                2f * density, 2f * density, fill
+            )
+
+            val satellite = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(167, 243, 208) }
+            val angle = phase * Math.PI * 2.0
+            canvas.drawCircle(
+                cx + kotlin.math.cos(angle).toFloat() * r * 1.08f,
+                cy + kotlin.math.sin(angle).toFloat() * r * .50f,
+                4f * density, satellite
+            )
             canvas.drawText("PRIVATE CONNECTION", cx, cy + r + 30f * density, textPaint)
         }
     }
