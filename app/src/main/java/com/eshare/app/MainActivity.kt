@@ -1931,33 +1931,126 @@ class MainActivity : ComponentActivity() {
         val root = pageRoot().apply { tag = "eshare-about-page" }
         root.addView(pageHeader("Tentang") { showProfileTab() })
         val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-            setPadding(eshareDp(20), eshareDp(54), eshareDp(20), eshareDp(20))
+            setPadding(eshareDp(20), eshareDp(24), eshareDp(20), eshareDp(12))
         }
-        body.addView(FrameLayout(this).apply {
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.eshare_ic_send)
+            setColorFilter(Color.parseColor("#04150D"))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(eshareDp(21), eshareDp(21), eshareDp(21), eshareDp(21))
+            contentDescription = "Ikon eShare"
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.parseColor("#12E393"), Color.parseColor("#0D9488"))
             ).apply { cornerRadius = eshareDp(24).toFloat() }
             elevation = eshareDp(8).toFloat()
             layoutParams = LinearLayout.LayoutParams(eshareDp(92), eshareDp(92))
-            addView(ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.eshare_ic_send)
-                setColorFilter(Color.parseColor("#04150D"))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(eshareDp(21), eshareDp(21), eshareDp(21), eshareDp(21))
-                contentDescription = "Ikon eShare"
-                layoutParams = FrameLayout.LayoutParams(-1, -1)
-            })
+        }
+        // Samakan gerak logo Tentang dengan logo utama di Beranda.
+        val logoFloat = ValueAnimator.ofFloat(0f, -eshareDp(6).toFloat()).apply {
+            duration = 1700L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { animation -> logo.translationY = animation.animatedValue as Float }
+        }
+        logo.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                if (!logoFloat.isStarted) logoFloat.start()
+            }
+            override fun onViewDetachedFromWindow(view: View) {
+                logoFloat.cancel()
+                logo.translationY = 0f
+            }
         })
-        body.addView(eshareLabel("eShare", 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        body.addView(logo)
+        body.addView(eshareLabel("eShare", 22f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8) }
+        })
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "—" }.getOrDefault("—")
-        body.addView(eshareLabel("Versi $version", 11f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER })
+        body.addView(eshareLabel("Versi $version", 11f, Color.parseColor("#93A89E")).apply {
+            gravity = Gravity.CENTER
+        })
         body.addView(eshareActionButton("Privacy Policy", Color.TRANSPARENT, Color.parseColor("#AFC4B8")) {
             openEshareWebsite("#privacy")
-        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(48)).apply { topMargin = eshareDp(36) } })
-        root.addView(body); replaceScreen(root)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(44)).apply {
+                topMargin = eshareDp(10)
+                bottomMargin = eshareDp(10)
+            }
+        })
+
+        val policyCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(eshareDp(15), eshareDp(14), eshareDp(15), eshareDp(12))
+            background = eshareRounded(Color.parseColor("#101C17"), 18, Color.parseColor("#263B31"))
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        policyCard.addView(eshareLabel("Kebijakan Privasi", 14f, Color.WHITE, true))
+        policyCard.addView(eshareLabel(
+            "Terakhir diperbarui: 25 Desember 2026",
+            10f,
+            Color.parseColor("#6EE7B7")
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(4) }
+        })
+
+        val policyScroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                topMargin = eshareDp(10)
+            }
+        }
+        val policyText = TextView(this).apply {
+            text = """1. RINGKASAN
+eShare adalah aplikasi Android untuk berbagi file antarperangkat melalui koneksi lokal. Transfer langsung dirancang agar file dikirim dari perangkat pengirim ke penerima melalui jaringan lokal, bukan diunggah ke server eShare.
+
+2. DATA YANG DIPROSES
+Untuk menjalankan fitur, aplikasi memproses informasi teknis seperti alamat IP lokal, port koneksi, identitas sesi/perangkat, nama file, ukuran file, dan progres transfer. Informasi koneksi yang diperlukan dapat dimasukkan ke kode QR Sharing Area agar perangkat lain dapat bergabung. Informasi ini digunakan untuk menjalankan sesi berbagi.
+
+3. FILE DAN PENYIMPANAN
+File yang kamu pilih dibaca untuk dikirim. File yang diterima disimpan secara lokal di folder Download/eShare. eShare tidak mengoperasikan penyimpanan cloud untuk file transfer pada alur lokal ini. Jangan bagikan file atau kode QR kepada orang yang tidak kamu percaya.
+
+4. IZIN PERANGKAT
+• Perangkat Wi-Fi terdekat / lokasi pada Android versi tertentu: membantu menemukan atau bergabung ke jaringan lokal dan menjalankan hotspot sesuai versi Android.
+• Akses file: memilih, membaca, menyimpan, dan mengelola file melalui File Manager.
+• Notifikasi: menampilkan status aktivitas dan transfer saat berjalan.
+• Bluetooth: digunakan ketika pengguna memilih alur berbagi undangan melalui Bluetooth.
+• Instal paket: hanya relevan jika pengguna memilih memasang file APK dari aplikasi.
+
+5. LAYANAN PIHAK KETIGA
+Fitur pemindaian kode dapat menggunakan Google Play services. Saat kamu memilih WhatsApp, Bluetooth, atau aplikasi berbagi Android lainnya, data yang kamu kirim akan diproses oleh aplikasi/layanan tujuan sesuai kebijakan privasinya masing-masing. Pembaruan aplikasi diarahkan ke GitHub Releases.
+
+6. PENGUMPULAN DAN PEMBAGIAN DATA
+eShare tidak meminta pembuatan akun. Pada alur transfer lokal, file tidak dikirim ke server eShare. Jika kamu secara sukarela membagikan log diagnostik, isi log yang ditampilkan pada layar berbagi akan dikirim melalui aplikasi pilihanmu. Periksa isinya sebelum mengirim.
+
+7. KEAMANAN
+Gunakan Sharing Area hanya dengan perangkat yang kamu kenal. Kode QR dapat memuat informasi koneksi lokal; siapa pun yang mendapatkannya mungkin dapat mencoba bergabung selama sesi masih aktif. Tutup sesi setelah selesai dan jangan membagikan kredensial jaringan secara terbuka.
+
+8. ANAK-ANAK DAN PERUBAHAN KEBIJAKAN
+eShare bukan layanan yang ditujukan khusus untuk anak-anak. Kebijakan ini dapat diperbarui saat fitur atau cara kerja aplikasi berubah. Versi terbaru akan dipublikasikan pada halaman resmi eShare.
+
+9. KONTAK
+Untuk pertanyaan atau laporan terkait privasi dan keamanan, gunakan halaman Issues pada repositori resmi GitHub eShare.
+
+Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Perubahan fitur atau integrasi pihak ketiga dapat mengubah praktik pemrosesan data."""
+            setTextColor(Color.parseColor("#B8C9C0"))
+            textSize = 11f
+            typeface = plusJakartaTypeface
+            setLineSpacing(eshareDp(4).toFloat(), 1f)
+            includeFontPadding = true
+            setPadding(0, 0, eshareDp(3), eshareDp(8))
+        }
+        policyScroll.addView(policyText)
+        policyCard.addView(policyScroll)
+        body.addView(policyCard)
+        root.addView(body)
+        replaceScreen(root)
     }
 
     private fun showPermissionGuide() {
