@@ -16,6 +16,10 @@ internal class EShareHostRuntime(
     @Volatile private var starting = false
     @Volatile private var generation = 0L
     private var observer = WeakReference<Observer>(null)
+    data class HostInvite(val ssid: String, val password: String, val securityType: Int, val payload: String)
+    @Volatile private var activeInvite: HostInvite? = null
+    val invite: HostInvite? get() = activeInvite
+    fun publishInvite(value: HostInvite) { activeInvite = value }
 
     interface Observer {
         fun onHostStarted()
@@ -106,6 +110,7 @@ internal class EShareHostRuntime(
             server = null
             oldReservation = reservation
             reservation = null
+            activeInvite = null
         }
         runCatching { oldServer?.close() }
         sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
