@@ -6,65 +6,88 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.SweepGradient
+import android.graphics.RectF
 import android.view.View
-import android.view.animation.LinearInterpolator
+import android.view.animation.AccelerateDecelerateInterpolator
 
-/** Animated radar-plus glyph used by the Create Area action. */
+/**
+ * New animated Create Area mark: a location beacon with a creation glyph.
+ * Replaces the previous radar-ring-plus artwork completely.
+ */
 class EShareRadarIconView(context: Context, private val tint: Int) : View(context) {
     private val density = resources.displayMetrics.density
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = tint
         style = Paint.Style.STROKE
-        strokeWidth = 1.45f * density
-    }
-    private val plus = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = tint
-        style = Paint.Style.STROKE
-        strokeWidth = 2.1f * density
+        strokeWidth = 1.8f * density
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
-    private val sweep = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private var rotation = 0f
+    private val solid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = tint
+        style = Paint.Style.FILL
+    }
+    private var phase = 0f
     private var animator: ValueAnimator? = null
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val side = minOf(width, height).toFloat()
+        if (side <= 0f) return
         val cx = width / 2f
         val cy = height / 2f
-        val radius = side * 0.40f
-        canvas.drawCircle(cx, cy, radius, ring)
-        canvas.drawCircle(cx, cy, radius * 0.58f, ring)
+        val pulse = .94f + .06f * phase
+        val pinScale = .96f + .04f * kotlin.math.sin(phase * Math.PI).toFloat()
+        val half = side * .31f * pinScale
+        val top = cy - side * .34f * pinScale
+        val bottom = cy + side * .40f * pinScale
 
-        sweep.shader = SweepGradient(cx, cy,
-            intArrayOf(Color.TRANSPARENT, Color.argb(95, Color.red(tint), Color.green(tint), Color.blue(tint)), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.14f, 0.32f))
-        canvas.save()
-        canvas.rotate(rotation, cx, cy)
-        val sector = Path().apply {
-            moveTo(cx, cy)
-            lineTo(cx + radius, cy)
-            lineTo(cx + radius * 0.78f, cy - radius * 0.62f)
+        // Expanding beacon halo, deliberately open at the sides.
+        outline.alpha = (65f + 90f * (1f - phase)).toInt().coerceIn(0, 255)
+        val halo = RectF(cx - side * .47f * pulse, cy - side * .47f * pulse,
+            cx + side * .47f * pulse, cy + side * .47f * pulse)
+        canvas.drawArc(halo, 205f, 130f, false, outline)
+        canvas.drawArc(halo, 25f, 130f, false, outline)
+
+        // Distinct pin silhouette instead of the old circular radar.
+        outline.alpha = 255
+        val pin = Path().apply {
+            moveTo(cx, bottom)
+            cubicTo(cx - half * .42f, cy + half * .35f, cx - half, cy - half * .20f, cx - half, cy - half * .68f)
+            cubicTo(cx - half, top, cx - half * .48f, top - side * .05f, cx, top - side * .05f)
+            cubicTo(cx + half * .48f, top - side * .05f, cx + half, top, cx + half, cy - half * .68f)
+            cubicTo(cx + half, cy - half * .20f, cx + half * .42f, cy + half * .35f, cx, bottom)
             close()
         }
-        canvas.drawPath(sector, sweep)
-        canvas.restore()
-        sweep.shader = null
+        canvas.drawPath(pin, outline)
 
-        val arm = side * 0.17f
-        canvas.drawLine(cx - arm, cy, cx + arm, cy, plus)
-        canvas.drawLine(cx, cy - arm, cx, cy + arm, plus)
+        // Plus is the visual action: create a new Sharing Area here.
+        val plusY = cy - side * .12f
+        val arm = side * .13f
+        outline.strokeWidth = 2.2f * density
+        canvas.drawLine(cx - arm, plusY, cx + arm, plusY, outline)
+        canvas.drawLine(cx, plusY - arm, cx, plusY + arm, outline)
+        outline.strokeWidth = 1.8f * density
+
+        // A small travelling beacon spark adds motion without overwhelming the glyph.
+        val sparkAngle = (phase * 250f - 125f) * Math.PI / 180.0
+        val sparkX = cx + kotlin.math.cos(sparkAngle).toFloat() * side * .43f
+        val sparkY = cy + kotlin.math.sin(sparkAngle).toFloat() * side * .43f
+        solid.alpha = 150 + (105f * phase).toInt()
+        canvas.drawCircle(sparkX, sparkY, side * .055f, solid)
+        solid.alpha = 255
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        animator = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 2400L
+        if (animator?.isRunning == true) return
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1900L
             repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener {
-                rotation = it.animatedValue as Float
+                phase = it.animatedValue as Float
                 invalidate()
             }
             start()
