@@ -4,22 +4,48 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Two devices: the core eShare experience -->
     <path
-        android:fillColor="#00000000"
+        android:fillColor="#07130D"
+        android:pathData="M25,17 L39,17 Q46,17 46,24 L46,84 Q46,91 39,91 L25,91 Q18,91 18,84 L18,24 Q18,17 25,17 Z" />
+    <path
+        android:fillColor="#07130D"
         android:strokeColor="#55E6B0"
-        android:strokeWidth="7"
-        android:strokeLineCap="round"
-        android:pathData="M54,17 A37,37 0,1 1,53.9 17" />
+        android:strokeWidth="3.8"
+        android:strokeLineJoin="round"
+        android:pathData="M25,17 L39,17 Q46,17 46,24 L46,84 Q46,91 39,91 L25,91 Q18,91 18,84 L18,24 Q18,17 25,17 Z" />
     <path
         android:fillColor="#55E6B0"
-        android:pathData="M54,8 L69,22 L52,27 Z" />
-    <path
-        android:fillColor="#55E6B0"
-        android:pathData="M54,100 L39,86 L56,81 Z" />
+        android:pathData="M29,23 L35,23 Q37,23 37,25 L37,26 L27,26 L27,25 Q27,23 29,23 Z" />
     <path
         android:fillColor="#A4F5D7"
-        android:pathData="M31,42 L31,36 Q31,32 35,32 L65,32 L65,41 L41,41 L41,49 L61,49 L61,58 L41,58 L41,67 L65,67 L65,76 L35,76 Q31,76 31,72 Z" />
+        android:pathData="M27,33 L37,33 L37,69 L27,69 Z" />
     <path
         android:fillColor="#55E6B0"
-        android:pathData="M65,45 L77,45 L77,39 L89,51 L77,63 L77,57 L65,57 Z" />
+        android:pathData="M30,77 A2.2,2.2 0,1 0,34.4 77 A2.2,2.2 0,1 0,30 77" />
+
+    <path
+        android:fillColor="#07130D"
+        android:strokeColor="#55E6B0"
+        android:strokeWidth="3.8"
+        android:strokeLineJoin="round"
+        android:pathData="M69,17 L83,17 Q90,17 90,24 L90,84 Q90,91 83,91 L69,91 Q62,91 62,84 L62,24 Q62,17 69,17 Z" />
+    <path
+        android:fillColor="#55E6B0"
+        android:pathData="M73,23 L79,23 Q81,23 81,25 L81,26 L71,26 L71,25 Q71,23 73,23 Z" />
+    <path
+        android:fillColor="#A4F5D7"
+        android:pathData="M71,33 L81,33 L81,69 L71,69 Z" />
+    <path
+        android:fillColor="#55E6B0"
+        android:pathData="M74,77 A2.2,2.2 0,1 0,78.4 77 A2.2,2.2 0,1 0,74 77" />
+
+    <!-- Bidirectional transfer arrows -->
+    <path
+        android:fillColor="#55E6B0"
+        android:pathData="M42,43 L59,43 L59,37 L68,46 L59,55 L59,49 L42,49 Z" />
+    <path
+        android:fillColor="#A4F5D7"
+        android:pathData="M66,59 L49,59 L49,53 L40,62 L49,71 L49,65 L66,65 Z" />
 </vector>
