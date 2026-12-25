@@ -8548,6 +8548,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 onDisconnected(cause)
             }
 
+            override fun onHostAcceptFailed(cause: Throwable) {
+                EShareDiagnosticLog.record("host-accept", "Host stopped accepting new peer connections", cause)
+                Log.e("eShare-Session", "Host accept loop failed", cause)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && receiving) {
+                        setStatus("Server tidak bisa menerima anggota baru. Buat Sharing Area baru untuk melanjutkan.")
+                    }
+                }
+            }
+
             override fun onDisconnected(cause: Throwable?) {
                 sharingSession = null
                 if (!receiving) sharingSessionStartedAt = 0L
