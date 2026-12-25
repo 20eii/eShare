@@ -100,7 +100,7 @@ internal class EShareOutgoingFileStreamer(
         IOException("Pembacaan sumber $displayName tidak aktif selama ${sourceIdleTimeoutMs / 1000L} detik.", cause)
 
     private companion object {
-        const val BUFFER_SIZE = 64 * 1024
+        const val BUFFER_SIZE = 256 * 1024
         const val PROGRESS_INTERVAL_MS = 300L
         const val DEFAULT_SOURCE_IDLE_TIMEOUT_MS = 120_000L
         const val DEFAULT_WATCHDOG_POLL_MS = 5_000L
