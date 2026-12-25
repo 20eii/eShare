@@ -26,10 +26,10 @@ class EShareOnboardingView(
     private val onFinish: () -> Unit
 ) : LinearLayout(activity) {
     private val pages = listOf(
-        Page("Berbagi file,\nlebih simpel.", "Selamat datang di eShare. Hubungkan dua perangkat dan kirim file secara langsung, tanpa perlu internet.", "RADAR"),
-        Page("Buat Sharing Area", "Jadikan perangkat ini sebagai host. eShare menyiapkan koneksi lokal dan kode QR untuk mengundang perangkat lain.", "CREATE"),
-        Page("Gabung lewat QR", "Pindai QR dari perangkat host. Setelah terhubung, kedua perangkat bisa saling mengirim dan menerima file.", "SCAN"),
-        Page("Kirim tanpa ribet", "Pilih satu atau banyak file, tentukan perangkat tujuan, lalu pantau progres transfer secara langsung.", "TRANSFER"),
+        Page("eShare, satu orbit\nuntuk berbagi.", "Hubungkan perangkat secara langsung. Kirim dan terima file dalam satu ruang lokal, tanpa bergantung pada internet.", "WELCOME"),
+        Page("Buat Sharing Area", "Aktifkan perangkat sebagai host. Orbit koneksi eShare menyiapkan jaringan lokal agar perangkat lain bisa bergabung.", "CREATE"),
+        Page("Undang dengan QR", "Tampilkan kartu QR undangan. Perangkat lain cukup memindainya untuk masuk ke Sharing Area yang sama.", "INVITE"),
+        Page("Kirim dan terima file", "Pilih file, tentukan perangkat tujuan, lalu ikuti pergerakan data dan progres transfer secara langsung.", "TRANSFER"),
         Page("Privat dan terkendali", "Setelah panduan, tinjau izin Wi-Fi, Bluetooth, notifikasi, dan akses file. Izin instalasi APK diminta hanya saat diperlukan.", "SECURE")
     )
     private var pageIndex = 0
@@ -250,211 +250,203 @@ class EShareOnboardingView(
             fill.color = Color.argb(16, 16, 217, 138)
             canvas.drawCircle(cx, cy, radius * 1.55f, fill)
             when (scene) {
-                "RADAR", "CREATE" -> drawRadar(canvas, cx, cy, radius)
-                "SCAN" -> drawQr(canvas, cx, cy, radius)
-                "TRANSFER" -> drawTransfer(canvas, cx, cy, radius)
+                "WELCOME" -> drawWelcomeOrbit(canvas, cx, cy, radius)
+                "CREATE" -> drawCreateArea(canvas, cx, cy, radius)
+                "INVITE" -> drawInviteOrbit(canvas, cx, cy, radius)
+                "TRANSFER" -> drawTransferOrbit(canvas, cx, cy, radius)
                 "SECURE" -> drawSecureOrbit(canvas, cx, cy, radius)
             }
         }
 
-        // Halaman 01: konsep baru "pairing bridge" — dua perangkat terhubung,
-        // bukan ilustrasi radar lama.
-        private fun drawRadar(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val phoneW = r * .58f
-            val phoneH = r * 1.42f
-            val gap = r * .54f
-            val left = RectF(cx - gap - phoneW, cy - phoneH / 2f, cx - gap, cy + phoneH / 2f)
-            val right = RectF(cx + gap, cy - phoneH / 2f, cx + gap + phoneW, cy + phoneH / 2f)
-
-            val deviceFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(17, 39, 29) }
-            val deviceStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(80, 226, 169)
+        // Semua adegan 01–04 memakai bahasa visual OrbitRig Sharing Area:
+        // ring konsentris, node perangkat, jalur data, dan paket file bergerak.
+        private fun drawWelcomeOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val orbit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(57, 132, 103)
                 style = Paint.Style.STROKE
-                strokeWidth = 2.1f * density
+                strokeWidth = 1.5f * density
             }
-            listOf(left, right).forEach { bounds ->
-                canvas.drawRoundRect(bounds, 10f * density, 10f * density, deviceFill)
-                canvas.drawRoundRect(bounds, 10f * density, 10f * density, deviceStroke)
-                val screen = RectF(bounds.left + 5f * density, bounds.top + 12f * density,
-                    bounds.right - 5f * density, bounds.bottom - 13f * density)
-                val screenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(10, 25, 18) }
-                canvas.drawRoundRect(screen, 5f * density, 5f * density, screenPaint)
-                fill.color = Color.rgb(110, 231, 183)
-                canvas.drawCircle(bounds.centerX(), bounds.top + 6f * density, 1.5f * density, fill)
-            }
+            canvas.save()
+            canvas.rotate(-24f, cx, cy)
+            canvas.drawOval(RectF(cx - r * 1.65f, cy - r * .72f, cx + r * 1.65f, cy + r * .72f), orbit)
+            canvas.drawOval(RectF(cx - r * 1.34f, cy - r * .55f, cx + r * 1.34f, cy + r * .55f), orbit)
+            canvas.restore()
 
-            // Layar kiri: file yang siap dibagikan.
-            fill.color = Color.rgb(16, 217, 138)
-            val file = RectF(left.centerX() - 9f * density, cy - 13f * density,
-                left.centerX() + 9f * density, cy + 13f * density)
-            canvas.drawRoundRect(file, 3f * density, 3f * density, fill)
-            val fileLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(4, 40, 25)
-                strokeWidth = 1.6f * density
-                strokeCap = Paint.Cap.ROUND
-            }
-            canvas.drawLine(file.left + 4f * density, cy - 5f * density,
-                file.right - 4f * density, cy - 5f * density, fileLine)
-            canvas.drawLine(file.left + 4f * density, cy + 1f * density,
-                file.right - 4f * density, cy + 1f * density, fileLine)
-
-            // Layar kanan: berkas diterima.
+            fill.color = Color.rgb(13, 54, 39)
+            canvas.drawCircle(cx, cy, r * .63f, fill)
             stroke.color = Color.rgb(110, 231, 183)
             stroke.strokeWidth = 2f * density
-            val check = Path().apply {
-                moveTo(right.centerX() - 10f * density, cy)
-                lineTo(right.centerX() - 2f * density, cy + 8f * density)
-                lineTo(right.centerX() + 12f * density, cy - 9f * density)
-            }
-            canvas.drawPath(check, stroke)
+            canvas.drawCircle(cx, cy, r * .63f, stroke)
+            textPaint.textSize = 31f * density
+            canvas.drawText("e", cx, cy + 11f * density, textPaint)
+            textPaint.textSize = 11f * density
 
-            // Jembatan koneksi berupa gelombang dua arah di ruang tengah.
-            val bridge = Path().apply {
-                moveTo(left.right + 3f * density, cy - 10f * density)
-                cubicTo(cx - r * .35f, cy - r * .58f, cx + r * .35f, cy - r * .58f,
-                    right.left - 3f * density, cy - 10f * density)
-                moveTo(left.right + 3f * density, cy + 10f * density)
-                cubicTo(cx - r * .35f, cy + r * .58f, cx + r * .35f, cy + r * .58f,
-                    right.left - 3f * density, cy + 10f * density)
-            }
-            stroke.color = Color.rgb(67, 224, 163)
-            stroke.strokeWidth = 2f * density
-            canvas.drawPath(bridge, stroke)
-            val pulseX = cx + kotlin.math.sin(phase * Math.PI * 2).toFloat() * r * .25f
-            fill.color = Color.rgb(167, 243, 208)
-            canvas.drawCircle(pulseX, cy, (3f + 1.5f * kotlin.math.sin(phase * Math.PI * 2).toFloat()) * density, fill)
-            canvas.drawText("PAIR DEVICES", cx, cy + r + 32f * density, textPaint)
+            val angle = phase * (Math.PI * 2.0)
+            val node1x = cx + kotlin.math.cos(angle).toFloat() * r * 1.48f
+            val node1y = cy + kotlin.math.sin(angle).toFloat() * r * .62f
+            val node2x = cx - kotlin.math.cos(angle).toFloat() * r * 1.48f
+            val node2y = cy - kotlin.math.sin(angle).toFloat() * r * .62f
+            drawOrbitDevice(canvas, node1x, node1y, r * .27f)
+            drawOrbitDevice(canvas, node2x, node2y, r * .27f)
+
+            val packetX = cx + (phase - .5f) * r * 2.2f
+            fill.color = Color.rgb(16, 217, 138)
+            canvas.drawRoundRect(
+                RectF(packetX - 7f * density, cy - 7f * density, packetX + 7f * density, cy + 7f * density),
+                3f * density, 3f * density, fill
+            )
+            canvas.drawText("DEVICE TO DEVICE", cx, cy + r * 1.52f, textPaint)
         }
 
-        private fun drawQr(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val size = r * 1.48f
+        private fun drawCreateArea(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(49, 111, 85)
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f * density
+            }
+            for (i in 1..3) {
+                val pulse = (phase + i * .22f) % 1f
+                val radius = r * (.62f + pulse * .92f)
+                ringPaint.alpha = (170f * (1f - pulse)).toInt().coerceIn(20, 170)
+                canvas.drawCircle(cx, cy, radius, ringPaint)
+            }
+
+            val phone = RectF(cx - r * .49f, cy - r * .92f, cx + r * .49f, cy + r * .92f)
+            fill.color = Color.rgb(13, 35, 27)
+            canvas.drawRoundRect(phone, 17f * density, 17f * density, fill)
+            stroke.color = Color.rgb(110, 231, 183)
+            stroke.strokeWidth = 2.4f * density
+            canvas.drawRoundRect(phone, 17f * density, 17f * density, stroke)
+            val screen = RectF(phone.left + 8f * density, phone.top + 18f * density,
+                phone.right - 8f * density, phone.bottom - 20f * density)
+            fill.color = Color.rgb(8, 23, 17)
+            canvas.drawRoundRect(screen, 10f * density, 10f * density, fill)
+
+            fill.color = Color.rgb(16, 217, 138)
+            canvas.drawCircle(cx, cy - r * .12f, r * .27f, fill)
+            stroke.color = Color.rgb(4, 39, 26)
+            stroke.strokeWidth = 3f * density
+            canvas.drawLine(cx - r * .12f, cy - r * .12f, cx + r * .12f, cy - r * .12f, stroke)
+            canvas.drawLine(cx, cy - r * .24f, cx, cy, stroke)
+
+            val beacon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(110, 231, 183)
+                style = Paint.Style.STROKE
+                strokeWidth = 2f * density
+            }
+            canvas.drawArc(RectF(cx - r * .82f, cy - r * 1.25f, cx + r * .82f, cy + r * .38f),
+                218f, 104f, false, beacon)
+            canvas.drawArc(RectF(cx - r * 1.12f, cy - r * 1.52f, cx + r * 1.12f, cy + r * .65f),
+                218f, 104f, false, beacon)
+            canvas.drawText("HOST • LOCAL AREA", cx, cy + r * 1.48f, textPaint)
+        }
+
+        private fun drawInviteOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val orbit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(56, 132, 101)
+                style = Paint.Style.STROKE
+                strokeWidth = 1.6f * density
+            }
+            canvas.drawCircle(cx, cy, r * 1.38f, orbit)
+            canvas.save()
+            canvas.rotate(phase * 360f, cx, cy)
+            fill.color = Color.rgb(110, 231, 183)
+            canvas.drawCircle(cx + r * 1.38f, cy, 5f * density, fill)
+            canvas.drawCircle(cx - r * 1.38f, cy, 3f * density, fill)
+            canvas.restore()
+
+            val size = r * 1.42f
             val left = cx - size / 2f
             val top = cy - size / 2f
-            val right = cx + size / 2f
-            val bottom = cy + size / 2f
-            stroke.color = Color.rgb(110, 231, 183)
-            stroke.strokeWidth = 3f * density
-            val corner = size * .22f
-            val path = Path().apply {
-                moveTo(left + corner, top); lineTo(left, top); lineTo(left, top + corner)
-                moveTo(right - corner, top); lineTo(right, top); lineTo(right, top + corner)
-                moveTo(left, bottom - corner); lineTo(left, bottom); lineTo(left + corner, bottom)
-                moveTo(right - corner, bottom); lineTo(right, bottom); lineTo(right, bottom - corner)
+            val cell = size / 15f
+            val qr = arrayOf(
+                "111111100101111", "100000101001001", "101110101111101",
+                "101110100100101", "101110101011101", "100000101010001",
+                "111111101010111", "000000001101000", "110101110011101",
+                "001011001110010", "111010111001101", "100101001011010",
+                "101111101101111", "100000100010001", "111111101110111"
+            )
+            val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            canvas.drawRoundRect(RectF(left - 8f * density, top - 8f * density,
+                left + size + 8f * density, top + size + 8f * density),
+                12f * density, 12f * density, white)
+            val module = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(4, 31, 22) }
+            qr.forEachIndexed { row, bits ->
+                bits.forEachIndexed { col, bit ->
+                    if (bit == '1') {
+                        val inset = 0.7f * density
+                        canvas.drawRect(left + col * cell + inset, top + row * cell + inset,
+                            left + (col + 1) * cell - inset, top + (row + 1) * cell - inset, module)
+                    }
+                }
             }
-            canvas.drawPath(path, stroke)
-            val box = size * .22f
-            fun finder(x: Float, y: Float) {
-                canvas.drawRect(x, y, x + box, y + box, stroke)
-                fill.color = Color.rgb(110, 231, 183)
-                canvas.drawRect(x + box * .3f, y + box * .3f, x + box * .7f, y + box * .7f, fill)
-            }
-            finder(left + size * .08f, top + size * .08f)
-            finder(right - size * .30f, top + size * .08f)
-            finder(left + size * .08f, bottom - size * .30f)
-            fill.color = Color.rgb(110, 231, 183)
-            canvas.drawRect(cx + size * .08f, cy + size * .06f, cx + size * .20f, cy + size * .18f, fill)
-            val y = top + size * scan
+            val beamY = top + size * (.16f + .68f * phase)
             val beam = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(16, 217, 138)
-                strokeWidth = 2.2f * density
-                setShadowLayer(8f * density, 0f, 0f, color)
+                strokeWidth = 2.5f * density
+                setShadowLayer(7f * density, 0f, 0f, color)
             }
-            canvas.drawLine(left, y, right, y, beam)
+            canvas.drawLine(left - 5f * density, beamY, left + size + 5f * density, beamY, beam)
             beam.clearShadowLayer()
-            stroke.strokeWidth = 1.7f * density
-            canvas.drawText("SCAN TO CONNECT", cx, bottom + 34f * density, textPaint)
+            canvas.drawText("SCAN TO JOIN", cx, cy + r * 1.72f, textPaint)
         }
 
-        // Halaman 04: alur transfer berbasis file tray dan progress lane.
-        // Komposisi ini sengaja berbeda dari ilustrasi pairing pada halaman 01.
-        private fun drawTransfer(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val panelH = r * 1.16f
-            val left = RectF(cx - r * 1.48f, cy - panelH / 2f,
-                cx - r * .60f, cy + panelH / 2f)
-            val right = RectF(cx + r * .60f, cy - panelH / 2f,
-                cx + r * 1.48f, cy + panelH / 2f)
-            val tray = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(17, 39, 29) }
-            val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(67, 224, 163)
+        private fun drawTransferOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val orbit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(49, 111, 85)
                 style = Paint.Style.STROKE
-                strokeWidth = 2f * density
+                strokeWidth = 1.7f * density
             }
-            listOf(left, right).forEach {
-                canvas.drawRoundRect(it, 13f * density, 13f * density, tray)
-                canvas.drawRoundRect(it, 13f * density, 13f * density, outline)
-            }
+            canvas.drawOval(RectF(cx - r * 1.68f, cy - r * .76f, cx + r * 1.68f, cy + r * .76f), orbit)
+            drawOrbitDevice(canvas, cx - r * 1.27f, cy, r * .42f)
+            drawOrbitDevice(canvas, cx + r * 1.27f, cy, r * .42f)
 
-            // Sumber: folder terbuka.
-            val folder = Path().apply {
-                moveTo(left.left + 12f * density, cy - 7f * density)
-                lineTo(left.left + 27f * density, cy - 7f * density)
-                lineTo(left.left + 33f * density, cy - 14f * density)
-                lineTo(left.right - 11f * density, cy - 14f * density)
-                lineTo(left.right - 7f * density, cy + 16f * density)
-                lineTo(left.left + 10f * density, cy + 16f * density)
-                close()
-            }
-            fill.color = Color.rgb(16, 217, 138)
-            canvas.drawPath(folder, fill)
-            fill.color = Color.rgb(110, 231, 183)
-            canvas.drawRoundRect(RectF(left.centerX() - 10f * density, cy - 2f * density,
-                left.centerX() + 10f * density, cy + 11f * density), 2f * density, 2f * density, fill)
+            val forwardX = cx + (phase - .5f) * r * 1.55f
+            val reverseX = cx - (phase - .5f) * r * 1.55f
+            drawFilePacket(canvas, forwardX, cy - r * .34f, r * .20f)
+            drawFilePacket(canvas, reverseX, cy + r * .34f, r * .16f)
 
-            // Tujuan: baki unduhan dengan panah masuk.
-            val trayPath = Path().apply {
-                moveTo(right.left + 12f * density, cy + 5f * density)
-                lineTo(right.left + 18f * density, cy + 15f * density)
-                lineTo(right.right - 18f * density, cy + 15f * density)
-                lineTo(right.right - 12f * density, cy + 5f * density)
-                moveTo(right.centerX(), cy - 18f * density)
-                lineTo(right.centerX(), cy + 5f * density)
-                moveTo(right.centerX() - 8f * density, cy - 3f * density)
-                lineTo(right.centerX(), cy + 5f * density)
-                lineTo(right.centerX() + 8f * density, cy - 3f * density)
-            }
-            outline.strokeWidth = 3f * density
-            outline.strokeCap = Paint.Cap.ROUND
-            outline.strokeJoin = Paint.Join.ROUND
-            canvas.drawPath(trayPath, outline)
-
-            // Jalur pengiriman dan titik tahap yang menyala berurutan.
             val lane = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(52, 83, 66)
-                strokeWidth = 2f * density
+                color = Color.rgb(73, 126, 101)
+                strokeWidth = 1.7f * density
                 pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * density, 5f * density), 0f)
             }
-            canvas.drawLine(left.right + 5f * density, cy, right.left - 5f * density, cy, lane)
-            val movingX = cx + (phase - .5f) * r * 1.05f
-            val doc = RectF(movingX - r * .19f, cy - r * .25f,
-                movingX + r * .19f, cy + r * .25f)
-            val docFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(16, 217, 138) }
-            canvas.drawRoundRect(doc, 5f * density, 5f * density, docFill)
-            val fold = Path().apply {
-                moveTo(doc.right - 8f * density, doc.top)
-                lineTo(doc.right, doc.top + 8f * density)
-                lineTo(doc.right - 8f * density, doc.top + 8f * density)
-                close()
-            }
-            fill.color = Color.rgb(4, 40, 25)
-            canvas.drawPath(fold, fill)
-            val docLines = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            canvas.drawLine(cx - r * .78f, cy - r * .34f, cx + r * .78f, cy - r * .34f, lane)
+            canvas.drawLine(cx + r * .78f, cy + r * .34f, cx - r * .78f, cy + r * .34f, lane)
+
+            val track = RectF(cx - r * 1.05f, cy + r * 1.08f, cx + r * 1.05f, cy + r * 1.08f + 5f * density)
+            fill.color = Color.rgb(35, 62, 49)
+            canvas.drawRoundRect(track, 4f * density, 4f * density, fill)
+            fill.color = Color.rgb(16, 217, 138)
+            canvas.drawRoundRect(RectF(track.left, track.top, track.left + track.width() * phase, track.bottom),
+                4f * density, 4f * density, fill)
+            canvas.drawText("SEND  /  RECEIVE", cx, cy + r * 1.52f, textPaint)
+        }
+
+        private fun drawOrbitDevice(canvas: Canvas, x: Float, y: Float, scale: Float) {
+            val bounds = RectF(x - scale * .48f, y - scale * .78f, x + scale * .48f, y + scale * .78f)
+            fill.color = Color.rgb(13, 39, 29)
+            canvas.drawRoundRect(bounds, 7f * density, 7f * density, fill)
+            stroke.color = Color.rgb(110, 231, 183)
+            stroke.strokeWidth = 1.8f * density
+            canvas.drawRoundRect(bounds, 7f * density, 7f * density, stroke)
+            fill.color = Color.rgb(16, 217, 138)
+            canvas.drawCircle(x, y, scale * .13f, fill)
+        }
+
+        private fun drawFilePacket(canvas: Canvas, x: Float, y: Float, scale: Float) {
+            val packet = RectF(x - scale, y - scale * 1.15f, x + scale, y + scale * 1.15f)
+            fill.color = Color.rgb(16, 217, 138)
+            canvas.drawRoundRect(packet, 4f * density, 4f * density, fill)
+            val detail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(4, 40, 25)
-                strokeWidth = 1.6f * density
+                strokeWidth = 1.5f * density
                 strokeCap = Paint.Cap.ROUND
             }
-            canvas.drawLine(doc.left + 5f * density, cy - 2f * density,
-                doc.right - 6f * density, cy - 2f * density, docLines)
-            canvas.drawLine(doc.left + 5f * density, cy + 5f * density,
-                doc.right - 6f * density, cy + 5f * density, docLines)
-
-            val bar = RectF(cx - r * .85f, cy + r * .83f,
-                cx + r * .85f, cy + r * .83f + 6f * density)
-            fill.color = Color.rgb(43, 65, 54)
-            canvas.drawRoundRect(bar, 5f * density, 5f * density, fill)
-            val progressBar = RectF(bar.left, bar.top, bar.left + bar.width() * phase, bar.bottom)
-            fill.color = Color.rgb(16, 217, 138)
-            canvas.drawRoundRect(progressBar, 5f * density, 5f * density, fill)
-            canvas.drawText("SENDING FILES", cx, bar.bottom + 27f * density, textPaint)
+            canvas.drawLine(packet.left + 4f * density, y - 2f * density,
+                packet.right - 4f * density, y - 2f * density, detail)
+            canvas.drawLine(packet.left + 4f * density, y + 4f * density,
+                packet.right - 4f * density, y + 4f * density, detail)
         }
 
         // Visual keamanan baru: orbit enkripsi + kunci digital. Tidak memakai
