@@ -6701,7 +6701,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         MotionEvent.ACTION_DOWN -> {
                             view.tag = floatArrayOf(
                                 event.rawX, event.rawY, lp.leftMargin.toFloat(), lp.topMargin.toFloat()
-                            ))
+                            )
                             true
                         }
                         MotionEvent.ACTION_MOVE -> {
