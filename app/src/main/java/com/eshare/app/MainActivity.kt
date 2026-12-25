@@ -3200,9 +3200,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             titleRow.addView(heading)
             if (hostReady && sharingMembersJoined && currentInvitePayload.isNotBlank()) {
                 inviteToggleButton = eshareActionButton(if (inviteCardExpanded) "Tutup QR" else "Undang", accent, Color.parseColor("#04241A")) {
+                    // Rebuild the card from the updated state. Animating the old
+                    // hidden view only revealed its stale "AREA AKTIF" placeholder,
+                    // because that view was created before inviteCardExpanded changed.
                     inviteCardExpanded = !inviteCardExpanded
-                    inviteToggleButton?.text = if (inviteCardExpanded) "Tutup QR" else "Undang"
-                    inviteQrCard?.let { animateSharingInviteCard(it, inviteCardExpanded) }
+                    showSharingAreaPage()
                 }.apply {
                     textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0); background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
