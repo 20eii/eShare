@@ -8,8 +8,8 @@ import java.lang.ref.WeakReference
 /**
  * Stable listener instance retained by SharingSession.
  *
- * The current Activity listener is weakly attached and can be replaced after
- * Activity recreation without making a socket session retain the old screen.
+ * Incoming file callbacks are handled by the application-owned transfer runtime.
+ * Other UI notifications are weakly forwarded to the currently attached Activity.
  */
 internal class EShareSessionListenerBridge(
     private val incomingFileHandler: ((String, String, Long, DataInputStream) -> Unit)? = null,
