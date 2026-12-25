@@ -256,31 +256,73 @@ class EShareOnboardingView(
             }
         }
 
+        // Halaman 01: konsep baru "pairing bridge" — dua perangkat terhubung,
+        // bukan ilustrasi radar lama.
         private fun drawRadar(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            stroke.color = Color.rgb(45, 209, 145)
-            canvas.drawCircle(cx, cy, r, stroke)
-            canvas.drawCircle(cx, cy, r * .63f, stroke)
-            canvas.drawCircle(cx, cy, r * .27f, stroke)
-            val sweep = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                shader = android.graphics.SweepGradient(cx, cy,
-                    intArrayOf(Color.TRANSPARENT, Color.argb(115, 16, 217, 138), Color.TRANSPARENT),
-                    floatArrayOf(0f, .12f, .34f))
+            val phoneW = r * .58f
+            val phoneH = r * 1.42f
+            val gap = r * .54f
+            val left = RectF(cx - gap - phoneW, cy - phoneH / 2f, cx - gap, cy + phoneH / 2f)
+            val right = RectF(cx + gap, cy - phoneH / 2f, cx + gap + phoneW, cy + phoneH / 2f)
+
+            val deviceFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(17, 39, 29) }
+            val deviceStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(80, 226, 169)
+                style = Paint.Style.STROKE
+                strokeWidth = 2.1f * density
             }
-            canvas.save()
-            canvas.rotate(phase * 360f, cx, cy)
-            val wedge = Path().apply {
-                moveTo(cx, cy); lineTo(cx + r, cy); lineTo(cx + r * .72f, cy - r * .72f); close()
+            listOf(left, right).forEach { bounds ->
+                canvas.drawRoundRect(bounds, 10f * density, 10f * density, deviceFill)
+                canvas.drawRoundRect(bounds, 10f * density, 10f * density, deviceStroke)
+                val screen = RectF(bounds.left + 5f * density, bounds.top + 12f * density,
+                    bounds.right - 5f * density, bounds.bottom - 13f * density)
+                val screenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(10, 25, 18) }
+                canvas.drawRoundRect(screen, 5f * density, 5f * density, screenPaint)
+                fill.color = Color.rgb(110, 231, 183)
+                canvas.drawCircle(bounds.centerX(), bounds.top + 6f * density, 1.5f * density, fill)
             }
-            canvas.drawPath(wedge, sweep)
-            canvas.restore()
-            sweep.shader = null
+
+            // Layar kiri: file yang siap dibagikan.
             fill.color = Color.rgb(16, 217, 138)
-            canvas.drawCircle(cx, cy, r * .07f, fill)
-            val pulse = r * (.82f + .18f * kotlin.math.sin(phase * Math.PI).toFloat())
-            stroke.color = Color.argb(110, 110, 231, 183)
-            canvas.drawCircle(cx, cy, pulse, stroke)
-            canvas.drawText("AREA READY", cx, cy + r + 28f * density, textPaint)
+            val file = RectF(left.centerX() - 9f * density, cy - 13f * density,
+                left.centerX() + 9f * density, cy + 13f * density)
+            canvas.drawRoundRect(file, 3f * density, 3f * density, fill)
+            val fileLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(4, 40, 25)
+                strokeWidth = 1.6f * density
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(file.left + 4f * density, cy - 5f * density,
+                file.right - 4f * density, cy - 5f * density, fileLine)
+            canvas.drawLine(file.left + 4f * density, cy + 1f * density,
+                file.right - 4f * density, cy + 1f * density, fileLine)
+
+            // Layar kanan: berkas diterima.
+            stroke.color = Color.rgb(110, 231, 183)
+            stroke.strokeWidth = 2f * density
+            val check = Path().apply {
+                moveTo(right.centerX() - 10f * density, cy)
+                lineTo(right.centerX() - 2f * density, cy + 8f * density)
+                lineTo(right.centerX() + 12f * density, cy - 9f * density)
+            }
+            canvas.drawPath(check, stroke)
+
+            // Jembatan koneksi berupa gelombang dua arah di ruang tengah.
+            val bridge = Path().apply {
+                moveTo(left.right + 3f * density, cy - 10f * density)
+                cubicTo(cx - r * .35f, cy - r * .58f, cx + r * .35f, cy - r * .58f,
+                    right.left - 3f * density, cy - 10f * density)
+                moveTo(left.right + 3f * density, cy + 10f * density)
+                cubicTo(cx - r * .35f, cy + r * .58f, cx + r * .35f, cy + r * .58f,
+                    right.left - 3f * density, cy + 10f * density)
+            }
+            stroke.color = Color.rgb(67, 224, 163)
+            stroke.strokeWidth = 2f * density
+            canvas.drawPath(bridge, stroke)
+            val pulseX = cx + kotlin.math.sin(phase * Math.PI * 2).toFloat() * r * .25f
+            fill.color = Color.rgb(167, 243, 208)
+            canvas.drawCircle(pulseX, cy, (3f + 1.5f * kotlin.math.sin(phase * Math.PI * 2).toFloat()) * density, fill)
+            canvas.drawText("PAIR DEVICES", cx, cy + r + 32f * density, textPaint)
         }
 
         private fun drawQr(canvas: Canvas, cx: Float, cy: Float, r: Float) {
@@ -322,103 +364,158 @@ class EShareOnboardingView(
             canvas.drawText("SCAN TO CONNECT", cx, bottom + 34f * density, textPaint)
         }
 
+        // Halaman 04: alur transfer berbasis file tray dan progress lane.
+        // Komposisi ini sengaja berbeda dari ilustrasi pairing pada halaman 01.
         private fun drawTransfer(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val cardW = r * 1.05f
-            val cardH = r * 1.28f
-            val left = cx - cardW * 1.08f
-            val right = cx + cardW * 1.08f
-            val rectPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(20, 39, 30)
-                style = Paint.Style.FILL
-            }
-            canvas.drawRoundRect(RectF(left, cy - cardH / 2, left + cardW, cy + cardH / 2), 12f * density, 12f * density, rectPaint)
-            canvas.drawRoundRect(RectF(right - cardW, cy - cardH / 2, right, cy + cardH / 2), 12f * density, 12f * density, rectPaint)
-            stroke.color = Color.rgb(67, 224, 163)
-            canvas.drawRoundRect(RectF(left, cy - cardH / 2, left + cardW, cy + cardH / 2), 12f * density, 12f * density, stroke)
-            canvas.drawRoundRect(RectF(right - cardW, cy - cardH / 2, right, cy + cardH / 2), 12f * density, 12f * density, stroke)
-            fill.color = Color.rgb(110, 231, 183)
-            canvas.drawCircle(left + cardW / 2, cy - cardH * .17f, 8f * density, fill)
-            canvas.drawCircle(right - cardW / 2, cy - cardH * .17f, 8f * density, fill)
-            val arrow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(16, 217, 138)
-                strokeWidth = 3f * density
-                strokeCap = Paint.Cap.ROUND
+            val panelW = r * .88f
+            val panelH = r * 1.16f
+            val left = RectF(cx - r * 1.48f, cy - panelH / 2f,
+                cx - r * .60f, cy + panelH / 2f)
+            val right = RectF(cx + r * .60f, cy - panelH / 2f,
+                cx + r * 1.48f, cy + panelH / 2f)
+            val tray = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(17, 39, 29) }
+            val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(67, 224, 163)
                 style = Paint.Style.STROKE
+                strokeWidth = 2f * density
             }
-            val y = cy + kotlin.math.sin(phase * Math.PI * 2).toFloat() * 8f * density
-            canvas.drawLine(left + cardW * .78f, y, right - cardW * .78f, y, arrow)
-            val head = Path().apply {
-                moveTo(right - cardW * .92f, y - 7f * density)
-                lineTo(right - cardW * .78f, y)
-                lineTo(right - cardW * .92f, y + 7f * density)
+            listOf(left, right).forEach {
+                canvas.drawRoundRect(it, 13f * density, 13f * density, tray)
+                canvas.drawRoundRect(it, 13f * density, 13f * density, outline)
             }
-            canvas.drawPath(head, arrow)
-            val bar = RectF(cx - r * .7f, cy + cardH * .72f, cx + r * .7f, cy + cardH * .72f + 6f * density)
-            fill.color = Color.rgb(43, 65, 54)
-            canvas.drawRoundRect(bar, 5f, 5f, fill)
-            bar.right = bar.left + bar.width() * phase
+
+            // Sumber: folder terbuka.
+            val folder = Path().apply {
+                moveTo(left.left + 12f * density, cy - 7f * density)
+                lineTo(left.left + 27f * density, cy - 7f * density)
+                lineTo(left.left + 33f * density, cy - 14f * density)
+                lineTo(left.right - 11f * density, cy - 14f * density)
+                lineTo(left.right - 7f * density, cy + 16f * density)
+                lineTo(left.left + 10f * density, cy + 16f * density)
+                close()
+            }
             fill.color = Color.rgb(16, 217, 138)
-            canvas.drawRoundRect(bar, 5f, 5f, fill)
-            canvas.drawText("TRANSFER", cx, cy + cardH * .72f + 28f * density, textPaint)
+            canvas.drawPath(folder, fill)
+            fill.color = Color.rgb(110, 231, 183)
+            canvas.drawRoundRect(RectF(left.centerX() - 10f * density, cy - 2f * density,
+                left.centerX() + 10f * density, cy + 11f * density), 2f * density, 2f * density, fill)
+
+            // Tujuan: baki unduhan dengan panah masuk.
+            val trayPath = Path().apply {
+                moveTo(right.left + 12f * density, cy + 5f * density)
+                lineTo(right.left + 18f * density, cy + 15f * density)
+                lineTo(right.right - 18f * density, cy + 15f * density)
+                lineTo(right.right - 12f * density, cy + 5f * density)
+                moveTo(right.centerX(), cy - 18f * density)
+                lineTo(right.centerX(), cy + 5f * density)
+                moveTo(right.centerX() - 8f * density, cy - 3f * density)
+                lineTo(right.centerX(), cy + 5f * density)
+                lineTo(right.centerX() + 8f * density, cy - 3f * density)
+            }
+            outline.strokeWidth = 3f * density
+            outline.strokeCap = Paint.Cap.ROUND
+            outline.strokeJoin = Paint.Join.ROUND
+            canvas.drawPath(trayPath, outline)
+
+            // Jalur pengiriman dan titik tahap yang menyala berurutan.
+            val lane = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(52, 83, 66)
+                strokeWidth = 2f * density
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * density, 5f * density), 0f)
+            }
+            canvas.drawLine(left.right + 5f * density, cy, right.left - 5f * density, cy, lane)
+            val movingX = cx + (phase - .5f) * r * 1.05f
+            val doc = RectF(movingX - r * .19f, cy - r * .25f,
+                movingX + r * .19f, cy + r * .25f)
+            val docFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(16, 217, 138) }
+            canvas.drawRoundRect(doc, 5f * density, 5f * density, docFill)
+            val fold = Path().apply {
+                moveTo(doc.right - 8f * density, doc.top)
+                lineTo(doc.right, doc.top + 8f * density)
+                lineTo(doc.right - 8f * density, doc.top + 8f * density)
+                close()
+            }
+            fill.color = Color.rgb(4, 40, 25)
+            canvas.drawPath(fold, fill)
+            val docLines = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(4, 40, 25)
+                strokeWidth = 1.6f * density
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(doc.left + 5f * density, cy - 2f * density,
+                doc.right - 6f * density, cy - 2f * density, docLines)
+            canvas.drawLine(doc.left + 5f * density, cy + 5f * density,
+                doc.right - 6f * density, cy + 5f * density, docLines)
+
+            val bar = RectF(cx - r * .85f, cy + r * .83f,
+                cx + r * .85f, cy + r * .83f + 6f * density)
+            fill.color = Color.rgb(43, 65, 54)
+            canvas.drawRoundRect(bar, 5f * density, 5f * density, fill)
+            val progressBar = RectF(bar.left, bar.top, bar.left + bar.width() * phase, bar.bottom)
+            fill.color = Color.rgb(16, 217, 138)
+            canvas.drawRoundRect(progressBar, 5f * density, 5f * density, fill)
+            canvas.drawText("SENDING FILES", cx, bar.bottom + 27f * density, textPaint)
         }
 
         // Visual keamanan baru: orbit enkripsi + kunci digital. Tidak memakai
         // siluet perisai/checklist lama agar halaman terakhir onboarding benar-benar berbeda.
+        // Halaman 05: orbit keamanan dibuat simetris dan lebih tenang agar
+        // gerak satelit tidak tampak terlalu lebar dibanding ikon kunci.
         private fun drawSecureOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val orbit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(67, 224, 163)
+            val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(57, 190, 137)
                 style = Paint.Style.STROKE
-                strokeWidth = 2.2f * density
+                strokeWidth = 1.8f * density
             }
-            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((28 + 30 * phase).toInt(), 16, 217, 138)
-                style = Paint.Style.FILL
-            }
-            canvas.drawCircle(cx, cy, r * 1.22f, glow)
+            val medallion = r * .66f
+            val breathe = .96f + .035f * kotlin.math.sin(phase * Math.PI * 2).toFloat()
+            fill.color = Color.argb((22 + 12 * (1f + kotlin.math.sin(phase * Math.PI * 2).toFloat())).toInt(),
+                16, 217, 138)
+            canvas.drawCircle(cx, cy, r * 1.12f * breathe, fill)
+            canvas.drawCircle(cx, cy, r * 1.08f, outer)
+
+            // Tiga node pada orbit melingkar; rotasi konsisten dengan lintasannya.
             canvas.save()
             canvas.rotate(phase * 360f, cx, cy)
-            val orbitBounds = RectF(cx - r * 1.05f, cy - r * .48f, cx + r * 1.05f, cy + r * .48f)
-            canvas.drawOval(orbitBounds, orbit)
-            canvas.drawCircle(cx + r * 1.05f, cy, r * .075f, fill.apply { color = Color.rgb(110, 231, 183) })
+            fill.color = Color.rgb(167, 243, 208)
+            canvas.drawCircle(cx + r * 1.08f, cy, 4.2f * density, fill)
+            canvas.drawCircle(cx - r * 1.08f, cy, 2.2f * density, fill)
+            canvas.drawCircle(cx, cy - r * 1.08f, 2.2f * density, fill)
             canvas.restore()
 
-            orbit.color = Color.argb(170, 67, 224, 163)
-            canvas.drawCircle(cx, cy, r * .78f, orbit)
             fill.color = Color.rgb(16, 217, 138)
-            canvas.drawCircle(cx, cy, r * .57f, fill)
+            canvas.drawCircle(cx, cy, medallion, fill)
+            outer.color = Color.argb(180, 190, 255, 220)
+            outer.strokeWidth = 1.5f * density
+            canvas.drawCircle(cx, cy, medallion, outer)
 
-            val lock = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val lockStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(4, 30, 20)
                 style = Paint.Style.STROKE
                 strokeWidth = 5f * density
                 strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
             }
+            val lockW = r * .42f
+            val lockTop = cy - r * .36f
             val shackle = Path().apply {
-                moveTo(cx - r * .22f, cy - r * .04f)
-                lineTo(cx - r * .22f, cy - r * .25f)
-                quadTo(cx - r * .22f, cy - r * .48f, cx, cy - r * .48f)
-                quadTo(cx + r * .22f, cy - r * .48f, cx + r * .22f, cy - r * .25f)
-                lineTo(cx + r * .22f, cy - r * .04f)
+                moveTo(cx - lockW / 2f, cy - r * .04f)
+                lineTo(cx - lockW / 2f, lockTop + r * .10f)
+                quadTo(cx - lockW / 2f, lockTop - r * .16f, cx, lockTop - r * .16f)
+                quadTo(cx + lockW / 2f, lockTop - r * .16f, cx + lockW / 2f, lockTop + r * .10f)
+                lineTo(cx + lockW / 2f, cy - r * .04f)
             }
-            canvas.drawPath(shackle, lock)
-            val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(4, 30, 20) }
+            canvas.drawPath(shackle, lockStroke)
+            fill.color = Color.rgb(4, 30, 20)
             canvas.drawRoundRect(
-                RectF(cx - r * .34f, cy - r * .10f, cx + r * .34f, cy + r * .37f),
-                9f * density, 9f * density, body
+                RectF(cx - r * .34f, cy - r * .08f, cx + r * .34f, cy + r * .39f),
+                8f * density, 8f * density, fill
             )
             fill.color = Color.rgb(110, 231, 183)
             canvas.drawCircle(cx, cy + r * .08f, r * .055f, fill)
             canvas.drawRoundRect(
-                RectF(cx - r * .025f, cy + r * .10f, cx + r * .025f, cy + r * .24f),
+                RectF(cx - r * .025f, cy + r * .13f, cx + r * .025f, cy + r * .25f),
                 2f * density, 2f * density, fill
-            )
-
-            val satellite = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(167, 243, 208) }
-            val angle = phase * Math.PI * 2.0
-            canvas.drawCircle(
-                cx + kotlin.math.cos(angle).toFloat() * r * 1.08f,
-                cy + kotlin.math.sin(angle).toFloat() * r * .50f,
-                4f * density, satellite
             )
             canvas.drawText("PRIVATE CONNECTION", cx, cy + r + 30f * density, textPaint)
         }
