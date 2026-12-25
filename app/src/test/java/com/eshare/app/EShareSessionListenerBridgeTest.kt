@@ -42,6 +42,21 @@ class EShareSessionListenerBridgeTest {
     }
 
     @Test
+    fun staleActivityDetachDoesNotClearNewListener() {
+        val bridge = EShareSessionListenerBridge()
+        val oldListener = RecordingListener()
+        val currentListener = RecordingListener()
+        bridge.attach(oldListener)
+        bridge.attach(currentListener)
+        bridge.detach(oldListener)
+
+        bridge.onIncomingBatchComplete(1, 5L)
+
+        assertEquals(0, oldListener.completedBatches)
+        assertEquals(1, currentListener.completedBatches)
+    }
+
+    @Test
     fun detachedIncomingPayloadIsDrainedBeforeBatchRejection() {
         val bridge = EShareSessionListenerBridge()
         val payload = byteArrayOf(10, 20, 30, 40)
