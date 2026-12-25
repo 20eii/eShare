@@ -9107,7 +9107,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
                 val infos = urisToSend.map { uri ->
                     if (transferCancellation.get()) throw IOException("Pengiriman dibatalkan.")
-                    queryFileInfo(uri)
+                    outgoingFileMetadataReader.read(uri)
                 }
                 if (infos.any { it.size < 0L }) throw IOException("Ukuran file tidak diketahui. Pilih file lain.")
                 val totalSize = infos.fold(0L) { total, info ->
