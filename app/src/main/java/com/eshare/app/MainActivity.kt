@@ -143,13 +143,12 @@ class MainActivity : ComponentActivity() {
     private fun replaceScreen(root: View, animate: Boolean = true) {
         if (!::screenHost.isInitialized) return
         screenHost.animate().cancel()
-        val persistentPill = floatingTransferPill?.takeIf { it.parent === screenHost }
         screenHost.removeAllViews()
         applyAppTypography(root)
         root.alpha = if (animate) 0f else 1f
         root.translationY = if (animate) eshareDp(8).toFloat() else 0f
         screenHost.addView(root, 0)
-        persistentPill?.let { pill -> if (pill.parent == null) screenHost.addView(pill) }
+        floatingTransferPill?.let { attachFloatingTransferPill(root, it) }
         if (floatingTransferPill != null) refreshFloatingTransferPill()
         if (animate) {
             root.animate()
@@ -386,7 +385,19 @@ class MainActivity : ComponentActivity() {
     private var orbitAnimationRequested = false
     private var orbitActivityStarted = false
     private var floatingTransferPill: TextView? = null
+    private var sharingEtaText: TextView? = null
     @Volatile private var floatingTransferLabel: String? = null
+    private val transferUiHandler = Handler(Looper.getMainLooper())
+    private var transferUiTickerRunning = false
+    private val transferUiTicker = object : Runnable {
+        override fun run() {
+            transferUiTickerRunning = false
+            refreshFloatingTransferPill()
+            updateSharingEtaLabel()
+            val active = synchronized(receivedFiles) { receivedFiles.any { it.status == "Mengirim" || it.status == "Menerima" } }
+            if (active) startTransferUiTicker()
+        }
+    }
     private val transferIdCounter get() = incomingTransferRuntime.transferIdCounter
     private var pendingFileManagerPermission = false
     private var pendingSendFileSelection = false
@@ -2179,10 +2190,44 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { showSharingAreaPage() }
             visibility = View.GONE
         }
-        screenHost.addView(floatingTransferPill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = eshareDp(22); leftMargin = eshareDp(16); rightMargin = eshareDp(16)
-        })
+        screenHost.getChildAt(0)?.let { attachFloatingTransferPill(it, floatingTransferPill!!) }
         refreshFloatingTransferPill()
+    }
+
+    private fun attachFloatingTransferPill(root: View, pill: TextView) {
+        val card = root.findViewWithTag<View>("eshare-return-to-sharing") ?: run {
+            (pill.parent as? ViewGroup)?.removeView(pill)
+            pill.visibility = View.GONE
+            return
+        }
+        val parent = card.parent as? ViewGroup ?: return
+        (pill.parent as? ViewGroup)?.removeView(pill)
+        val index = parent.indexOfChild(card).coerceAtLeast(0)
+        parent.addView(pill, index, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(9) })
+    }
+
+    private fun startTransferUiTicker() {
+        if (transferUiTickerRunning) return
+        transferUiTickerRunning = true
+        transferUiHandler.postDelayed(transferUiTicker, 1000L)
+    }
+
+    private fun updateSharingEtaLabel() {
+        val item = synchronized(receivedFiles) { receivedFiles.firstOrNull { it.status == "Mengirim" || it.status == "Menerima" } }
+        val label = item?.let {
+            val transferred = if (it.outgoing) it.size * it.progress.coerceIn(0, 100) / 100L else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
+            val remaining = (it.size - transferred).coerceAtLeast(0L)
+            val seconds = if (it.speed > 0.0) (remaining / it.speed).toLong().coerceAtLeast(0L) else -1L
+            (if (it.outgoing) "MENGIRIM" else "MENERIMA") + " • " + formatTransferEta(seconds)
+        } ?: "PERKIRAAN WAKTU • —"
+        sharingEtaText?.text = label
+    }
+
+    private fun formatTransferEta(seconds: Long): String = when {
+        seconds < 0L -> "menghitung..."
+        seconds >= 3600L -> "~" + (seconds / 3600) + "j " + ((seconds % 3600) / 60) + "m tersisa"
+        seconds >= 60L -> "~" + (seconds / 60) + " menit tersisa"
+        else -> "~" + seconds + " detik tersisa"
     }
 
     private fun refreshFloatingTransferPill() {
@@ -2194,11 +2239,7 @@ class MainActivity : ComponentActivity() {
             val transferred = if (it.outgoing) it.size * it.progress.coerceIn(0, 100) / 100L else it.receivedBytes.coerceAtLeast(0L)
             val remaining = (it.size - transferred).coerceAtLeast(0L)
             val seconds = if (it.speed > 0.0) (remaining / it.speed).toLong() else -1L
-            val eta = when {
-                seconds < 0L -> ""
-                seconds >= 60L -> " • sisa ~${seconds / 60} mnt"
-                else -> " • sisa ~${seconds} dtk"
-            }
+            val eta = " • " + formatTransferEta(seconds)
             "${if (it.outgoing) "Mengirim" else "Menerima"} ${it.progress.coerceIn(0, 100)}% • ${eshareFormatSpeed(it.speed)}$eta"
         }
         floatingTransferLabel = label
@@ -2206,10 +2247,8 @@ class MainActivity : ComponentActivity() {
             val pill = floatingTransferPill ?: return@runOnUiThread
             val pageTag = if (screenHost.childCount > 0) screenHost.getChildAt(0).tag as? String else null
             pill.text = label.orEmpty()
-            pill.visibility = if (label != null && pageTag != "eshare-sharing-area") View.VISIBLE else View.GONE
-            if (pill.parent == null) screenHost.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = eshareDp(22); leftMargin = eshareDp(16); rightMargin = eshareDp(16)
-            })
+            pill.visibility = if (label != null && pageTag != "eshare-sharing-area" && pill.parent != null) View.VISIBLE else View.GONE
+            if (label != null) startTransferUiTicker()
         }
     }
 
@@ -2231,6 +2270,7 @@ class MainActivity : ComponentActivity() {
                 orbitSpeedText?.text = eshareFormatSpeed(item.speed)
             }
             refreshFloatingTransferPill()
+            updateSharingEtaLabel()
         }
     }
 
@@ -2978,6 +3018,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 Color.WHITE
             ))
             root.addView(statsRow)
+            sharingEtaText = eshareUiLabel("PERKIRAAN WAKTU • —", 10f, muted, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, eshareDp(2), 0, eshareDp(10))
+            }
+            root.addView(sharingEtaText)
 
             root.addView(eshareUiLabel("FILE DI RUANG INI", 9f, muted, true).apply {
                 letterSpacing = 0.08f
