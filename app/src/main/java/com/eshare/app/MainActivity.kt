@@ -1636,7 +1636,7 @@ class MainActivity : ComponentActivity() {
             addView(eshareLabel("Perangkat ini • eShare", 11f, Color.parseColor("#93A89E")))
         })
         content.addView(identity)
-        fun menuRow(title: String, subtitle: String, icon: String, action: () -> Unit) {
+        fun menuRow(title: String, subtitle: String, iconRes: Int, action: () -> Unit) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
@@ -1644,22 +1644,20 @@ class MainActivity : ComponentActivity() {
                 isClickable = true; isFocusable = true; setOnClickListener { action() }
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(9) }
             }
-            row.addView(eshareLabel(icon, 20f, Color.parseColor("#6EE7B7"), true).apply {
-                layoutParams = LinearLayout.LayoutParams(eshareDp(38), -2)
-            })
+            row.addView(ImageView(this).apply { setImageResource(iconRes); setColorFilter(Color.parseColor("#6EE7B7")); scaleType = ImageView.ScaleType.CENTER_INSIDE; contentDescription = title; layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(24)) })
             row.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 addView(eshareLabel(title, 13f, Color.WHITE, true))
                 addView(eshareLabel(subtitle, 10.5f, Color.parseColor("#93A89E")))
             })
-            row.addView(eshareLabel("›", 22f, Color.parseColor("#6EE7B7")))
+            row.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_chevron_right); setColorFilter(Color.parseColor("#6EE7B7")); contentDescription = "Buka $title"; layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)) })
             content.addView(row)
         }
-        menuRow("Invite", "Bagikan eShare ke perangkat lain", "↗") { showInvitePage() }
-        menuRow("Update", "Unduh versi terbaru eShare", "⇧") { openEshareWebsite("#updates") }
-        menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", "ⓘ") { showAboutPage() }
-        menuRow("Panduan Izin", "Atur izin yang dibutuhkan eShare", "✓") { showPermissionGuide() }
+        menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
+        menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
+        menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", R.drawable.eshare_ic_smartphone) { showAboutPage() }
+        menuRow("Panduan Izin", "Atur izin yang dibutuhkan eShare", R.drawable.eshare_ic_shield_check) { showPermissionGuide() }
         val diagnostics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
@@ -1682,7 +1680,7 @@ class MainActivity : ComponentActivity() {
         })
         root.addView(eshareLabel("Ajak teman berbagi file melalui eShare.", 12f, Color.parseColor("#93A89E")))
         root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(34)))
-        root.addView(eshareLabel("↗", 54f, Color.parseColor("#10D98A"), true).apply { gravity = Gravity.CENTER })
+        root.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_send); setColorFilter(Color.parseColor("#10D98A")); contentDescription = "Bagikan undangan"; scaleType = ImageView.ScaleType.CENTER_INSIDE; layoutParams = LinearLayout.LayoutParams(eshareDp(64), eshareDp(64)).apply { gravity = Gravity.CENTER } })
         root.addView(eshareLabel(
             if (currentInvitePayload.isBlank()) "Buat Sharing Area terlebih dahulu" else "Bagikan undangan eShare",
             16f, Color.WHITE, true
@@ -4726,11 +4724,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     mediaVisual.addView(mediaThumbnail, FrameLayout.LayoutParams(-1, -1))
                     loadManagerMediaThumbnail(file, mediaThumbnail, eshareDp(96))
                     if (isManagerVideoFile(file)) {
-                        val play = eshareUiLabel("▶", 10f, Color.WHITE, true).apply {
-                            gravity = Gravity.CENTER
-                            background = eshareRounded(Color.parseColor("#99000000"), 20)
-                            setPadding(eshareDp(4), eshareDp(2), eshareDp(4), eshareDp(2))
-                        }
+                        val play = ImageView(this).apply { setImageResource(android.R.drawable.ic_media_play); setColorFilter(Color.WHITE); contentDescription = "Video"; background = eshareRounded(Color.parseColor("#99000000"), 20); setPadding(eshareDp(5), eshareDp(5), eshareDp(5), eshareDp(5)) }
                         mediaVisual.addView(play, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
                         val duration = eshareUiLabel("", 8f, Color.WHITE, true).apply {
                             gravity = Gravity.CENTER
@@ -4982,13 +4976,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         visual.addView(thumbnail, FrameLayout.LayoutParams(-1, -1))
                         loadManagerMediaThumbnail(file, thumbnail, requestedThumbnailPx)
                         if (isManagerVideoFile(file)) {
-                            val play = TextView(this@MainActivity).apply {
-                                text = "▶"
-                                textSize = if (columns == 2) 13f else 11f
-                                gravity = Gravity.CENTER
-                                setTextColor(Color.WHITE)
-                                background = eshareRounded(Color.parseColor("#99000000"), 30)
-                            }
+                            val play = ImageView(this@MainActivity).apply { setImageResource(android.R.drawable.ic_media_play); setColorFilter(Color.WHITE); contentDescription = "Video"; background = eshareRounded(Color.parseColor("#99000000"), 30); setPadding(eshareDp(5), eshareDp(5), eshareDp(5), eshareDp(5)) }
                             visual.addView(play, FrameLayout.LayoutParams(
                                 eshareDp(if (columns == 2) 28 else 24),
                                 eshareDp(if (columns == 2) 28 else 24),
@@ -5932,19 +5920,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     setMargins(eshareDp(10), 0, eshareDp(10), eshareDp(10))
                 }
             }
-            val playPause = TextView(this).apply {
-                text = "Ⅱ"
-                textSize = 18f
-                gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#5FE3B8"))
-                typeface = Typeface.DEFAULT_BOLD
-                layoutParams = LinearLayout.LayoutParams(eshareDp(34), eshareDp(34))
-                contentDescription = "Putar atau jeda"
-                setOnClickListener {
-                    if (video.isPlaying) video.pause() else video.start()
-                    text = if (video.isPlaying) "Ⅱ" else "▶"
-                }
-            }
+            val playPause = ImageView(this).apply { setImageResource(android.R.drawable.ic_media_pause); setColorFilter(Color.parseColor("#5FE3B8")); scaleType = ImageView.ScaleType.CENTER_INSIDE; layoutParams = LinearLayout.LayoutParams(eshareDp(34), eshareDp(34)); contentDescription = "Putar atau jeda"; setOnClickListener { if (video.isPlaying) video.pause() else video.start(); setImageResource(if (video.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play) } }
             val seek = SeekBar(this).apply {
                 max = 1000
                 progressTintList = ColorStateList.valueOf(Color.parseColor("#1ED39A"))
@@ -6040,11 +6016,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 seek.max = 1000
                 time.text = "0:00 / ${formatTime(player.duration)}"
                 video.start()
-                playPause.text = "Ⅱ"
+                playPause.setImageResource(android.R.drawable.ic_media_pause)
                 revealControls()
             }
             video.setOnCompletionListener {
-                playPause.text = "▶"
+                playPause.setImageResource(android.R.drawable.ic_media_play)
                 revealControls()
             }
         } catch (e: Exception) {
@@ -6059,7 +6035,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setPadding(eshareDp(22), eshareDp(20), eshareDp(22), eshareDp(12))
             background = eshareRounded(Color.parseColor("#0D1713"), 18)
         }
-        panel.addView(eshareUiLabel("♫", 42f, Color.parseColor("#5FE3B8"), true))
+        panel.addView(ImageView(this).apply { setImageResource(android.R.drawable.ic_media_play); setColorFilter(Color.parseColor("#5FE3B8")); contentDescription = "Pemutar audio"; layoutParams = LinearLayout.LayoutParams(eshareDp(42), eshareDp(42)) })
         panel.addView(eshareUiLabel(file.name, 13f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             maxLines = 2
@@ -6069,12 +6045,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         panel.addView(timeLabel)
         val seek = SeekBar(this).apply { max = 1000; isEnabled = false }
         panel.addView(seek, LinearLayout.LayoutParams(-1, -2))
-        val play = eshareUiLabel("▶  Putar", 13f, Color.parseColor("#05251A"), true).apply {
-            gravity = Gravity.CENTER
-            setPadding(eshareDp(22), eshareDp(11), eshareDp(22), eshareDp(11))
-            background = eshareRounded(Color.parseColor("#2BD8A6"), 13)
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(10) }
-        }
+        val play = TextView(this).apply { text = "Putar"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#05251A")); setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0); compoundDrawablePadding = eshareDp(8); setPadding(eshareDp(22), eshareDp(11), eshareDp(22), eshareDp(11)); background = eshareRounded(Color.parseColor("#2BD8A6"), 13); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(10) } }
         panel.addView(play)
         val dialog = AlertDialog.Builder(this).setTitle("Pemutar audio")
             .setView(panel).setNegativeButton("Tutup", null).create()
@@ -6212,15 +6183,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val display = mutableListOf<String>()
                 val targets = mutableListOf<Pair<String, java.util.zip.ZipEntry?>>()
                 if (folder.isNotEmpty()) {
-                    display += "⬅  .."
+                    display += ".."
                     targets += Pair("..", null)
                 }
                 names.forEach { name ->
                     val entry = children[name]
                     val isDirectory = name.endsWith("/")
                     val cleanName = name.removeSuffix("/")
-                    display += (if (isDirectory) "📁  " else "📄  ") +
-                        cleanName + if (isDirectory) "/" else "   •   " + eshareFormatBytes(entry?.size ?: 0L)
+                    display += cleanName + if (isDirectory) "/" else "   •   " + eshareFormatBytes(entry?.size ?: 0L)
                     targets += Pair(name, entry)
                 }
                 val titlePath = if (folder.isEmpty()) "/" else "/$folder/"
@@ -6292,13 +6262,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val names = children.keys.sortedWith(compareBy<String> { !it.endsWith("/") }.thenBy { it.lowercase(Locale.US) })
                 val display = mutableListOf<String>()
                 val targets = mutableListOf<Pair<String, net.lingala.zip4j.model.FileHeader?>>()
-                if (folder.isNotEmpty()) { display += "⬅  .."; targets += Pair("..", null) }
+                if (folder.isNotEmpty()) { display += ".."; targets += Pair("..", null) }
                 names.forEach { name ->
                     val header = children[name]
                     val isDirectory = name.endsWith("/")
                     val cleanName = name.removeSuffix("/")
-                    display += (if (isDirectory) "📁  " else "📄  ") + cleanName +
-                        if (isDirectory) "/" else "   •   " + eshareFormatBytes(header?.uncompressedSize ?: 0L)
+                    display += cleanName + if (isDirectory) "/" else "   •   " + eshareFormatBytes(header?.uncompressedSize ?: 0L)
                     targets += Pair(name, header)
                 }
                 val titlePath = if (folder.isEmpty()) "/" else "/$folder/"
@@ -6488,10 +6457,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         fun updateUnsavedIndicator() {
             unsavedIndicator.visibility = if (allowEdit && editorDirty) View.VISIBLE else View.GONE
         }
-        val close = eshareUiLabel("✕", 18f, Color.parseColor("#AFC4B8"), true).apply {
-            gravity = Gravity.CENTER
-            setPadding(eshareDp(12), eshareDp(6), eshareDp(6), eshareDp(6))
-            setOnClickListener {
+        val close = ImageView(this).apply { setImageResource(R.drawable.eshare_ic_close); setColorFilter(Color.parseColor("#AFC4B8")); contentDescription = "Tutup editor"; setPadding(eshareDp(12), eshareDp(6), eshareDp(6), eshareDp(6)); setOnClickListener {
                 if (allowEdit && editorDirty) {
                     AlertDialog.Builder(this@MainActivity)
                         .setMessage("Perubahan belum disimpan. Tutup editor?")
