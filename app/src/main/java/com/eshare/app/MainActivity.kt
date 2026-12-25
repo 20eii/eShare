@@ -756,14 +756,24 @@ class MainActivity : ComponentActivity() {
                             "Incoming share did not include a read permission flag; recovery depends on the provider's temporary grant."
                         )
                     }
+                    val previousUris = selectedUris.toList()
+                    val previousBatchId = pendingSendBatchId
                     selectedUris.clear()
                     selectedUris.addAll(incomingUris)
                     resetPendingSendBatchId()
                     if (!persistPendingSendQueue()) {
-                        // Roll back only grants acquired for this share operation;
-                        // do not release permissions that belonged to an older queue.
+                        // Restore the previous in-memory queue before returning.
+                        selectedUris.clear()
+                        selectedUris.addAll(previousUris)
+                        pendingSendBatchId = previousBatchId
+                        // Release only grants newly acquired for this share. A URI
+                        // still referenced by the previous queue must retain access.
                         incomingUris.asSequence()
-                            .filter { it.scheme == "content" && it !in persistedUrisBeforeShare }
+                            .filter {
+                                it.scheme == "content" &&
+                                    it !in persistedUrisBeforeShare &&
+                                    it !in previousUris
+                            }
                             .forEach { uri ->
                                 runCatching {
                                     contentResolver.releasePersistableUriPermission(
@@ -777,7 +787,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
-                        setStatus("Antrean file belum berhasil disimpan. Coba bagikan ulang file setelah ruang penyimpanan tersedia.")
+                        setStatus("Antrean baru belum berhasil disimpan. Pilihan file sebelumnya tetap dipertahankan.")
+                        updateFileText()
                         return
                     }
                     selectedManagerFiles.clear()
