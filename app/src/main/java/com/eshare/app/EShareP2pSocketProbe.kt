@@ -56,7 +56,8 @@ internal object EShareP2pSocketProbe {
                     val local = item.address as? Inet4Address ?: return@mapNotNull null
                     val prefix = item.networkPrefixLength
                     if (local.isAnyLocalAddress || local.isLoopbackAddress ||
-                        local.isLinkLocalAddress || prefix.toInt() !in 1..32
+                        local.isLinkLocalAddress || local == groupOwnerAddress ||
+                        prefix.toInt() !in 1..32
                     ) return@mapNotNull null
 
                     if (sameSubnet(local, groupOwnerAddress, prefix)) {
@@ -65,7 +66,15 @@ internal object EShareP2pSocketProbe {
                 }
             }
 
-        return matches.firstOrNull()
+        // Android commonly exposes Wi-Fi Direct as p2p-wlan0-0. Prefer that
+        // interface if infrastructure Wi-Fi happens to overlap the Group Owner
+        // subnet, rather than silently selecting an unrelated route.
+        return matches
+            .sortedByDescending { candidate ->
+                candidate.interfaceName.startsWith("p2p", ignoreCase = true) ||
+                    candidate.interfaceName.contains("-p2p", ignoreCase = true)
+            }
+            .firstOrNull()
             ?: throw IOException(
                 "Tidak ditemukan IP lokal satu subnet dengan Group Owner $groupOwnerAddress."
             )
@@ -78,6 +87,7 @@ internal object EShareP2pSocketProbe {
         connectTimeoutMs: Int
     ): Socket {
         require(port in 1..65535) { "Port tidak valid." }
+        require(connectTimeoutMs > 0) { "Connect timeout harus lebih dari 0." }
         val local = findLocalAddress(groupOwnerAddress)
         val socket = Socket()
         try {
