@@ -243,7 +243,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
                 } else {
                     hostButton.isEnabled = true
                     showStatus("Gagal membuat area", "WifiP2pManager error=$reason" +
-                        if (reason == WifiP2pManager.BUSY) "\\nLayanan tetap sibuk setelah $CREATE_BUSY_RETRIES percobaan ulang. Hentikan koneksi P2P lain lalu coba lagi." else "")
+                        if (reason == WifiP2pManager.BUSY) "\nLayanan tetap sibuk setelah $CREATE_BUSY_RETRIES percobaan ulang. Hentikan koneksi P2P lain lalu coba lagi." else "")
                 }
             }
         })
@@ -345,7 +345,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
                             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
                             val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
                             val request = reader.readLine()
-                            writer.write(if (request == PROBE_LINE) "ESHARE_P2P_OK\\n" else "ESHARE_P2P_BAD_REQUEST\\n")
+                            writer.write(if (request == PROBE_LINE) "ESHARE_P2P_OK\n" else "ESHARE_P2P_BAD_REQUEST\n")
                             writer.flush()
                             if (request == PROBE_LINE) {
                                 socket.soTimeout = BENCH_TIMEOUT_MS
@@ -353,17 +353,17 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
                                 val rx = readBenchmarkPayload(socket, BENCH_BYTES)
                                 showStatus("TCP BENCHMARK SELESAI · GROUP OWNER",
                                     "GO local=" + socket.localSocketAddress +
-                                        "\\nClient remote=" + socket.remoteSocketAddress +
-                                        "\\nGO kirim → client: " + formatRate(tx) +
-                                        "\\nGO terima ← client: " + formatRate(rx) +
-                                        "\\nData per arah=" + formatSize(BENCH_BYTES) +
-                                        "\\nSocket sendBuffer=" + socket.sendBufferSize +
+                                        "\nClient remote=" + socket.remoteSocketAddress +
+                                        "\nGO kirim → client: " + formatRate(tx) +
+                                        "\nGO terima ← client: " + formatRate(rx) +
+                                        "\nData per arah=" + formatSize(BENCH_BYTES) +
+                                        "\nSocket sendBuffer=" + socket.sendBufferSize +
                                         " • receiveBuffer=" + socket.receiveBufferSize +
-                                        "\\nTes tanpa file/storage; payload dibuat di memori.")
+                                        "\nTes tanpa file/storage; payload dibuat di memori.")
                             } else {
                                 showStatus("Request TCP tidak valid",
-                                    "GO local=" + socket.localSocketAddress + "\\nClient remote=" +
-                                        socket.remoteSocketAddress + "\\nrequest=" + request)
+                                    "GO local=" + socket.localSocketAddress + "\nClient remote=" +
+                                        socket.remoteSocketAddress + "\nrequest=" + request)
                             }
                         }
                     }, "eShare-P2P-GO-Peer").start()
@@ -443,7 +443,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
             socket.soTimeout = CONNECT_TIMEOUT_MS
             val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
-            writer.write(PROBE_LINE + "\\n")
+            writer.write(PROBE_LINE + "\n")
             writer.flush()
             val response = reader.readLine()
             if (response != "ESHARE_P2P_OK") throw java.io.IOException("Handshake benchmark ditolak: $response")
@@ -452,13 +452,13 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
             val tx = writeBenchmarkPayload(socket, BENCH_BYTES)
             showStatus("TCP BENCHMARK SELESAI · CLIENT",
                 "Client local=" + socket.localSocketAddress +
-                    "\\nRemote GO=" + socket.remoteSocketAddress +
-                    "\\nClient terima ← GO: " + formatRate(rx) +
-                    "\\nClient kirim → GO: " + formatRate(tx) +
-                    "\\nData per arah=" + formatSize(BENCH_BYTES) +
-                    "\\nSocket sendBuffer=" + socket.sendBufferSize +
+                    "\nRemote GO=" + socket.remoteSocketAddress +
+                    "\nClient terima ← GO: " + formatRate(rx) +
+                    "\nClient kirim → GO: " + formatRate(tx) +
+                    "\nData per arah=" + formatSize(BENCH_BYTES) +
+                    "\nSocket sendBuffer=" + socket.sendBufferSize +
                     " • receiveBuffer=" + socket.receiveBufferSize +
-                    "\\nTes tanpa file/storage; payload dibuat di memori.")
+                    "\nTes tanpa file/storage; payload dibuat di memori.")
             socket.close()
         } catch (error: Exception) {
             showStatus("TCP PROBE GAGAL", error.javaClass.simpleName + ": " +
