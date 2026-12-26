@@ -117,6 +117,8 @@ internal class EShareIncomingFileWriter(
             val transferStartedAt = System.nanoTime()
             var lastSpeedSampleAt = SystemClock.elapsedRealtime()
             var lastSpeedSampleBytes = 0L
+            var lastDiagnosticSampleAt = lastSpeedSampleAt
+            var lastDiagnosticSampleBytes = 0L
             while (remaining > 0L) {
                 val readStartedAt = System.nanoTime()
                 val read = try {
@@ -148,6 +150,19 @@ internal class EShareIncomingFileWriter(
                 remaining -= read
                 received += read
                 val now = SystemClock.elapsedRealtime()
+                val diagnosticIntervalMs = now - lastDiagnosticSampleAt
+                if (diagnosticIntervalMs >= DIAGNOSTIC_SAMPLE_INTERVAL_MS || remaining == 0L) {
+                    val sampleBytes = received - lastDiagnosticSampleBytes
+                    val rateBytesPerSecond = if (diagnosticIntervalMs > 0L) {
+                        sampleBytes * 1000L / diagnosticIntervalMs
+                    } else 0L
+                    EShareDiagnosticLog.record(
+                        "receive-rate",
+                        "bytes=$received deltaBytes=$sampleBytes intervalMs=$diagnosticIntervalMs rateBytesPerSec=$rateBytesPerSecond"
+                    )
+                    lastDiagnosticSampleAt = now
+                    lastDiagnosticSampleBytes = received
+                }
                 if (now - lastSpeedSampleAt >= 300L || remaining == 0L) {
                     val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
                     val speed = (received - lastSpeedSampleBytes) * 1000.0 / intervalMs
@@ -236,5 +251,6 @@ internal class EShareIncomingFileWriter(
 
     private companion object {
         const val BUFFER_SIZE = 512 * 1024
+        const val DIAGNOSTIC_SAMPLE_INTERVAL_MS = 1_000L
     }
 }
