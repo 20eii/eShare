@@ -251,7 +251,7 @@ internal class EShareIncomingFileWriter(
     }
 
     private companion object {
-        const val BUFFER_SIZE = 512 * 1024
+        const val BUFFER_SIZE = 1024 * 1024
         const val DIAGNOSTIC_SAMPLE_INTERVAL_MS = 1_000L
     }
 }
