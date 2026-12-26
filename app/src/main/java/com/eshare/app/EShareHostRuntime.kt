@@ -61,6 +61,7 @@ internal class EShareHostRuntime(
         val token = synchronized(lock) {
             if (hosting || starting || reservation != null) return
             starting = true
+            activeBandLabel = "—"
             ++generation
         }
         (appContext as? EShareApplication)?.setForegroundTask("host", "Menyiapkan Sharing Area...")
@@ -98,9 +99,9 @@ internal class EShareHostRuntime(
                     }.getOrNull()
                     activeBandLabel = when {
                         configuredBand == null -> "—"
-                        configuredBand and 2 != 0 -> "5 GHz"
-                        configuredBand and 1 != 0 -> "2.4 GHz"
-                        configuredBand and 4 != 0 -> "6 GHz"
+                        (configuredBand and 2) != 0 -> "5 GHz"
+                        (configuredBand and 1) != 0 -> "2.4 GHz"
+                        (configuredBand and 4) != 0 -> "6 GHz"
                         else -> "—"
                     }
                     Log.i("eShare-WiFi", "Hotspot ready; requestedBand=$requestedBand configuredBand=$configuredBand activeBand=$activeBandLabel securityType=$securityType")
