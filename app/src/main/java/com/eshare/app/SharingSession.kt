@@ -109,6 +109,10 @@ internal class SharingSession private constructor(
     init {
         socket.tcpNoDelay = true
         socket.keepAlive = true
+        // Request larger kernel buffers for sustained local-hotspot transfers.
+        // Keep these best-effort: unsupported devices must retain normal sockets.
+        runCatching { socket.sendBufferSize = SOCKET_BUFFER_SIZE }
+        runCatching { socket.receiveBufferSize = SOCKET_BUFFER_SIZE }
         // Batasi koneksi yang belum menyelesaikan handshake agar socket mentah
         // tidak bisa menahan reader thread tanpa batas.
         socket.soTimeout = HANDSHAKE_TIMEOUT_MS
@@ -501,7 +505,8 @@ internal class SharingSession private constructor(
 
     companion object {
         private const val TAG = "eShare-Session"
-        private const val BUFFER_SIZE = 64 * 1024
+        private const val BUFFER_SIZE = 256 * 1024
+        private const val SOCKET_BUFFER_SIZE = 1024 * 1024
         private const val MAX_FILES = 1000
         private const val ACK_TIMEOUT_SECONDS = 180L
         private const val HANDSHAKE_TIMEOUT_MS = 15_000
