@@ -201,7 +201,16 @@ internal class EShareP2pController(context: Context) {
     private fun resolveEstablishedGroup() {
         val expectedGeneration = generation
         manager.requestConnectionInfo(channel) { info: WifiP2pInfo? ->
-            if (expectedGeneration != generation || info?.groupFormed != true) return@requestConnectionInfo
+            if (expectedGeneration != generation) return@requestConnectionInfo
+            if (info?.groupFormed != true) {
+                if (activeLink != null) {
+                    activeLink = null
+                    hasJoinedGroup = false
+                    fail("P2P_DISCONNECTED", "Koneksi Wi-Fi Direct terputus.")
+                }
+                return@requestConnectionInfo
+            }
+            if (activeLink != null) return@requestConnectionInfo
             val goAddress = info.groupOwnerAddress ?: return@requestConnectionInfo
             manager.requestGroupInfo(channel) { group ->
                 if (expectedGeneration != generation || group == null) return@requestGroupInfo
@@ -230,6 +239,7 @@ internal class EShareP2pController(context: Context) {
     @Synchronized
     private fun fail(code: String, message: String) {
         joining = false
+        activeLink = null
         handler.removeCallbacks(timeout)
         listener?.onFailed(code, message)
     }
