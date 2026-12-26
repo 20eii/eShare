@@ -1923,7 +1923,27 @@ class MainActivity : ComponentActivity() {
             content.addView(row)
         }
         val selectedHotspotBand = getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE).getString("band", "5") ?: "5"
-        menuRow("Band Wi-Fi", "Hotspot Sharing Area • ${if (selectedHotspotBand == "2.4") "2.4 GHz" else "5 GHz"}", R.drawable.eshare_ic_wifi) { showHotspotBandDialog() }
+        val hotspotWifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val selectedBandLabel = if (Build.VERSION.SDK_INT < 36) {
+            "Otomatis oleh Android"
+        } else {
+            val selectedSupported = runCatching {
+                if (selectedHotspotBand == "2.4") hotspotWifiManager.is24GHzBandSupported()
+                else hotspotWifiManager.is5GHzBandSupported()
+            }.getOrDefault(false)
+            if (selectedSupported) {
+                if (selectedHotspotBand == "2.4") "2.4 GHz" else "5 GHz"
+            } else {
+                val otherSupported = runCatching {
+                    if (selectedHotspotBand == "2.4") hotspotWifiManager.is5GHzBandSupported()
+                    else hotspotWifiManager.is24GHzBandSupported()
+                }.getOrDefault(false)
+                if (otherSupported) {
+                    if (selectedHotspotBand == "2.4") "5 GHz tersedia" else "2.4 GHz tersedia"
+                } else "Otomatis oleh Android"
+            }
+        }
+        menuRow("Band Wi-Fi", "Hotspot Sharing Area • $selectedBandLabel", R.drawable.eshare_ic_wifi) { showHotspotBandDialog() }
         menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_book_open) { showOnboarding() }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
         menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
