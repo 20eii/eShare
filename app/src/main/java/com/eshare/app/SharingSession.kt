@@ -122,6 +122,10 @@ internal class SharingSession private constructor(
     private fun start(deviceName: String = "Android") {
         localDeviceName = deviceName.ifBlank { "Android" }.take(80)
         EShareDiagnosticLog.record("session", "Persistent socket session started")
+        EShareDiagnosticLog.record(
+            "socket-info",
+            "local=${socket.localAddress.hostAddress}:${socket.localPort} remote=${socket.inetAddress.hostAddress}:${socket.port} sendBuffer=${runCatching { socket.sendBufferSize }.getOrDefault(-1)} receiveBuffer=${runCatching { socket.receiveBufferSize }.getOrDefault(-1)} tcpNoDelay=${socket.tcpNoDelay} keepAlive=${socket.keepAlive}"
+        )
         if (!hostSide) {
             synchronized(writerLock) {
                 output.writeUTF(CMD_HELLO)
