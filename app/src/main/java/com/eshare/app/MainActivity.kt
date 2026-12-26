@@ -9274,15 +9274,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
             override fun onFailed(code: String, message: String) {
                 startingReceive = false
+                EShareDiagnosticLog.record("p2p-host", "${code}: ${message}")
                 appRuntime.p2pController.stop()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         stopReceiveQrAnimation()
                         showDashboard()
                         setStatus(message)
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Sharing Area gagal dibuat")
+                            .setMessage("Kode diagnostik: ${code}\n\n${message}\n\nKirim kode dan pesan ini agar penyebabnya bisa ditelusuri.")
+                            .setPositiveButton("Mengerti", null)
+                            .show()
                     }
                 }
-                EShareDiagnosticLog.record("p2p-host", "${code}: ${message}")
             }
         })
         requestNotificationPermissionIfNeeded()
