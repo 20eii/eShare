@@ -2683,9 +2683,11 @@ Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Peru
         val item = synchronized(receivedFiles) { receivedFiles.firstOrNull { it.status == "Mengirim" || it.status == "Menerima" } }
         val etaView = sharingEtaText ?: return
         if (item == null) {
+            (etaView.parent as? View)?.visibility = View.GONE
             etaView.visibility = View.GONE
             return
         }
+        (etaView.parent as? View)?.visibility = View.VISIBLE
         val transferred = item.receivedBytes.coerceIn(0L, item.size.coerceAtLeast(0L))
         val remaining = (item.size - transferred).coerceAtLeast(0L)
         val seconds = if (item.speed > 0.0) (remaining / item.speed).toLong().coerceAtLeast(0L) else -1L
