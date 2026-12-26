@@ -8,6 +8,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -575,6 +576,42 @@ internal class SharingSession private constructor(
             try {
                 network.bindSocket(peer)
                 peer.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+                return joinConnectedSocket(peer, listener, deviceName)
+            } catch (e: Throwable) {
+                // Binding/connect can fail before the connected socket is handed
+                // to the shared handshake path.
+                runCatching { peer.close() }
+                throw e
+            }
+        }
+
+        /**
+         * Join over Wi-Fi Direct without binding to Android's default Network.
+         * The socket is explicitly bound to the local IPv4 address on the P2P
+         * interface before connecting to the Group Owner.
+         */
+        @Throws(IOException::class)
+        fun joinP2p(
+            groupOwnerAddress: InetAddress,
+            port: Int,
+            listener: Listener,
+            deviceName: String = "Android"
+        ): SharingSession {
+            val peer = EShareP2pSocketProbe.openClientSocket(
+                groupOwnerAddress,
+                port,
+                CONNECT_TIMEOUT_MS
+            )
+            return joinConnectedSocket(peer, listener, deviceName)
+        }
+
+        @Throws(IOException::class)
+        private fun joinConnectedSocket(
+            peer: Socket,
+            listener: Listener,
+            deviceName: String
+        ): SharingSession {
+            try {
                 val session = SharingSession(peer, listener)
                 session.start(deviceName)
                 val completed = try {
@@ -590,8 +627,7 @@ internal class SharingSession private constructor(
                 }
                 return session
             } catch (e: Throwable) {
-                // Binding, connect, or session startup may fail before ownership
-                // is transferred to a SharingSession. Always release the raw socket.
+                // A failed handshake must not leak the connected P2P socket.
                 runCatching { peer.close() }
                 throw e
             }
