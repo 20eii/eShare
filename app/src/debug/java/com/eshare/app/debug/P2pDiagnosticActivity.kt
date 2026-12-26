@@ -43,6 +43,9 @@ import java.util.Locale
 class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListener {
     companion object {
         private const val PORT = 38971
+        private const val BENCH_BYTES = 64L * 1024L * 1024L
+        private const val BENCH_BUFFER_SIZE = 256 * 1024
+        private const val BENCH_TIMEOUT_MS = 120_000
         private const val JOIN_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val PROBE_LINE = "ESHARE_P2P_SOCKET_PROBE_V1"
@@ -342,11 +345,26 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
                             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
                             val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
                             val request = reader.readLine()
-                            writer.write(if (request == PROBE_LINE) "ESHARE_P2P_OK\n" else "ESHARE_P2P_BAD_REQUEST\n")
+                            writer.write(if (request == PROBE_LINE) "ESHARE_P2P_OK\\n" else "ESHARE_P2P_BAD_REQUEST\\n")
                             writer.flush()
-                            showStatus(if (request == PROBE_LINE) "TCP PROBE BERHASIL" else "Request TCP tidak valid",
-                                "GO local=" + socket.localSocketAddress + "\nClient remote=" +
-                                    socket.remoteSocketAddress + "\nrequest=" + request)
+                            if (request == PROBE_LINE) {
+                                socket.soTimeout = BENCH_TIMEOUT_MS
+                                val tx = writeBenchmarkPayload(socket, BENCH_BYTES)
+                                val rx = readBenchmarkPayload(socket, BENCH_BYTES)
+                                showStatus("TCP BENCHMARK SELESAI · GROUP OWNER",
+                                    "GO local=" + socket.localSocketAddress +
+                                        "\\nClient remote=" + socket.remoteSocketAddress +
+                                        "\\nGO kirim → client: " + formatRate(tx) +
+                                        "\\nGO terima ← client: " + formatRate(rx) +
+                                        "\\nData per arah=" + formatSize(BENCH_BYTES) +
+                                        "\\nSocket sendBuffer=" + socket.sendBufferSize +
+                                        " • receiveBuffer=" + socket.receiveBufferSize +
+                                        "\\nTes tanpa file/storage; payload dibuat di memori.")
+                            } else {
+                                showStatus("Request TCP tidak valid",
+                                    "GO local=" + socket.localSocketAddress + "\\nClient remote=" +
+                                        socket.remoteSocketAddress + "\\nrequest=" + request)
+                            }
                         }
                     }, "eShare-P2P-GO-Peer").start()
                 }
@@ -425,14 +443,22 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
             socket.soTimeout = CONNECT_TIMEOUT_MS
             val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
-            writer.write(PROBE_LINE + "\n")
+            writer.write(PROBE_LINE + "\\n")
             writer.flush()
             val response = reader.readLine()
-            val success = response == "ESHARE_P2P_OK"
-            showStatus(if (success) "TCP PROBE BERHASIL" else "TCP PROBE GAGAL",
-                "Client local=" + socket.localSocketAddress + "\nRemote GO=" +
-                    socket.remoteSocketAddress + "\nResponse=" + response +
-                    "\nSocket di-bind ke IPv4 lokal interface P2P.")
+            if (response != "ESHARE_P2P_OK") throw java.io.IOException("Handshake benchmark ditolak: $response")
+            socket.soTimeout = BENCH_TIMEOUT_MS
+            val rx = readBenchmarkPayload(socket, BENCH_BYTES)
+            val tx = writeBenchmarkPayload(socket, BENCH_BYTES)
+            showStatus("TCP BENCHMARK SELESAI · CLIENT",
+                "Client local=" + socket.localSocketAddress +
+                    "\\nRemote GO=" + socket.remoteSocketAddress +
+                    "\\nClient terima ← GO: " + formatRate(rx) +
+                    "\\nClient kirim → GO: " + formatRate(tx) +
+                    "\\nData per arah=" + formatSize(BENCH_BYTES) +
+                    "\\nSocket sendBuffer=" + socket.sendBufferSize +
+                    " • receiveBuffer=" + socket.receiveBufferSize +
+                    "\\nTes tanpa file/storage; payload dibuat di memori.")
             socket.close()
         } catch (error: Exception) {
             showStatus("TCP PROBE GAGAL", error.javaClass.simpleName + ": " +
@@ -441,6 +467,45 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
             client = null
         }
     }
+
+    /** Writes a fixed in-memory payload and returns measured bytes/second. */
+    private fun writeBenchmarkPayload(socket: Socket, byteCount: Long): Double {
+        val output = socket.getOutputStream()
+        val buffer = ByteArray(BENCH_BUFFER_SIZE)
+        java.security.SecureRandom().nextBytes(buffer)
+        var remaining = byteCount
+        val started = System.nanoTime()
+        while (remaining > 0L) {
+            val count = minOf(buffer.size.toLong(), remaining).toInt()
+            output.write(buffer, 0, count)
+            remaining -= count
+        }
+        output.flush()
+        val elapsed = (System.nanoTime() - started).coerceAtLeast(1L)
+        return byteCount.toDouble() * 1_000_000_000.0 / elapsed.toDouble()
+    }
+
+    /** Reads exactly the fixed payload length without touching filesystem storage. */
+    private fun readBenchmarkPayload(socket: Socket, byteCount: Long): Double {
+        val input = socket.getInputStream()
+        val buffer = ByteArray(BENCH_BUFFER_SIZE)
+        var remaining = byteCount
+        val started = System.nanoTime()
+        while (remaining > 0L) {
+            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (count < 0) throw java.io.EOFException("Koneksi putus saat benchmark TCP.")
+            if (count == 0) continue
+            remaining -= count
+        }
+        val elapsed = (System.nanoTime() - started).coerceAtLeast(1L)
+        return byteCount.toDouble() * 1_000_000_000.0 / elapsed.toDouble()
+    }
+
+    private fun formatRate(bytesPerSecond: Double): String =
+        String.format(Locale.US, "%.2f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+
+    private fun formatSize(bytes: Long): String =
+        String.format(Locale.US, "%.0f MiB", bytes.toDouble() / (1024.0 * 1024.0))
 
     private fun closeSockets() {
         runCatching { server?.close() }
