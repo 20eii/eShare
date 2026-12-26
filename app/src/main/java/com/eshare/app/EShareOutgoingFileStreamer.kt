@@ -131,7 +131,7 @@ internal class EShareOutgoingFileStreamer(
 
     private companion object {
         const val BUFFER_SIZE = 1024 * 1024
-        const val PROGRESS_INTERVAL_MS = 300L
+        const val PROGRESS_INTERVAL_MS = 500L
         const val DIAGNOSTIC_SAMPLE_INTERVAL_NANOS = 1_000_000_000L
         const val DEFAULT_SOURCE_IDLE_TIMEOUT_MS = 120_000L
         const val DEFAULT_WATCHDOG_POLL_MS = 5_000L
