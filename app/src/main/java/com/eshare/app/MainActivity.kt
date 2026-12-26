@@ -1554,11 +1554,32 @@ class MainActivity : ComponentActivity() {
                     marginEnd = eshareDp(7)
                 }
             })
+            // Gunakan identitas peer aktual dari snapshot sesi, bukan label generik.
+            // Pada host, peer yang dicari adalah anggota selain host; pada anggota,
+            // peer host ditampilkan sebagai perangkat yang terhubung.
+            val connectedPeer = if (!connected) null else {
+                val snapshot = sharingMembers.toList()
+                if (isSharingAreaHost()) {
+                    snapshot.firstOrNull { it.id != "host" }
+                } else {
+                    snapshot.firstOrNull { it.id == "host" } ?: snapshot.firstOrNull()
+                }
+            }
+            val remoteIdentity = connectedPeer?.name.orEmpty()
+            val remoteName = if (remoteIdentity.isNotBlank()) {
+                displaySharingDeviceName(remoteIdentity)
+            } else {
+                "Menunggu"
+            }
+            val remoteId = remoteIdentity.substringAfterLast("·", "").trim()
+                .takeIf { it.isNotBlank() && it != remoteIdentity }
+                ?.let { "ID: ${it.uppercase(Locale.US)}" }
+                ?: if (connected) "Terhubung" else "Belum online"
             addMemberChip(
-                if (connected) "Perangkat lain" else "Menunggu",
-                if (connected) "Online" else "Belum online",
+                remoteName,
+                remoteId,
                 Color.parseColor("#064A34"),
-                !connected
+                !connected || connectedPeer == null
             )
             returnToSharing.addView(memberStrip)
             content.addView(returnToSharing)
