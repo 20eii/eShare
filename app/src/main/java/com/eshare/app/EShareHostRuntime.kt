@@ -212,24 +212,21 @@ internal class EShareHostRuntime(
         callback: WifiManager.LocalOnlyHotspotCallback,
         band: HotspotBand
     ): Boolean {
+        // Android 16 API 36.0 does not expose the newer setWifiSsid/setPassphrase
+        // builder methods on every release. Let Android generate valid LOHS
+        // credentials, and configure only the requested band/channel here.
         val builderClass = Class.forName("android.net.wifi.SoftApConfiguration\$Builder")
         val builder = builderClass.getConstructor().newInstance()
-        val ssid = "eShare-" + java.util.UUID.randomUUID().toString().take(8)
-        val password = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
-        val wifiSsidClass = Class.forName("android.net.wifi.WifiSsid")
-        val wifiSsid = wifiSsidClass.getMethod("fromUtf8Text", String::class.java).invoke(null, ssid)
-        builderClass.getMethod("setWifiSsid", wifiSsidClass).invoke(builder, wifiSsid)
-        builderClass.getMethod(
-            "setPassphrase", String::class.java, Int::class.javaPrimitiveType!!
-        ).invoke(builder, password, 1 /* SECURITY_TYPE_WPA2_PSK */)
         val channels = SparseIntArray().apply {
+            // Channel 0 asks Android to choose a legal channel within this band.
             put(if (band == HotspotBand.GHZ_5) 2 else 1, 0)
         }
         builderClass.getMethod("setChannels", SparseIntArray::class.java).invoke(builder, channels)
         val configuration = builderClass.getMethod("build").invoke(builder)
+        val softApConfigurationClass = Class.forName("android.net.wifi.SoftApConfiguration")
         val method = WifiManager::class.java.getMethod(
             "startLocalOnlyHotspotWithConfiguration",
-            Class.forName("android.net.wifi.SoftApConfiguration"),
+            softApConfigurationClass,
             java.util.concurrent.Executor::class.java,
             WifiManager.LocalOnlyHotspotCallback::class.java
         )
