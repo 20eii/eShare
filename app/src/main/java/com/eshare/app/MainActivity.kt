@@ -9604,6 +9604,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
             override fun onHostFailed(message: String) {
                 startingReceive = false
+                appRuntime.p2pController.stop()
+                hostRuntime.stop()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         stopReceiveQrAnimation()
@@ -10582,6 +10584,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (attemptGeneration != joinAttemptGeneration) return
                 connectionAttemptActive = false
                 sending = false
+                sharingSession?.disconnect()
+                sharingSession = null
                 runOnUiThread { setStatus(message) }
                 EShareDiagnosticLog.record("p2p-join", "${code}: ${message}")
             }
