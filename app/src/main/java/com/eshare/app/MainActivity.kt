@@ -9996,12 +9996,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         onProgress: ((Int, Double) -> Unit)? = null
     ): Pair<Uri, String> {
         val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
-        return incomingTransferRuntime.fileWriter.receive(input, safeName, size, mime, onProgress) { percent, received, total, speed ->
+        return incomingTransferRuntime.fileWriter.receive(input, safeName, size, mime, onProgress, onTransferStatus = { percent, received, total, speed ->
             setProgress(
                 percent,
                 "Menerima $safeName • $percent% • ${eshareFormatBytes(received)} / ${eshareFormatBytes(total)}\\nTulis & terima: ${eshareFormatSpeed(speed)}"
             )
-        }
+        })
     }
 
     private fun stopReceive(showStatus: Boolean) {
