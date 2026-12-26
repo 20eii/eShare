@@ -193,6 +193,12 @@ internal class EShareOutgoingTransferRuntime(
                                     notifyObserver { it.onOutgoingProgress(item, percent, progressMessage) }
                                     lastSpeedSampleAt = now
                                     lastSpeedSampleBytes = totalSent
+                                },
+                                onStageMetrics = { readNanos, writeNanos, totalNanos ->
+                                    EShareDiagnosticLog.record(
+                                        "send-stage",
+                                        "fileIndex=${index + 1} bytes=${info.size} sourceReadMs=${readNanos / 1_000_000L} outputWriteMs=${writeNanos / 1_000_000L} streamMs=${totalNanos / 1_000_000L}"
+                                    )
                                 }
                             )
                         }
