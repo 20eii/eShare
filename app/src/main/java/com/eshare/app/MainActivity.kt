@@ -1835,27 +1835,6 @@ class MainActivity : ComponentActivity() {
         replaceScreen(root)
     }
 
-    private fun showHotspotBandDialog() {
-        // Band dipilih di menu Saya dan dipakai oleh runtime Wi-Fi Direct.
-        // Jangan kunci pilihan ini berdasarkan API 36: setGroupOperatingBand
-        // tersedia pada Android versi lebih lama yang didukung eShare juga.
-        val prefs = getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE)
-        val current = prefs.getString("band", "5") ?: "5"
-        val labels = arrayOf("5 GHz", "2.4 GHz")
-        val values = arrayOf("5", "2.4")
-        val selectedIndex = values.indexOf(current).takeIf { it >= 0 } ?: 0
-        AlertDialog.Builder(this)
-            .setTitle("Pengaturan Band Hotspot")
-            .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
-                prefs.edit().putString("band", values[which]).apply()
-                dialog.dismiss()
-                showProfileTab()
-            }
-            .setNegativeButton("Batal", null)
-            .setMessage("Band ini digunakan setiap kali kamu membuat Sharing Area.")
-            .show()
-    }
-
     private fun showProfileTab() {
         val root = pageRoot(includeNavigationInset = false).apply { tag = "eshare-profile" }
         root.addView(eshareLabel("Saya", 22f, Color.WHITE, true))
@@ -1916,9 +1895,6 @@ class MainActivity : ComponentActivity() {
             })
             content.addView(row)
         }
-        val selectedHotspotBand = getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE).getString("band", "5") ?: "5"
-        val selectedBandLabel = if (selectedHotspotBand == "2.4") "2.4 GHz" else "5 GHz"
-        menuRow("Pilihan Band", selectedBandLabel, R.drawable.eshare_ic_wifi, compact = true) { showHotspotBandDialog() }
         menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_book_open) { showOnboarding() }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
         menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
