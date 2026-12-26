@@ -32,6 +32,7 @@ internal class EShareHostRuntime(
         fun onHostStarted()
         fun onHostFailed(message: String)
         fun onHotspotReady(ssid: String, password: String, securityType: Int)
+        fun onHotspotFallbackToAutomatic() {}
         fun onHotspotStopped()
         fun onHotspotFailed(reason: Int, retry: Int)
     }
@@ -110,7 +111,10 @@ internal class EShareHostRuntime(
                     ssid = config.ssid
                     password = config.passphrase
                     securityType = config.securityType
-                    Log.i("eShare-WiFi", "Hotspot ready; requestedBand=$requestedBand securityType=$securityType")
+                    val configuredBand = runCatching {
+                        config.javaClass.getMethod("getBand").invoke(config) as Int
+                    }.getOrNull()
+                    Log.i("eShare-WiFi", "Hotspot ready; requestedBand=$requestedBand configuredBand=$configuredBand securityType=$securityType")
                 } else {
                     @Suppress("DEPRECATION")
                     val config = value.wifiConfiguration
@@ -156,6 +160,7 @@ internal class EShareHostRuntime(
                 if (requestedBand != HotspotBand.AUTO && customConfigurationSubmitted && !automaticFallbackAttempted) {
                     automaticFallbackAttempted = true
                     Log.w("eShare-WiFi", "Requested hotspot band $requestedBand rejected (reason=$reason); falling back to automatic")
+                    notifyObserver { it.onHotspotFallbackToAutomatic() }
                     try {
                         wifiManager.startLocalOnlyHotspot(this, handler)
                         return
