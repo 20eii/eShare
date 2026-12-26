@@ -7074,8 +7074,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun isManagerTextFile(file: File): Boolean =
         file.extension.lowercase(Locale.US) in setOf(
-            "txt", "html", "htm", "css", "js", "json", "xml", "md", "csv",
-            "log", "kt", "java", "py", "yaml", "yml", "ini", "sh", "gradle"
+            // Documents and web
+            "txt", "text", "md", "markdown", "csv", "tsv", "log",
+            "html", "htm", "xhtml", "css", "scss", "sass", "less",
+            "js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "jsonc",
+            "xml", "svg", "yaml", "yml", "toml", "ini", "conf", "cfg",
+            "properties", "env",
+            // Apps Script and common programming languages
+            "gs", "py", "pyw", "java", "kt", "kts", "swift", "c", "h",
+            "cc", "cpp", "cxx", "hpp", "hh", "cs", "php", "rb", "go",
+            "rs", "dart", "scala", "gradle", "groovy", "sql", "r",
+            "lua", "pl", "pm", "sh", "bash", "zsh", "fish", "bat",
+            "cmd", "ps1", "dockerfile", "makefile", "mk", "vue", "svelte"
         )
 
     private fun showTextFileViewer(file: File) {
