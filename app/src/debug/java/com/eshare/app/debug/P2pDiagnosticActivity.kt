@@ -57,6 +57,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
     private var invite: Invite? = null
     private var stopping = false
     private var clientProbeStarted = false
+    private var goProbeStarted = false
 
     private lateinit var status: TextView
     private lateinit var details: TextView
@@ -204,6 +205,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
             return showStatus("Konfigurasi gagal", error.message ?: error.javaClass.simpleName)
         }
         invite = Invite(ssid, passphrase, PORT)
+        goProbeStarted = false
         showStatus("Membuat area Wi-Fi Direct…",
             "Menunggu Android membentuk Group Owner. Callback createGroup bukan tanda group sudah siap.")
         manager.createGroup(channel!!, config, object : WifiP2pManager.ActionListener {
@@ -250,7 +252,8 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
 
     private fun startGoSocket(group: WifiP2pGroup) {
         val currentInvite = invite ?: return
-        if (!group.isGroupOwner) return
+        if (!group.isGroupOwner || goProbeStarted) return
+        goProbeStarted = true
         showStatus("Group terbentuk · menyiapkan socket", "Mencari IPv4 interface p2p* lalu bind listener ke IP tersebut…")
         Thread({
             var failure: Exception? = null
@@ -262,8 +265,8 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
                     server = listener
                     val payload = JSONObject()
                         .put("v", 2).put("mode", "p2p")
-                        .put("ssid", group.networkName)
-                        .put("passphrase", group.passphrase)
+                        .put("ssid", currentInvite.ssid)
+                        .put("passphrase", currentInvite.passphrase)
                         .put("port", currentInvite.port).toString()
                     val matrix = MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 720, 720)
                     val bitmap = android.graphics.Bitmap.createBitmap(720, 720, android.graphics.Bitmap.Config.RGB_565)
@@ -281,6 +284,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
                     Thread.sleep(450)
                 }
             }
+            goProbeStarted = false
             showStatus("Socket P2P gagal disiapkan", failure?.message ?: "Interface p2p* belum memiliki IPv4.")
         }, "eShare-P2P-GO-Probe").start()
     }
@@ -356,6 +360,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
     private fun joinGroup(value: Invite) {
         closeSockets()
         clientProbeStarted = false
+        goProbeStarted = false
         val config = try {
             WifiP2pConfig.Builder().setNetworkName(value.ssid).setPassphrase(value.passphrase).build()
         } catch (error: Exception) {
@@ -422,6 +427,8 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
         closeSockets()
         qr.visibility = View.GONE
         invite = null
+        goProbeStarted = false
+        clientProbeStarted = false
         channel?.let { activeChannel ->
             manager.removeGroup(activeChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() { showStatus("Pengujian dihentikan", "Group Wi-Fi Direct sudah dilepas.") }
