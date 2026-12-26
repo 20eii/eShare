@@ -1443,6 +1443,12 @@ class MainActivity : ComponentActivity() {
             val connectionStatus = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(8), eshareDp(6), eshareDp(9), eshareDp(6))
+                background = eshareRounded(
+                    if (connected) Color.parseColor("#D9FBEA") else Color.parseColor("#FFF1CF"),
+                    20,
+                    if (connected) Color.parseColor("#55B98A") else Color.parseColor("#D9A441")
+                )
                 layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                     marginEnd = eshareDp(8)
                 }
@@ -1450,24 +1456,25 @@ class MainActivity : ComponentActivity() {
             val connectionDot = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(if (connected) Color.parseColor("#8BFFD0") else Color.parseColor("#F6C66D"))
+                    setColor(if (connected) Color.parseColor("#078A55") else Color.parseColor("#B7791F"))
+                    setStroke(eshareDp(2), if (connected) Color.WHITE else Color.parseColor("#FFF9E9"))
                 }
                 layoutParams = LinearLayout.LayoutParams(eshareDp(9), eshareDp(9)).apply {
                     marginEnd = eshareDp(6)
                 }
-                alpha = 0.72f
+                alpha = 1f
                 addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                     private var pulse: ValueAnimator? = null
                     override fun onViewAttachedToWindow(view: View) {
                         if (pulse?.isRunning == true) return
-                        pulse = ValueAnimator.ofFloat(0.72f, 1f).apply {
+                        pulse = ValueAnimator.ofFloat(0.88f, 1f).apply {
                             duration = 850L
                             repeatCount = ValueAnimator.INFINITE
                             repeatMode = ValueAnimator.REVERSE
                             addUpdateListener { value ->
                                 val level = value.animatedValue as Float
                                 view.alpha = level
-                                view.scaleX = 0.88f + (level - 0.72f) * 0.42f
+                                view.scaleX = 0.94f + (level - 0.88f) * 0.5f
                                 view.scaleY = view.scaleX
                             }
                             start()
@@ -1486,7 +1493,7 @@ class MainActivity : ComponentActivity() {
             connectionStatus.addView(TextView(this).apply {
                 text = if (connected) "Terhubung" else "Menunggu"
                 textSize = 10f
-                setTextColor(Color.parseColor("#05251A"))
+                setTextColor(if (connected) Color.parseColor("#075B3A") else Color.parseColor("#80520D"))
                 typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
                 includeFontPadding = false
             })
@@ -2682,7 +2689,7 @@ Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Peru
         val transferred = item.receivedBytes.coerceIn(0L, item.size.coerceAtLeast(0L))
         val remaining = (item.size - transferred).coerceAtLeast(0L)
         val seconds = if (item.speed > 0.0) (remaining / item.speed).toLong().coerceAtLeast(0L) else -1L
-        etaView.text = (if (item.outgoing) "MENGIRIM" else "MENERIMA") + " • " + formatTransferEta(seconds)
+        etaView.text = formatTransferEta(seconds)
         etaView.visibility = View.VISIBLE
     }
 
@@ -3242,19 +3249,26 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }.getOrDefault("—")
             if (areaActive && bandLabel != "—") {
-                titleAndBand.addView(TextView(this).apply {
-                    text = bandLabel
-                    textSize = 9f
-                    setTextColor(Color.parseColor("#8DE8C5"))
-                    typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+                val bandPill = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
-                    setPadding(eshareDp(8), eshareDp(4), eshareDp(8), eshareDp(4))
+                    setPadding(eshareDp(8), eshareDp(4), eshareDp(9), eshareDp(4))
                     background = eshareRounded(Color.parseColor("#123126"), 20, Color.parseColor("#285642"))
-                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(24)).apply {
+                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(26)).apply {
                         marginStart = eshareDp(8)
                     }
                     contentDescription = "Frekuensi hotspot $bandLabel"
+                }
+                bandPill.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.eshare_ic_wifi_off)
+                    setColorFilter(Color.parseColor("#8DE8C5"))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(13), eshareDp(13)).apply {
+                        marginEnd = eshareDp(5)
+                    }
                 })
+                bandPill.addView(eshareUiLabel(bandLabel, 9f, Color.parseColor("#8DE8C5"), true))
+                titleAndBand.addView(bandPill)
             }
             heading.addView(titleAndBand)
             heading.addView(eshareUiLabel(
@@ -3268,16 +3282,23 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             titleRow.addView(heading)
             if (hostReady && sharingMembersJoined && currentInvitePayload.isNotBlank()) {
-                inviteToggleButton = ImageView(this).apply {
-                    setImageResource(R.drawable.eshare_ic_qr_scan)
-                    setColorFilter(Color.parseColor("#8DE8C5"))
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                    contentDescription = if (inviteCardExpanded) "Tutup QR" else "Undang dengan QR"
+                inviteToggleButton = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    setPadding(eshareDp(10), 0, eshareDp(10), 0)
                     background = eshareRounded(Color.parseColor("#123126"), 13, Color.parseColor("#285642"))
-                    setPadding(eshareDp(9), eshareDp(9), eshareDp(9), eshareDp(9))
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(36), eshareDp(36)).apply { marginEnd = eshareDp(6) }
+                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
+                    contentDescription = if (inviteCardExpanded) "Tutup QR" else "Undang"
+                    addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.eshare_ic_qr_scan)
+                        setColorFilter(Color.parseColor("#8DE8C5"))
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(15), eshareDp(15)).apply {
+                            marginEnd = eshareDp(6)
+                        }
+                    })
+                    addView(eshareUiLabel(if (inviteCardExpanded) "Tutup QR" else "Undang", 10f, Color.parseColor("#C9F8E4"), true))
                     setOnClickListener {
-                        // Rebuild the card from the updated state so the QR panel is current.
                         inviteCardExpanded = !inviteCardExpanded
                         showSharingAreaPage()
                     }
@@ -3287,14 +3308,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             if (areaActive) {
                 val exitLabel = if (receiving) "Putuskan" else "Keluar"
                 val exitTitle = if (receiving) "Putuskan Sharing Area?" else "Keluar dari Sharing Area?"
-                titleRow.addView(ImageView(this).apply {
-                    setImageResource(R.drawable.eshare_ic_exit_door)
-                    setColorFilter(Color.parseColor("#FF9D9D"))
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                    contentDescription = exitLabel
+                titleRow.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    setPadding(eshareDp(10), 0, eshareDp(10), 0)
                     background = eshareRounded(Color.parseColor("#2A1719"), 13, Color.parseColor("#593033"))
-                    setPadding(eshareDp(9), eshareDp(9), eshareDp(9), eshareDp(9))
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(36), eshareDp(36))
+                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36))
+                    contentDescription = exitLabel
+                    addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.eshare_ic_exit_door)
+                        setColorFilter(Color.parseColor("#FF9D9D"))
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(15), eshareDp(15)).apply {
+                            marginEnd = eshareDp(6)
+                        }
+                    })
+                    addView(eshareUiLabel(exitLabel, 10f, Color.parseColor("#FFD0D0"), true))
                     setOnClickListener {
                         AlertDialog.Builder(this@MainActivity).setTitle(exitTitle)
                             .setMessage("Sesi akan diakhiri untuk perangkat ini. File yang sudah diterima tetap tersimpan.")
@@ -3606,18 +3635,39 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 Color.WHITE
             ))
             root.addView(statsRow)
-            sharingEtaText = eshareUiLabel("PERKIRAAN WAKTU • —", 10f, muted, true).apply {
-                gravity = Gravity.CENTER
-                visibility = if (activeItems.isNotEmpty()) View.VISIBLE else View.GONE
-                setPadding(0, eshareDp(2), 0, eshareDp(10))
+            val fileSectionHeading = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = eshareDp(7)
+                }
             }
-            sharingEtaText?.let { root.addView(it) }
-            updateSharingEtaLabel()
-
-            root.addView(eshareUiLabel("FILE DI RUANG INI", 9f, muted, true).apply {
+            fileSectionHeading.addView(eshareUiLabel("FILE DI RUANG INI", 9f, muted, true).apply {
                 letterSpacing = 0.08f
-                setPadding(eshareDp(3), 0, eshareDp(3), eshareDp(7))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
+            val etaGroup = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(8), eshareDp(5), eshareDp(9), eshareDp(5))
+                background = eshareRounded(Color.parseColor("#111F19"), 18, Color.parseColor("#294438"))
+            }
+            etaGroup.addView(ImageView(this).apply {
+                setImageResource(R.drawable.eshare_ic_clock)
+                setColorFilter(Color.parseColor("#8FA69B"))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(eshareDp(12), eshareDp(12)).apply {
+                    marginEnd = eshareDp(5)
+                }
+            })
+            sharingEtaText = eshareUiLabel("—", 9f, Color.parseColor("#B6C9BE"), true).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                visibility = if (activeItems.isNotEmpty()) View.VISIBLE else View.GONE
+            }
+            etaGroup.addView(sharingEtaText)
+            fileSectionHeading.addView(etaGroup)
+            root.addView(fileSectionHeading)
+            updateSharingEtaLabel()
 
             // Filter hanya memperbarui daftar riwayat; QR dan radar tidak disentuh.
             var historyGrid: LinearLayout? = null
