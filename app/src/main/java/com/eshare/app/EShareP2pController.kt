@@ -248,6 +248,9 @@ internal class EShareP2pController(context: Context) {
                 resolvingGroup = false
                 return@requestConnectionInfo
             }
+            // Remember the formed client group before requesting its metadata.
+            // If metadata never arrives, stop() must still remove this association.
+            if (!info.isGroupOwner) hasJoinedGroup = true
             val goAddress = info.groupOwnerAddress
             manager.requestGroupInfo(channel) { group ->
                 if (expectedGeneration != generation) return@requestGroupInfo
