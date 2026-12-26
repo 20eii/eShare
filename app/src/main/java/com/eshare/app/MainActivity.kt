@@ -403,6 +403,7 @@ class MainActivity : ComponentActivity() {
     private var orbitSpeedText: TextView? = null
     private var orbitHeroBackdropView: EShareOrbitHeroBackdropView? = null
     private var sharingSpeedText: TextView? = null
+    private var sharingSentText: TextView? = null
     private var sharingReceivedText: TextView? = null
     private var managerOperationAnimator: ValueAnimator? = null
     private var managerOrbitAnimator: ValueAnimator? = null
@@ -2713,6 +2714,25 @@ Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Peru
         }
     }
 
+    private fun updateSessionTransferStats() {
+        val totals = synchronized(receivedFiles) {
+            val sessionItems = receivedFiles.filter {
+                sharingSessionStartedAt > 0L && it.timestamp >= sharingSessionStartedAt
+            }
+            val sent = sessionItems.asSequence().filter { it.outgoing }.sumOf {
+                if (it.status == "Selesai") it.size
+                else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
+            }
+            val received = sessionItems.asSequence().filter { !it.outgoing }.sumOf {
+                if (it.status == "Selesai") it.size
+                else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
+            }
+            sent to received
+        }
+        sharingSentText?.text = eshareFormatBytes(totals.first)
+        sharingReceivedText?.text = eshareFormatBytes(totals.second)
+    }
+
     private fun updateTransferTile(item: EShareReceivedFile) {
         runOnUiThread {
             if (!::screenHost.isInitialized) return@runOnUiThread
@@ -2720,11 +2740,7 @@ Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Peru
                 item.progress.coerceIn(0, 100)
             screenHost.findViewWithTag<TextView>("transfer-status-${item.id}")?.text =
                 eshareTransferStatusText(item)
-            sharingReceivedText?.text = eshareFormatBytes(synchronized(receivedFiles) {
-                receivedFiles.asSequence()
-                    .filter { !it.outgoing && sharingSessionStartedAt > 0L && it.timestamp >= sharingSessionStartedAt }
-                    .sumOf { if (it.status == "Selesai") it.size else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L)) }
-            })
+            updateSessionTransferStats()
             if (item.speed > 0.0) {
                 currentTransferSpeed = item.speed
                 sharingSpeedText?.text = eshareFormatSpeed(item.speed)
@@ -3209,7 +3225,37 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             var inviteToggleButton: TextView? = null
             val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            heading.addView(eshareUiLabel("Sharing Area", 17f, Color.WHITE, true))
+            val titleAndBand = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            titleAndBand.addView(eshareUiLabel("Sharing Area", 17f, Color.WHITE, true))
+            val bandLabel = if (hostReady) hostRuntime.activeBandLabel else runCatching {
+                @Suppress("DEPRECATION")
+                val frequency = (getSystemService(Context.WIFI_SERVICE) as WifiManager).connectionInfo.frequency
+                when (frequency) {
+                    in 2400..2500 -> "2.4 GHz"
+                    in 4900..5900 -> "5 GHz"
+                    in 5925..7125 -> "6 GHz"
+                    else -> "—"
+                }
+            }.getOrDefault("—")
+            if (areaActive && bandLabel != "—") {
+                titleAndBand.addView(TextView(this).apply {
+                    text = bandLabel
+                    textSize = 9f
+                    setTextColor(Color.parseColor("#8DE8C5"))
+                    typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(eshareDp(8), eshareDp(4), eshareDp(8), eshareDp(4))
+                    background = eshareRounded(Color.parseColor("#123126"), 20, Color.parseColor("#285642"))
+                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(24)).apply {
+                        marginStart = eshareDp(8)
+                    }
+                    contentDescription = "Frekuensi hotspot $bandLabel"
+                })
+            }
+            heading.addView(titleAndBand)
             heading.addView(eshareUiLabel(
                 when {
                     connected -> "Terhubung • Lokal"
@@ -3221,46 +3267,54 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             titleRow.addView(heading)
             if (hostReady && sharingMembersJoined && currentInvitePayload.isNotBlank()) {
-                inviteToggleButton = eshareActionButton(if (inviteCardExpanded) "Tutup QR" else "Undang", accent, Color.parseColor("#04241A")) {
-                    // Rebuild the card from the updated state. Animating the old
-                    // hidden view only revealed its stale "AREA AKTIF" placeholder,
-                    // because that view was created before inviteCardExpanded changed.
-                    inviteCardExpanded = !inviteCardExpanded
-                    showSharingAreaPage()
-                }.apply {
-                    textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0); background = eshareRounded(accent, 13)
-                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
+                inviteToggleButton = ImageView(this).apply {
+                    setImageResource(R.drawable.eshare_ic_qr_scan)
+                    setColorFilter(Color.parseColor("#8DE8C5"))
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    contentDescription = if (inviteCardExpanded) "Tutup QR" else "Undang dengan QR"
+                    background = eshareRounded(Color.parseColor("#123126"), 13, Color.parseColor("#285642"))
+                    setPadding(eshareDp(9), eshareDp(9), eshareDp(9), eshareDp(9))
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(36), eshareDp(36)).apply { marginEnd = eshareDp(6) }
+                    setOnClickListener {
+                        // Rebuild the card from the updated state so the QR panel is current.
+                        inviteCardExpanded = !inviteCardExpanded
+                        showSharingAreaPage()
+                    }
                 }
                 titleRow.addView(inviteToggleButton)
             }
             if (areaActive) {
                 val exitLabel = if (receiving) "Putuskan" else "Keluar"
                 val exitTitle = if (receiving) "Putuskan Sharing Area?" else "Keluar dari Sharing Area?"
-                titleRow.addView(eshareActionButton(exitLabel, Color.parseColor("#2A1719"), Color.parseColor("#FF9D9D")) {
-                    AlertDialog.Builder(this).setTitle(exitTitle)
-                        .setMessage("Sesi akan diakhiri untuk perangkat ini. File yang sudah diterima tetap tersimpan.")
-                        .setNegativeButton("Batal", null)
-                        .setPositiveButton(exitLabel) { _, _ ->
-                            suppressDisconnectPopup = true
-                            val transferWorkerActive = activeSendSession != null
-                            if (transferWorkerActive) requestActiveSendCancellation()
-                            else sendCancelled = true
-                            try {
-                                if (receiving) stopReceive(showStatus = false)
-                                else { sharingSession?.disconnect(); sharingSession = null; releaseSenderResources() }
-                            } finally {
-                                // Biarkan worker membaca flag pembatalan sebelum ia membersihkannya.
-                                if (!transferWorkerActive) {
-                                    sending = false
-                                    sendCancelled = false
-                                }
-                                showDashboard()
-                            }
-                        }.show()
-                }.apply {
-                    textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0)
+                titleRow.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.eshare_ic_exit_door)
+                    setColorFilter(Color.parseColor("#FF9D9D"))
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    contentDescription = exitLabel
                     background = eshareRounded(Color.parseColor("#2A1719"), 13, Color.parseColor("#593033"))
-                    layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36))
+                    setPadding(eshareDp(9), eshareDp(9), eshareDp(9), eshareDp(9))
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(36), eshareDp(36))
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity).setTitle(exitTitle)
+                            .setMessage("Sesi akan diakhiri untuk perangkat ini. File yang sudah diterima tetap tersimpan.")
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton(exitLabel) { _, _ ->
+                                suppressDisconnectPopup = true
+                                val transferWorkerActive = activeSendSession != null
+                                if (transferWorkerActive) requestActiveSendCancellation()
+                                else sendCancelled = true
+                                try {
+                                    if (receiving) stopReceive(showStatus = false)
+                                    else { sharingSession?.disconnect(); sharingSession = null; releaseSenderResources() }
+                                } finally {
+                                    if (!transferWorkerActive) {
+                                        sending = false
+                                        sendCancelled = false
+                                    }
+                                    showDashboard()
+                                }
+                            }.show()
+                    }
                 })
             } else if (!preparingArea) {
                 val canReconnect = scannedSsid.isNotBlank() && scannedIp.isNotBlank()
@@ -3512,7 +3566,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 return if (item.status == "Selesai") item.size
                 else item.size * item.progress.coerceIn(0, 100) / 100L
             }
-            val totalSent = sessionSnapshot.filter { it.outgoing }.sumOf { transferredBytes(it) }
+            val totalSent = sessionSnapshot.filter { it.outgoing }.sumOf {
+                if (it.status == "Selesai") it.size else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
+            }
             val totalReceived = sessionSnapshot.filter { !it.outgoing }.sumOf {
                 if (it.status == "Selesai") it.size else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
             }
@@ -3534,6 +3590,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     typeface = Typeface.create(jetBrainsMonoTypeface, Typeface.BOLD)
                 }
                 if (caption == "KECEPATAN") sharingSpeedText = valueView
+                if (caption == "TERKIRIM • SESI INI") sharingSentText = valueView
                 if (caption == "DITERIMA • SESI INI") sharingReceivedText = valueView
                 cell.addView(valueView)
                 cell.addView(eshareUiLabel(caption, 8.5f, muted, true).apply {
