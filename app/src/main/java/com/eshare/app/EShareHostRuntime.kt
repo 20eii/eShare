@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
+import android.util.SparseIntArray
 import android.util.Log
 import java.lang.ref.WeakReference
 import java.net.ServerSocket
@@ -20,6 +21,7 @@ internal class EShareHostRuntime(
     @Volatile private var starting = false
     @Volatile private var generation = 0L
     private var observer = WeakReference<Observer>(null)
+    enum class HotspotBand { AUTO, GHZ_2_4, GHZ_5 }
     data class HostInvite(val ssid: String, val password: String, val securityType: Int, val payload: String)
     @Volatile private var activeInvite: HostInvite? = null
     val invite: HostInvite? get() = activeInvite
@@ -51,7 +53,7 @@ internal class EShareHostRuntime(
     }
 
     /** Request and retain the local-only hotspot without binding its callback to an Activity. */
-    fun requestHotspot(retry: Int = 0) {
+    fun requestHotspot(retry: Int = 0, requestedBand: HotspotBand = HotspotBand.AUTO) {
         val token = synchronized(lock) {
             if (hosting || starting || reservation != null) return
             starting = true
@@ -60,83 +62,107 @@ internal class EShareHostRuntime(
         (appContext as? EShareApplication)?.setForegroundTask("host", "Menyiapkan Sharing Area...")
         val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         var callbackReservation: WifiManager.LocalOnlyHotspotReservation? = null
+        val handler = Handler(Looper.getMainLooper())
+        var automaticFallbackAttempted = false
+        val callback = object : WifiManager.LocalOnlyHotspotCallback() {
+            override fun onStarted(value: WifiManager.LocalOnlyHotspotReservation) {
+                callbackReservation = value
+                val accepted = synchronized(lock) {
+                    if (generation != token || !starting) false
+                    else {
+                        reservation = value
+                        starting = false
+                        true
+                    }
+                }
+                if (!accepted) {
+                    runCatching { value.close() }
+                    return
+                }
+                val ssid: String?
+                val password: String?
+                val securityType: Int
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val config = value.softApConfiguration
+                    ssid = config.ssid
+                    password = config.passphrase
+                    securityType = config.securityType
+                    Log.i("eShare-WiFi", "Hotspot ready; requestedBand=$requestedBand securityType=$securityType")
+                } else {
+                    @Suppress("DEPRECATION")
+                    val config = value.wifiConfiguration
+                    ssid = config?.SSID?.trim('"')
+                    password = config?.preSharedKey?.trim('"')
+                    securityType = -1
+                }
+                if (ssid.isNullOrBlank() || (password.isNullOrBlank() && securityType != 0)) {
+                    clearReservation()
+                    notifyObserver { it.onHostFailed("Hotspot aktif, tetapi detail undangan tidak dapat dibaca. Coba buat area lagi.") }
+                    return
+                }
+                notifyObserver { it.onHotspotReady(ssid, password ?: "", securityType) }
+            }
+
+            override fun onStopped() {
+                var stoppedServer: ServerSocket? = null
+                val wasActive = synchronized(lock) {
+                    if (reservation !== callbackReservation) false
+                    else {
+                        reservation = null
+                        starting = false
+                        hosting = false
+                        stoppedServer = server
+                        server = null
+                        activeInvite = null
+                        true
+                    }
+                }
+                if (wasActive) {
+                    (appContext as? EShareApplication)?.clearForegroundTask("host")
+                    runCatching { stoppedServer?.close() }
+                    sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
+                    sessions.hostSessions.clear()
+                    notifyObserver { it.onHotspotStopped() }
+                }
+            }
+
+            override fun onFailed(reason: Int) {
+                // A requested band is best-effort. If the device/OEM rejects the
+                // custom Local-Only Hotspot configuration, retry once with Android's
+                // normal automatic band selection before reporting a failure.
+                if (requestedBand != HotspotBand.AUTO && !automaticFallbackAttempted) {
+                    automaticFallbackAttempted = true
+                    Log.w("eShare-WiFi", "Requested hotspot band $requestedBand rejected (reason=$reason); falling back to automatic")
+                    try {
+                        wifiManager.startLocalOnlyHotspot(this, handler)
+                        return
+                    } catch (fallbackError: Exception) {
+                        Log.w("eShare-WiFi", "Automatic hotspot fallback could not start", fallbackError)
+                    }
+                }
+                val wasCurrent = synchronized(lock) {
+                    if (generation != token) false
+                    else {
+                        starting = false
+                        reservation = null
+                        true
+                    }
+                }
+                if (wasCurrent) {
+                    (appContext as? EShareApplication)?.clearForegroundTask("host")
+                    notifyObserver { it.onHotspotFailed(reason, retry) }
+                }
+            }
+        }
         try {
-            wifiManager.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
-                override fun onStarted(value: WifiManager.LocalOnlyHotspotReservation) {
-                    callbackReservation = value
-                    val accepted = synchronized(lock) {
-                        if (generation != token || !starting) false
-                        else {
-                            reservation = value
-                            starting = false
-                            true
-                        }
-                    }
-                    if (!accepted) {
-                        runCatching { value.close() }
-                        return
-                    }
-                    val ssid: String?
-                    val password: String?
-                    val securityType: Int
-                    if (android.os.Build.VERSION.SDK_INT >= 30) {
-                        val config = value.softApConfiguration
-                        ssid = config.ssid
-                        password = config.passphrase
-                        securityType = config.securityType
-                    } else {
-                        @Suppress("DEPRECATION")
-                        val config = value.wifiConfiguration
-                        ssid = config?.SSID?.trim('"')
-                        password = config?.preSharedKey?.trim('"')
-                        securityType = -1
-                    }
-                    if (ssid.isNullOrBlank() || (password.isNullOrBlank() && securityType != 0)) {
-                        clearReservation()
-                        notifyObserver { it.onHostFailed("Hotspot aktif, tetapi detail undangan tidak dapat dibaca. Coba buat area lagi.") }
-                        return
-                    }
-                    notifyObserver { it.onHotspotReady(ssid, password ?: "", securityType) }
-                }
-
-                override fun onStopped() {
-                    var stoppedServer: ServerSocket? = null
-                    val wasActive = synchronized(lock) {
-                        if (reservation !== callbackReservation) false
-                        else {
-                            reservation = null
-                            starting = false
-                            hosting = false
-                            stoppedServer = server
-                            server = null
-                            activeInvite = null
-                            true
-                        }
-                    }
-                    if (wasActive) {
-                        (appContext as? EShareApplication)?.clearForegroundTask("host")
-                        runCatching { stoppedServer?.close() }
-                        sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
-                        sessions.hostSessions.clear()
-                        notifyObserver { it.onHotspotStopped() }
-                    }
-                }
-
-                override fun onFailed(reason: Int) {
-                    val wasCurrent = synchronized(lock) {
-                        if (generation != token) false
-                        else {
-                            starting = false
-                            reservation = null
-                            true
-                        }
-                    }
-                    if (wasCurrent) {
-                        (appContext as? EShareApplication)?.clearForegroundTask("host")
-                        notifyObserver { it.onHotspotFailed(reason, retry) }
-                    }
-                }
-            }, Handler(Looper.getMainLooper()))
+            val customStarted = requestedBand != HotspotBand.AUTO &&
+                Build.VERSION.SDK_INT >= 36 &&
+                runCatching { startConfiguredHotspot(wifiManager, callback, requestedBand) }
+                    .onFailure { Log.w("eShare-WiFi", "Custom hotspot configuration unavailable; using automatic", it) }
+                    .getOrDefault(false)
+            if (!customStarted) {
+                wifiManager.startLocalOnlyHotspot(callback, handler)
+            }
         } catch (error: SecurityException) {
             synchronized(lock) { if (generation == token) starting = false }
             (appContext as? EShareApplication)?.clearForegroundTask("host")
@@ -146,6 +172,42 @@ internal class EShareHostRuntime(
             (appContext as? EShareApplication)?.clearForegroundTask("host")
             notifyObserver { it.onHostFailed("Gagal mulai terima: ${error.message}") }
         }
+    }
+
+    /**
+     * Android 16 exposes custom Local-Only Hotspot configuration. Reflection keeps
+     * the app compatible with older compile/runtime levels; unsupported OEM builds
+     * simply return false and use the standard automatic hotspot path.
+     */
+    private fun startConfiguredHotspot(
+        wifiManager: WifiManager,
+        callback: WifiManager.LocalOnlyHotspotCallback,
+        band: HotspotBand
+    ): Boolean {
+        val builderClass = Class.forName("android.net.wifi.SoftApConfiguration\$Builder")
+        val builder = builderClass.getConstructor().newInstance()
+        val ssid = "eShare-" + java.util.UUID.randomUUID().toString().take(8)
+        val password = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        val wifiSsidClass = Class.forName("android.net.wifi.WifiSsid")
+        val wifiSsid = wifiSsidClass.getMethod("fromUtf8Text", String::class.java).invoke(null, ssid)
+        builderClass.getMethod("setWifiSsid", wifiSsidClass).invoke(builder, wifiSsid)
+        builderClass.getMethod(
+            "setPassphrase", String::class.java, Int::class.javaPrimitiveType
+        ).invoke(builder, password, 1 /* SECURITY_TYPE_WPA2_PSK */)
+        val channels = SparseIntArray().apply {
+            put(if (band == HotspotBand.GHZ_5) 2 else 1, 0)
+        }
+        builderClass.getMethod("setChannels", SparseIntArray::class.java).invoke(builder, channels)
+        val configuration = builderClass.getMethod("build").invoke(builder)
+        val method = WifiManager::class.java.getMethod(
+            "startLocalOnlyHotspotWithConfiguration",
+            Class.forName("android.net.wifi.SoftApConfiguration"),
+            java.util.concurrent.Executor::class.java,
+            WifiManager.LocalOnlyHotspotCallback::class.java
+        )
+        method.invoke(wifiManager, configuration, appContext.mainExecutor, callback)
+        Log.i("eShare-WiFi", "Requested Local-Only Hotspot band=$band")
+        return true
     }
 
     fun start(
