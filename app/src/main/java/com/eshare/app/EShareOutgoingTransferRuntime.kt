@@ -186,6 +186,7 @@ internal class EShareOutgoingTransferRuntime(
                                     item.progress = if (info.size > 0L) {
                                         ((fileSent.toDouble() / info.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
                                     } else 100
+                                    item.receivedBytes = fileSent.coerceIn(0L, info.size.coerceAtLeast(0L))
                                     item.speed = speed
                                     val progressMessage = "Mengirim " + info.name + " • " + percent + "% • " + formatBytes(totalSent) + " / " + formatBytes(totalSize) + "\nBaca & kirim: " + formatSpeed(speed) + " • Sisa: " + formatDuration(eta)
                                     (appContext as? EShareApplication)?.updateForegroundTask("outgoing", progressMessage)
