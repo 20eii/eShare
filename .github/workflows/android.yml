@@ -78,21 +78,21 @@ jobs:
       - name: Remove temporary signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/eshare-release.keystore"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: eShare-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
       - name: Upload signed release APK
         if: steps.release-signing.outputs.configured == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eShare-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 14
       - name: Upload unsigned release APK (signing not configured)
         if: steps.release-signing.outputs.configured != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eShare-release-apk-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
