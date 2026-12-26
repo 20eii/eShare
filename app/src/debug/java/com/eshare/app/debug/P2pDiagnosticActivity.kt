@@ -89,6 +89,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
@@ -99,7 +100,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
             addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(receiver, filter)
+        else registerReceiver(receiver, filter)
         receiverRegistered = true
         ensurePermissions()
     }
