@@ -89,7 +89,7 @@ internal class EShareP2pController(context: Context) {
             appContext,
             receiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_EXPORTED
         )
         receiverRegistered = true
     }
