@@ -59,13 +59,26 @@ internal class EShareP2pController(context: Context) {
     @Volatile private var pendingPassphrase = ""
     private var receiverRegistered = false
     private var generation = 0
+    @Volatile private var awaitingGroup = false
+    private var resolvingGroup = false
+    private var groupInfoRetryCount = 0
 
     private val timeout = Runnable {
-        if (joining) {
+        if (awaitingGroup) {
+            val wasCreating = ownsGroup
+            awaitingGroup = false
             joining = false
             manager.cancelConnect(channel, null)
-            listener?.onFailed("JOIN_TIMEOUT", "Perangkat belum berhasil bergabung dalam 30 detik.")
+            listener?.onFailed(
+                if (wasCreating) "GROUP_FORMATION_TIMEOUT" else "JOIN_TIMEOUT",
+                if (wasCreating) "Sharing Area belum aktif dalam 30 detik. Coba buat area lagi."
+                else "Perangkat belum berhasil bergabung dalam 30 detik."
+            )
         }
+    }
+
+    private val resolveRetry = Runnable {
+        if (awaitingGroup && activeLink == null) resolveEstablishedGroup()
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -109,6 +122,13 @@ internal class EShareP2pController(context: Context) {
         } else {
             WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
         }
+        pendingSsid = ssid
+        pendingPassphrase = passphrase
+        awaitingGroup = true
+        groupInfoRetryCount = 0
+        resolvingGroup = false
+        handler.removeCallbacks(timeout)
+        handler.postDelayed(timeout, JOIN_TIMEOUT_MS)
         val requestGeneration = generation
         val config = runCatching {
             WifiP2pConfig.Builder()
@@ -132,8 +152,6 @@ internal class EShareP2pController(context: Context) {
                 fail("CREATE_GROUP_FAILED", "Android menolak pembuatan area (kode $reason).")
             }
         })
-        pendingSsid = ssid
-        pendingPassphrase = passphrase
     }
 
     @Synchronized
@@ -152,6 +170,9 @@ internal class EShareP2pController(context: Context) {
             return
         }
         joining = true
+        awaitingGroup = true
+        groupInfoRetryCount = 0
+        resolvingGroup = false
         listener?.onState("Menghubungkan ke Sharing Area...")
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, JOIN_TIMEOUT_MS)
@@ -172,7 +193,11 @@ internal class EShareP2pController(context: Context) {
     fun stop() {
         generation++
         joining = false
+        awaitingGroup = false
+        resolvingGroup = false
+        groupInfoRetryCount = 0
         handler.removeCallbacks(timeout)
+        handler.removeCallbacks(resolveRetry)
         val shouldRemoveGroup = ownsGroup || hasJoinedGroup
         ownsGroup = false
         hasJoinedGroup = false
@@ -194,30 +219,39 @@ internal class EShareP2pController(context: Context) {
     private fun begin(target: Listener) {
         generation++
         handler.removeCallbacks(timeout)
+        handler.removeCallbacks(resolveRetry)
         joining = false
+        awaitingGroup = false
+        resolvingGroup = false
+        groupInfoRetryCount = 0
         listener = target
     }
 
     private fun resolveEstablishedGroup() {
+        if (resolvingGroup || activeLink != null || !awaitingGroup) return
+        resolvingGroup = true
         val expectedGeneration = generation
         manager.requestConnectionInfo(channel) { info: WifiP2pInfo? ->
             if (expectedGeneration != generation) return@requestConnectionInfo
-            if (info?.groupFormed != true) {
-                if (activeLink != null) {
+            if (info?.groupFormed != true || info.groupOwnerAddress == null) {
+                resolvingGroup = false
+                if (info?.groupFormed == false && activeLink != null) {
                     activeLink = null
                     hasJoinedGroup = false
                     fail("P2P_DISCONNECTED", "Koneksi Wi-Fi Direct terputus.")
+                } else {
+                    scheduleGroupInfoRetry(expectedGeneration)
                 }
                 return@requestConnectionInfo
             }
-            if (activeLink != null) return@requestConnectionInfo
-            val goAddress = info.groupOwnerAddress ?: return@requestConnectionInfo
+            val goAddress = info.groupOwnerAddress
             manager.requestGroupInfo(channel) { group ->
-                if (expectedGeneration != generation || group == null) return@requestGroupInfo
-                val ssid = group.networkName?.takeIf { it.isNotBlank() } ?: pendingSsid
-                val passphrase = group.passphrase?.takeIf { it.isNotBlank() } ?: pendingPassphrase
-                if (ssid.isBlank() || passphrase.isBlank()) {
-                    fail("GROUP_CREDENTIALS_MISSING", "Informasi jaringan Wi-Fi Direct belum tersedia.")
+                if (expectedGeneration != generation) return@requestGroupInfo
+                val ssid = group?.networkName?.takeIf { it.isNotBlank() } ?: pendingSsid
+                val passphrase = group?.passphrase?.takeIf { it.isNotBlank() } ?: pendingPassphrase
+                if (group == null || ssid.isBlank() || passphrase.isBlank()) {
+                    resolvingGroup = false
+                    scheduleGroupInfoRetry(expectedGeneration)
                     return@requestGroupInfo
                 }
                 hasJoinedGroup = true
@@ -230,21 +264,43 @@ internal class EShareP2pController(context: Context) {
                 )
                 activeLink = link
                 joining = false
+                awaitingGroup = false
+                resolvingGroup = false
                 handler.removeCallbacks(timeout)
+                handler.removeCallbacks(resolveRetry)
                 listener?.onConnected(link)
             }
         }
     }
 
+    private fun scheduleGroupInfoRetry(expectedGeneration: Int) {
+        if (!awaitingGroup || expectedGeneration != generation || activeLink != null) return
+        if (groupInfoRetryCount >= MAX_GROUP_INFO_RETRIES) {
+            fail(
+                "GROUP_INFO_TIMEOUT",
+                "Grup Wi-Fi Direct terbentuk, tetapi detail jaringan belum tersedia. Coba lagi."
+            )
+            return
+        }
+        groupInfoRetryCount++
+        handler.removeCallbacks(resolveRetry)
+        handler.postDelayed(resolveRetry, GROUP_INFO_RETRY_DELAY_MS)
+    }
+
     @Synchronized
     private fun fail(code: String, message: String) {
         joining = false
+        awaitingGroup = false
+        resolvingGroup = false
         activeLink = null
         handler.removeCallbacks(timeout)
+        handler.removeCallbacks(resolveRetry)
         listener?.onFailed(code, message)
     }
 
     companion object {
         private const val JOIN_TIMEOUT_MS = 30_000L
+        private const val GROUP_INFO_RETRY_DELAY_MS = 500L
+        private const val MAX_GROUP_INFO_RETRIES = 12
     }
 }
