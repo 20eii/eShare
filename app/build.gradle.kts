@@ -84,7 +84,7 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("io.coil-kt:coil:2.7.0")
     implementation("com.google.zxing:core:3.5.3")
-    implementation("net.lingala.zip4j:zip4j:2.11.6")
+    implementation("net.lingala.zip4j:zip4j:2.12.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // Sora Editor: dedicated rendering engine for responsive code editing.
