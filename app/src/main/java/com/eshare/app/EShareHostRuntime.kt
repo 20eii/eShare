@@ -38,6 +38,26 @@ internal class EShareHostRuntime(
 
     val isHosting: Boolean get() = hosting
     val isStarting: Boolean get() = starting
+
+    /** True only when this Android build exposes the secure public band-config APIs. */
+    fun canConfigureBandSelection(): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return runCatching {
+            val builder = Class.forName("android.net.wifi.SoftApConfiguration\$Builder")
+            val wifiSsid = Class.forName("android.net.wifi.WifiSsid")
+            builder.getConstructor()
+            builder.getMethod("setWifiSsid", wifiSsid)
+            builder.getMethod("setPassphrase", String::class.java, Int::class.javaPrimitiveType!!)
+            builder.getMethod("setChannels", SparseIntArray::class.java)
+            WifiManager::class.java.getMethod(
+                "startLocalOnlyHotspotWithConfiguration",
+                Class.forName("android.net.wifi.SoftApConfiguration"),
+                java.util.concurrent.Executor::class.java,
+                WifiManager.LocalOnlyHotspotCallback::class.java
+            )
+            true
+        }.getOrDefault(false)
+    }
     val hotspotReservation: WifiManager.LocalOnlyHotspotReservation?
         get() = synchronized(lock) { reservation }
     val serverSocket: ServerSocket? get() = server
