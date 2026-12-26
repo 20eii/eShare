@@ -318,6 +318,7 @@ internal class EShareHostRuntime(
             }
             token = ++generation
         }
+        (appContext as? EShareApplication)?.setForegroundTask("host", "Menyiapkan Sharing Area Wi-Fi Direct...")
         Thread({
             var created: ServerSocket? = null
             try {
