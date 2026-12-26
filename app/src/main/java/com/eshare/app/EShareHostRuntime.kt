@@ -64,6 +64,7 @@ internal class EShareHostRuntime(
         var callbackReservation: WifiManager.LocalOnlyHotspotReservation? = null
         val handler = Handler(Looper.getMainLooper())
         var automaticFallbackAttempted = false
+        var customConfigurationSubmitted = false
         val callback = object : WifiManager.LocalOnlyHotspotCallback() {
             override fun onStarted(value: WifiManager.LocalOnlyHotspotReservation) {
                 callbackReservation = value
@@ -130,7 +131,7 @@ internal class EShareHostRuntime(
                 // A requested band is best-effort. If the device/OEM rejects the
                 // custom Local-Only Hotspot configuration, retry once with Android's
                 // normal automatic band selection before reporting a failure.
-                if (requestedBand != HotspotBand.AUTO && !automaticFallbackAttempted) {
+                if (requestedBand != HotspotBand.AUTO && customConfigurationSubmitted && !automaticFallbackAttempted) {
                     automaticFallbackAttempted = true
                     Log.w("eShare-WiFi", "Requested hotspot band $requestedBand rejected (reason=$reason); falling back to automatic")
                     try {
@@ -155,12 +156,12 @@ internal class EShareHostRuntime(
             }
         }
         try {
-            val customStarted = requestedBand != HotspotBand.AUTO &&
+            customConfigurationSubmitted = requestedBand != HotspotBand.AUTO &&
                 Build.VERSION.SDK_INT >= 36 &&
                 runCatching { startConfiguredHotspot(wifiManager, callback, requestedBand) }
                     .onFailure { Log.w("eShare-WiFi", "Custom hotspot configuration unavailable; using automatic", it) }
                     .getOrDefault(false)
-            if (!customStarted) {
+            if (!customConfigurationSubmitted) {
                 wifiManager.startLocalOnlyHotspot(callback, handler)
             }
         } catch (error: SecurityException) {
@@ -192,7 +193,7 @@ internal class EShareHostRuntime(
         val wifiSsid = wifiSsidClass.getMethod("fromUtf8Text", String::class.java).invoke(null, ssid)
         builderClass.getMethod("setWifiSsid", wifiSsidClass).invoke(builder, wifiSsid)
         builderClass.getMethod(
-            "setPassphrase", String::class.java, Int::class.javaPrimitiveType
+            "setPassphrase", String::class.java, Int::class.javaPrimitiveType!!
         ).invoke(builder, password, 1 /* SECURITY_TYPE_WPA2_PSK */)
         val channels = SparseIntArray().apply {
             put(if (band == HotspotBand.GHZ_5) 2 else 1, 0)
