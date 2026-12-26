@@ -31,7 +31,8 @@ internal class EShareOutgoingFileStreamer(
         cancelled: AtomicBoolean,
         onBytesSent: (Int) -> Unit,
         onProgress: (Long) -> Unit,
-        onStageMetrics: ((readNanos: Long, writeNanos: Long, totalNanos: Long) -> Unit)? = null
+        onStageMetrics: ((readNanos: Long, writeNanos: Long, totalNanos: Long) -> Unit)? = null,
+        diagnosticTag: String = ""
     ) {
         if (expectedBytes < 0L) throw IOException("Ukuran file $displayName tidak valid.")
         if (cancelled.get()) throw IOException("Pengiriman dibatalkan.")
@@ -106,7 +107,7 @@ internal class EShareOutgoingFileStreamer(
                     } else 0L
                     EShareDiagnosticLog.record(
                         "send-rate",
-                        "bytes=$sent deltaBytes=$sampleBytes intervalMs=${diagnosticElapsedNanos / 1_000_000L} rateBytesPerSec=$rateBytesPerSecond"
+                        "${diagnosticTag} bytes=$sent deltaBytes=$sampleBytes intervalMs=${diagnosticElapsedNanos / 1_000_000L} rateBytesPerSec=$rateBytesPerSecond"
                     )
                     lastDiagnosticSampleAt = now
                     lastDiagnosticSampleBytes = sent
