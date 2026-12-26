@@ -123,7 +123,7 @@ internal object EShareP2pSocketProbe {
         }
     }
 
-    private fun sameSubnet(first: Inet4Address, second: Inet4Address, prefixLength: Short): Boolean {
+    internal fun sameSubnet(first: Inet4Address, second: Inet4Address, prefixLength: Short): Boolean {
         val a = first.address
         val b = second.address
         val fullBytes = prefixLength.toInt() / 8
