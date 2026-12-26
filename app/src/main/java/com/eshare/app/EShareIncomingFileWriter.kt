@@ -164,7 +164,7 @@ internal class EShareIncomingFileWriter(
                     lastDiagnosticSampleAt = now
                     lastDiagnosticSampleBytes = received
                 }
-                if (now - lastSpeedSampleAt >= 300L || remaining == 0L) {
+                if (now - lastSpeedSampleAt >= PROGRESS_INTERVAL_MS || remaining == 0L) {
                     val intervalMs = (now - lastSpeedSampleAt).coerceAtLeast(1L)
                     val speed = (received - lastSpeedSampleBytes) * 1000.0 / intervalMs
                     val percent = if (size > 0L) {
@@ -253,5 +253,6 @@ internal class EShareIncomingFileWriter(
     private companion object {
         const val BUFFER_SIZE = 1024 * 1024
         const val DIAGNOSTIC_SAMPLE_INTERVAL_MS = 1_000L
+        const val PROGRESS_INTERVAL_MS = 500L
     }
 }
