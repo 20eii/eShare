@@ -118,12 +118,12 @@ internal class EShareP2pController(context: Context) {
             fail("GROUP_CONFIG_FAILED", it.message ?: "Konfigurasi Wi-Fi Direct gagal.")
             return
         }
-        listener.onState("Membuat Sharing Area Wi-Fi Direct...")
+        target.onState("Membuat Sharing Area Wi-Fi Direct...")
         manager.createGroup(channel, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 if (requestGeneration != generation) return
                 ownsGroup = true
-                listener.onState("Permintaan area diterima. Menunggu grup Wi-Fi Direct aktif...")
+                target.onState("Permintaan area diterima. Menunggu grup Wi-Fi Direct aktif...")
             }
             override fun onFailure(reason: Int) {
                 if (requestGeneration != generation) return
