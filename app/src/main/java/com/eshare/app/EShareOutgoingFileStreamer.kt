@@ -65,6 +65,8 @@ internal class EShareOutgoingFileStreamer(
             var writeNanos = 0L
             val transferStartedAt = System.nanoTime()
             var lastProgressAt = transferStartedAt
+            var lastDiagnosticSampleAt = transferStartedAt
+            var lastDiagnosticSampleBytes = 0L
             while (sent < expectedBytes) {
                 if (cancelled.get()) throw IOException("Pengiriman dibatalkan.")
                 if (timedOut.get()) throw sourceTimeout(displayName)
@@ -96,6 +98,19 @@ internal class EShareOutgoingFileStreamer(
                 onBytesSent(read)
 
                 val now = System.nanoTime()
+                val diagnosticElapsedNanos = now - lastDiagnosticSampleAt
+                if (diagnosticElapsedNanos >= DIAGNOSTIC_SAMPLE_INTERVAL_NANOS || sent == expectedBytes) {
+                    val sampleBytes = sent - lastDiagnosticSampleBytes
+                    val rateBytesPerSecond = if (diagnosticElapsedNanos > 0L) {
+                        sampleBytes * 1_000_000_000L / diagnosticElapsedNanos
+                    } else 0L
+                    EShareDiagnosticLog.record(
+                        "send-rate",
+                        "bytes=$sent deltaBytes=$sampleBytes intervalMs=${diagnosticElapsedNanos / 1_000_000L} rateBytesPerSec=$rateBytesPerSecond"
+                    )
+                    lastDiagnosticSampleAt = now
+                    lastDiagnosticSampleBytes = sent
+                }
                 val elapsedMs = (now - lastProgressAt) / 1_000_000L
                 if (elapsedMs >= PROGRESS_INTERVAL_MS || sent == expectedBytes) {
                     onProgress(sent)
@@ -116,6 +131,7 @@ internal class EShareOutgoingFileStreamer(
     private companion object {
         const val BUFFER_SIZE = 512 * 1024
         const val PROGRESS_INTERVAL_MS = 300L
+        const val DIAGNOSTIC_SAMPLE_INTERVAL_NANOS = 1_000_000_000L
         const val DEFAULT_SOURCE_IDLE_TIMEOUT_MS = 120_000L
         const val DEFAULT_WATCHDOG_POLL_MS = 5_000L
     }
