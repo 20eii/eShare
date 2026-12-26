@@ -22,7 +22,7 @@ internal class EShareHostRuntime(
     @Volatile private var starting = false
     @Volatile private var generation = 0L
     private var observer = WeakReference<Observer>(null)
-    enum class HotspotBand { AUTO, GHZ_2_4, GHZ_5 }
+    private enum class HotspotBand { AUTO, GHZ_2_4, GHZ_5 }
     data class HostInvite(val ssid: String, val password: String, val securityType: Int, val payload: String)
     @Volatile private var activeInvite: HostInvite? = null
     val invite: HostInvite? get() = activeInvite
@@ -32,7 +32,6 @@ internal class EShareHostRuntime(
         fun onHostStarted()
         fun onHostFailed(message: String)
         fun onHotspotReady(ssid: String, password: String, securityType: Int)
-        fun onHotspotFallbackToAutomatic() {}
         fun onHotspotStopped()
         fun onHotspotFailed(reason: Int, retry: Int)
     }
@@ -40,26 +39,6 @@ internal class EShareHostRuntime(
     val isHosting: Boolean get() = hosting
     val isStarting: Boolean get() = starting
 
-    // Manual band selection is intentionally hidden unless the full secure API set exists.
-    /** True only when this Android build exposes the secure public band-config APIs. */
-    fun canConfigureBandSelection(): Boolean {
-        if (Build.VERSION.SDK_INT < 36) return false
-        return runCatching {
-            val builder = Class.forName("android.net.wifi.SoftApConfiguration\$Builder")
-            val wifiSsid = Class.forName("android.net.wifi.WifiSsid")
-            builder.getConstructor()
-            builder.getMethod("setWifiSsid", wifiSsid)
-            builder.getMethod("setPassphrase", String::class.java, Int::class.javaPrimitiveType!!)
-            builder.getMethod("setChannels", SparseIntArray::class.java)
-            WifiManager::class.java.getMethod(
-                "startLocalOnlyHotspotWithConfiguration",
-                Class.forName("android.net.wifi.SoftApConfiguration"),
-                java.util.concurrent.Executor::class.java,
-                WifiManager.LocalOnlyHotspotCallback::class.java
-            )
-            true
-        }.getOrDefault(false)
-    }
     val hotspotReservation: WifiManager.LocalOnlyHotspotReservation?
         get() = synchronized(lock) { reservation }
     val serverSocket: ServerSocket? get() = server
@@ -76,7 +55,7 @@ internal class EShareHostRuntime(
     }
 
     /** Request and retain the local-only hotspot without binding its callback to an Activity. */
-    fun requestHotspot(retry: Int = 0, requestedBand: HotspotBand = HotspotBand.AUTO) {
+    fun requestHotspot(retry: Int = 0) {
         val token = synchronized(lock) {
             if (hosting || starting || reservation != null) return
             starting = true
@@ -86,6 +65,7 @@ internal class EShareHostRuntime(
         val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         var callbackReservation: WifiManager.LocalOnlyHotspotReservation? = null
         val handler = Handler(Looper.getMainLooper())
+        val requestedBand = chooseBestHotspotBand(wifiManager)
         var automaticFallbackAttempted = false
         var customConfigurationSubmitted = false
         val callback = object : WifiManager.LocalOnlyHotspotCallback() {
@@ -160,7 +140,6 @@ internal class EShareHostRuntime(
                 if (requestedBand != HotspotBand.AUTO && customConfigurationSubmitted && !automaticFallbackAttempted) {
                     automaticFallbackAttempted = true
                     Log.w("eShare-WiFi", "Requested hotspot band $requestedBand rejected (reason=$reason); falling back to automatic")
-                    notifyObserver { it.onHotspotFallbackToAutomatic() }
                     try {
                         wifiManager.startLocalOnlyHotspot(this, handler)
                         return
@@ -186,7 +165,7 @@ internal class EShareHostRuntime(
             customConfigurationSubmitted = requestedBand != HotspotBand.AUTO &&
                 Build.VERSION.SDK_INT >= 36 &&
                 runCatching { startConfiguredHotspot(wifiManager, callback, requestedBand) }
-                    .onFailure { Log.w("eShare-WiFi", "Custom hotspot configuration unavailable; using automatic", it) }
+                    .onFailure { Log.w("eShare-WiFi", "Optimized hotspot setup unavailable; using Android automatic mode", it) }
                     .getOrDefault(false)
             if (!customConfigurationSubmitted) {
                 wifiManager.startLocalOnlyHotspot(callback, handler)
@@ -200,6 +179,22 @@ internal class EShareHostRuntime(
             (appContext as? EShareApplication)?.clearForegroundTask("host")
             notifyObserver { it.onHostFailed("Gagal mulai terima: ${error.message}") }
         }
+    }
+
+    /**
+     * Pick the fastest generally compatible band without exposing Wi-Fi settings
+     * to users. Android/vendor validation remains authoritative; failed custom
+     * setup silently falls back to the platform-managed Local-Only Hotspot.
+     */
+    private fun chooseBestHotspotBand(wifiManager: WifiManager): HotspotBand {
+        if (Build.VERSION.SDK_INT < 36) return HotspotBand.AUTO
+        return runCatching {
+            if (wifiManager.is5GHzBandSupported()) return HotspotBand.GHZ_5
+            if (Build.VERSION.SDK_INT >= 31 && wifiManager.is24GHzBandSupported()) return HotspotBand.GHZ_2_4
+            HotspotBand.AUTO
+        }.onFailure {
+            Log.w("eShare-WiFi", "Unable to inspect hotspot band capability; using Android automatic mode", it)
+        }.getOrDefault(HotspotBand.AUTO)
     }
 
     /**
