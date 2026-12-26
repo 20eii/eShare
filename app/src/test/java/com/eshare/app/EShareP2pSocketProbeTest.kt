@@ -59,4 +59,22 @@ class EShareP2pSocketProbeTest {
             )
         )
     }
+
+    @Test
+    fun sameSubnetHandlesSingleBitPrefix() {
+        assertTrue(
+            EShareP2pSocketProbe.sameSubnet(
+                ipv4("128.10.20.1"),
+                ipv4("200.1.2.3"),
+                1
+            )
+        )
+        assertFalse(
+            EShareP2pSocketProbe.sameSubnet(
+                ipv4("128.10.20.1"),
+                ipv4("127.1.2.3"),
+                1
+            )
+        )
+    }
 }
