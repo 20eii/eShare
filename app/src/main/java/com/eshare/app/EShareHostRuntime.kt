@@ -327,7 +327,7 @@ internal class EShareHostRuntime(
                 repeat(12) { attempt ->
                     if (localAddress != null) return@repeat
                     try {
-                        localAddress = EShareP2pSocketProbe.findLocalAddress(groupOwnerAddress)
+                        localAddress = EShareP2pSocketProbe.findGroupOwnerLocalAddress(groupOwnerAddress)
                     } catch (error: Exception) {
                         lastError = error
                         if (attempt < 11) Thread.sleep(450)
