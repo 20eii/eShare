@@ -3262,12 +3262,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     contentDescription = "Frekuensi hotspot $bandLabel"
                 }
                 bandPill.addView(ImageView(this).apply {
-                    setImageResource(R.drawable.eshare_ic_wifi_off)
-                    setColorFilter(Color.parseColor("#8DE8C5"))
+                    val signalAnimation = android.graphics.drawable.AnimationDrawable().apply {
+                        isOneShot = false
+                        addFrame(ContextCompat.getDrawable(this@MainActivity, R.drawable.eshare_ic_wifi_signal_low)!!, 180)
+                        addFrame(ContextCompat.getDrawable(this@MainActivity, R.drawable.eshare_ic_wifi_signal_mid)!!, 180)
+                        addFrame(ContextCompat.getDrawable(this@MainActivity, R.drawable.eshare_ic_wifi)!!, 180)
+                        addFrame(ContextCompat.getDrawable(this@MainActivity, R.drawable.eshare_ic_wifi_signal_mid)!!, 180)
+                    }
+                    imageTintList = ColorStateList.valueOf(Color.parseColor("#8DE8C5"))
+                    setImageDrawable(signalAnimation)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     layoutParams = LinearLayout.LayoutParams(eshareDp(13), eshareDp(13)).apply {
                         marginEnd = eshareDp(5)
                     }
+                    signalAnimation.start()
                 })
                 bandPill.addView(eshareUiLabel(bandLabel, 9f, Color.parseColor("#8DE8C5"), true))
                 titleAndBand.addView(bandPill)
