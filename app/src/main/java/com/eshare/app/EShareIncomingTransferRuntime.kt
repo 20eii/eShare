@@ -186,7 +186,8 @@ internal class EShareIncomingTransferRuntime(
                         "Menerima " + safeName + " • " + percent + "% • " + speedText + " • " + etaText
                     )
                     notifyObserver { it.onIncomingProgress(item, percent, speed, received, total) }
-                }
+                },
+                diagnosticTag = "batchFile=$dedupeKey"
             )
             item.uri = savedFile.first
             item.name = savedFile.second
