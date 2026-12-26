@@ -56,6 +56,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
     private var client: Socket? = null
     private var invite: Invite? = null
     private var stopping = false
+    private var clientProbeStarted = false
 
     private lateinit var status: TextView
     private lateinit var details: TextView
@@ -228,6 +229,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
                 if (invite != null) showStatus("Menunggu perangkat bergabung…", "Android belum mengonfirmasi groupFormed.")
                 return@requestConnectionInfo
             }
+            main.removeCallbacks(joinTimeout)
             if (info.isGroupOwner) {
                 manager.requestGroupInfo(activeChannel) { group ->
                     if (group != null) startGoSocket(group)
@@ -236,7 +238,8 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
             } else {
                 val currentInvite = invite ?: return@requestConnectionInfo
                 val goAddress = info.groupOwnerAddress ?: return@requestConnectionInfo
-                main.removeCallbacks(joinTimeout)
+                if (clientProbeStarted) return@requestConnectionInfo
+                clientProbeStarted = true
                 showStatus("Wi-Fi Direct tersambung", "groupFormed=true. Menguji TCP ke " +
                     goAddress.hostAddress + ":" + currentInvite.port + " dengan bind IP lokal P2P.")
                 Thread({ runClientProbe(goAddress, currentInvite.port) }, "eShare-P2P-Client-Probe").start()
@@ -351,6 +354,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
 
     private fun joinGroup(value: Invite) {
         closeSockets()
+        clientProbeStarted = false
         val config = try {
             WifiP2pConfig.Builder().setNetworkName(value.ssid).setPassphrase(value.passphrase).build()
         } catch (error: Exception) {
@@ -434,6 +438,12 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
         main.removeCallbacks(joinTimeout)
         closeSockets()
         if (receiverRegistered) runCatching { unregisterReceiver(receiver) }
+        if (hasPermissions()) channel?.let { activeChannel ->
+            runCatching { manager.removeGroup(activeChannel, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = Unit
+                override fun onFailure(reason: Int) = Unit
+            }) }
+        }
         super.onDestroy()
     }
 }
