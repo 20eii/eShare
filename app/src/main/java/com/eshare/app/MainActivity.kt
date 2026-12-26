@@ -1879,6 +1879,7 @@ class MainActivity : ComponentActivity() {
         menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
         menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", R.drawable.eshare_ic_smartphone) { showAboutPage() }
         menuRow("Panduan Izin", "Atur izin yang dibutuhkan eShare", R.drawable.eshare_ic_lock) { showPermissionGuide() }
+        if (BuildConfig.DEBUG) {
         val diagnostics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
@@ -1887,7 +1888,8 @@ class MainActivity : ComponentActivity() {
         diagnostics.addView(eshareLabel("Log Diagnostik", 13f, Color.WHITE, true))
         diagnostics.addView(eshareLabel("Catat proses koneksi dan transfer untuk membantu mencari kendala. Isi file, password Wi-Fi, dan QR tidak direkam.", 11f, Color.parseColor("#93A89E")))
         diagnostics.addView(eshareActionButton("KIRIM LOG DIAGNOSTIK", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) { shareDiagnosticLog() })
-        content.addView(diagnostics)
+        content.addView(diagnostics)        }
+
         scroll.addView(content); root.addView(scroll)
         addSimpleBottomNav(root, "me")
         replaceScreen(root)
