@@ -46,6 +46,8 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
         private const val JOIN_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val PROBE_LINE = "ESHARE_P2P_SOCKET_PROBE_V1"
+        private const val CREATE_BUSY_RETRIES = 3
+        private const val CREATE_BUSY_RETRY_DELAY_MS = 1_200L
     }
 
     private lateinit var manager: WifiP2pManager
@@ -58,6 +60,7 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
     private var stopping = false
     private var clientProbeStarted = false
     private var goProbeStarted = false
+    private var createRequestGeneration = 0
 
     private lateinit var status: TextView
     private lateinit var details: TextView
@@ -196,6 +199,9 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
 
     private fun createGroup() {
         if (!hasPermissions()) return ensurePermissions()
+        if (!::manager.isInitialized || channel == null) {
+            return showStatus("Wi-Fi Direct belum siap", "Tunggu inisialisasi selesai lalu coba lagi.")
+        }
         closeSockets()
         val ssid = "DIRECT-eShare-" + (1000..9999).random()
         val passphrase = randomPassword()
@@ -206,14 +212,36 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
         }
         invite = Invite(ssid, passphrase, PORT)
         goProbeStarted = false
+        createRequestGeneration++
+        val requestId = createRequestGeneration
+        hostButton.isEnabled = false
         showStatus("Membuat area Wi-Fi Direct…",
-            "Menunggu Android membentuk Group Owner. Callback createGroup bukan tanda group sudah siap.")
-        manager.createGroup(channel!!, config, object : WifiP2pManager.ActionListener {
+            "Menunggu Android membentuk Group Owner. Jika layanan sedang sibuk, eShare akan mencoba ulang otomatis.")
+        requestCreateGroup(config, requestId, 0)
+    }
+
+    private fun requestCreateGroup(config: WifiP2pConfig, requestId: Int, retry: Int) {
+        if (requestId != createRequestGeneration || stopping) return
+        val activeChannel = channel ?: return
+        manager.createGroup(activeChannel, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
+                if (requestId != createRequestGeneration) return
                 showStatus("Permintaan diterima", "Menunggu broadcast group terbentuk dan detail group tersedia…")
             }
             override fun onFailure(reason: Int) {
-                showStatus("Gagal membuat area", "WifiP2pManager error=" + reason)
+                if (requestId != createRequestGeneration) return
+                if (reason == WifiP2pManager.BUSY && retry < CREATE_BUSY_RETRIES) {
+                    val nextAttempt = retry + 1
+                    showStatus("Layanan Wi-Fi Direct sibuk",
+                        "Android masih menyelesaikan operasi sebelumnya. Mencoba ulang ($nextAttempt/$CREATE_BUSY_RETRIES)…")
+                    main.postDelayed({
+                        requestCreateGroup(config, requestId, nextAttempt)
+                    }, CREATE_BUSY_RETRY_DELAY_MS)
+                } else {
+                    hostButton.isEnabled = true
+                    showStatus("Gagal membuat area", "WifiP2pManager error=$reason" +
+                        if (reason == WifiP2pManager.BUSY) "\\nLayanan tetap sibuk setelah $CREATE_BUSY_RETRIES percobaan ulang. Hentikan koneksi P2P lain lalu coba lagi." else "")
+                }
             }
         })
     }
@@ -423,6 +451,8 @@ class P2pDiagnosticActivity : ComponentActivity(), WifiP2pManager.ChannelListene
 
     private fun stopGroup() {
         stopping = true
+        createRequestGeneration++
+        hostButton.isEnabled = true
         main.removeCallbacks(joinTimeout)
         closeSockets()
         qr.visibility = View.GONE
