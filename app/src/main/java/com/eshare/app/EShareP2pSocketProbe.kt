@@ -80,6 +80,51 @@ internal object EShareP2pSocketProbe {
             )
     }
 
+    /**
+     * Finds the Group Owner's own P2P IPv4 address for binding the server.
+     * Unlike a client, the GO address IS the local interface address, so it
+     * must not be passed through findLocalAddress(), which intentionally
+     * excludes the remote GO address.
+     */
+    @Throws(IOException::class)
+    fun findGroupOwnerLocalAddress(groupOwnerAddress: InetAddress): LocalAddress {
+        if (groupOwnerAddress !is Inet4Address || groupOwnerAddress.isAnyLocalAddress ||
+            groupOwnerAddress.isLoopbackAddress || groupOwnerAddress.isLinkLocalAddress
+        ) {
+            throw IOException("Alamat IPv4 Group Owner tidak valid: $groupOwnerAddress")
+        }
+
+        val interfaces = try {
+            Collections.list(NetworkInterface.getNetworkInterfaces())
+        } catch (error: Exception) {
+            throw IOException("Tidak bisa membaca interface jaringan.", error)
+        }
+
+        val matches = interfaces
+            .filter { iface ->
+                try { iface.isUp && !iface.isLoopback } catch (_: Exception) { false }
+            }
+            .flatMap { iface ->
+                iface.interfaceAddresses.mapNotNull { item ->
+                    val local = item.address as? Inet4Address ?: return@mapNotNull null
+                    if (local != groupOwnerAddress || item.networkPrefixLength.toInt() !in 1..32) {
+                        return@mapNotNull null
+                    }
+                    LocalAddress(local, iface.name, item.networkPrefixLength)
+                }
+            }
+
+        return matches
+            .sortedByDescending { candidate ->
+                candidate.interfaceName.startsWith("p2p", ignoreCase = true) ||
+                    candidate.interfaceName.contains("-p2p", ignoreCase = true)
+            }
+            .firstOrNull()
+            ?: throw IOException(
+                "Alamat Group Owner $groupOwnerAddress belum terpasang pada interface lokal."
+            )
+    }
+
     @Throws(IOException::class)
     fun openClientSocket(
         groupOwnerAddress: InetAddress,
