@@ -9441,6 +9441,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
             }
 
+            override fun onHotspotFallbackToAutomatic() {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val message = "Frekuensi pilihan tidak tersedia di perangkat ini. eShare beralih ke Otomatis."
+                        setStatus(message)
+                        receiveWaitText?.text = message
+                    }
+                }
+            }
+
             override fun onHotspotReady(ssid: String, password: String, securityType: Int) {
                 startingReceive = false
                 localDeviceLabel = localDeviceIdentity()
