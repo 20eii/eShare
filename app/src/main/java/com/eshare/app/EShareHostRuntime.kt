@@ -191,8 +191,9 @@ internal class EShareHostRuntime(
     }
 
     /**
-     * Apply the saved user preference when Android 16 and the hardware expose
-     * custom Local-Only Hotspot configuration. Older systems remain automatic.
+     * Read the single saved band preference. Android versions before 16 keep
+     * the platform's default hotspot behavior because custom band selection
+     * is not available through the Local-Only Hotspot API there.
      */
     private fun selectedHotspotBand(wifiManager: WifiManager): HotspotBand {
         if (Build.VERSION.SDK_INT < 36) return HotspotBand.AUTO
@@ -203,8 +204,8 @@ internal class EShareHostRuntime(
 
     /**
      * Android 16 exposes custom Local-Only Hotspot configuration. Reflection keeps
-     * the app compatible with older compile/runtime levels; unsupported OEM builds
-     * simply return false and use the standard automatic hotspot path.
+     * the app compatible with older compile/runtime levels. If the selected band
+     * cannot be configured, hotspot startup fails instead of silently changing it.
      */
     private fun startConfiguredHotspot(
         wifiManager: WifiManager,
