@@ -1836,14 +1836,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showHotspotBandDialog() {
-        if (Build.VERSION.SDK_INT < 36) {
-            AlertDialog.Builder(this)
-                .setTitle("Pengaturan Band Wi-Fi")
-                .setMessage("Pengaturan band hotspot eShare membutuhkan Android 16 atau lebih baru.")
-                .setPositiveButton("Mengerti", null)
-                .show()
-            return
-        }
+        // Band dipilih di menu Saya dan dipakai oleh runtime Wi-Fi Direct.
+        // Jangan kunci pilihan ini berdasarkan API 36: setGroupOperatingBand
+        // tersedia pada Android versi lebih lama yang didukung eShare juga.
         val prefs = getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE)
         val current = prefs.getString("band", "5") ?: "5"
         val labels = arrayOf("5 GHz", "2.4 GHz")
