@@ -435,6 +435,7 @@ class MainActivity : ComponentActivity() {
     private var localDeviceLabel: String = ""
     private var scannedSecurityType: Int = -1
     private var currentInvitePayload: String = ""
+    private var scannedP2pInvite: EShareP2pInvitePayload.Invite? = null
     private var inviteCardExpanded: Boolean = false
 
     private fun localDeviceDisplayName(): String {
@@ -452,7 +453,8 @@ class MainActivity : ComponentActivity() {
         return "$hardwareName · ${installId.take(4).uppercase(Locale.US)}".take(80)
     }
 
-    private fun isSharingAreaHost(): Boolean = receiving && serverSocket?.isClosed == false && hotspotReservation != null
+    private fun isSharingAreaHost(): Boolean = receiving && serverSocket?.isClosed == false &&
+        (hotspotReservation != null || appRuntime.p2pController.activeLink?.isGroupOwner == true)
 
     private fun isSharingAreaActive(): Boolean = isSharingAreaHost() || sharingSession?.isConnected() == true
 
@@ -9234,7 +9236,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     // Lepaskan request Wi-Fi dari mode pengirim terlebih dahulu. Android/OEM
     // memerlukan jeda singkat sebelum radio dapat berpindah dari STA ke SoftAP.
     private fun prepareReceiveStart() {
-        if (startingReceive || hotspotReservation != null || receiving) return
+        if (startingReceive || hotspotReservation != null || receiving || appRuntime.p2pController.activeLink != null) return
         startingReceive = true
         currentInvitePayload = ""
         releaseSenderResources()
@@ -9254,11 +9256,64 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setStatus("Buka eShare di layar depan, lalu tekan Buat Area lagi agar Android mengizinkan hotspot lokal.")
             return
         }
-        val preparationMessage = if (retry == 0) "Menyalakan hotspot lokal..." else
-            "Menyiapkan ulang hotspot lokal (${retry + 1}/3)..."
+        val preparationMessage = if (retry == 0) "Membuat Sharing Area Wi-Fi Direct..." else
+            "Menyiapkan ulang Sharing Area Wi-Fi Direct (${retry + 1}/3)..."
         setStatus(preparationMessage)
         receiveWaitText?.text = preparationMessage
-        hostRuntime.requestHotspot(retry)
+        appRuntime.p2pController.createGroup(object : EShareP2pController.Listener {
+            override fun onState(message: String) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        setStatus(message)
+                        receiveWaitText?.text = message
+                    }
+                }
+            }
+
+            override fun onConnected(link: EShareP2pController.Link) {
+                if (!link.isGroupOwner) {
+                    appRuntime.p2pController.stop()
+                    onFailed("UNEXPECTED_P2P_ROLE", "Perangkat ini tidak menjadi Group Owner. Coba buat Sharing Area lagi.")
+                    return
+                }
+                localDeviceLabel = localDeviceIdentity()
+                val payload = runCatching {
+                    EShareP2pInvitePayload.build(link.ssid, link.passphrase, PORT)
+                }.getOrElse {
+                    appRuntime.p2pController.stop()
+                    onFailed("P2P_INVITE_INVALID", it.message ?: "QR undangan Wi-Fi Direct tidak valid.")
+                    return
+                }
+                hostRuntime.publishInvite(
+                    EShareHostRuntime.HostInvite(link.ssid, link.passphrase, 1, payload)
+                )
+                setStatus("Wi-Fi Direct aktif (\${link.bandLabel}). Menyiapkan server Sharing Area...")
+                if (!hostRuntime.startP2p(
+                        link.groupOwnerAddress,
+                        createSessionListener(),
+                        localDeviceLabel,
+                        PORT,
+                        link.frequencyMhz
+                    )
+                ) {
+                    appRuntime.p2pController.stop()
+                    onFailed("P2P_SERVER_BUSY", "Server Sharing Area sedang digunakan. Hentikan sesi lama lalu coba lagi.")
+                }
+            }
+
+            override fun onFailed(code: String, message: String) {
+                startingReceive = false
+                appRuntime.p2pController.stop()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        stopReceiveQrAnimation()
+                        showDashboard()
+                        setStatus(message)
+                    }
+                }
+                EShareDiagnosticLog.record("p2p-host", "\${code}: \${message}")
+            }
+        })
         requestNotificationPermissionIfNeeded()
     }
 
@@ -9971,6 +10026,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val hostName = localDeviceLabel.ifBlank { "Host" }
         broadcastSharingEvent("HOST_EXIT", hostName)
         hostRuntime.stop()
+        appRuntime.p2pController.stop()
         sharingSession = null
         sharingSessionStartedAt = 0L
         inviteCardExpanded = false
@@ -9997,8 +10053,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             scanner.startScan()
                 .addOnSuccessListener { barcode ->
                     val raw = barcode.rawValue ?: ""
+                    val p2pInvite = EShareP2pInvitePayload.parse(raw)
                     val invite = EShareInvitePayload.parse(raw)
-                    if (invite != null) {
+                    if (p2pInvite != null) {
+                        scannedP2pInvite = p2pInvite
+                        scannedSsid = p2pInvite.ssid
+                        scannedPassword = p2pInvite.passphrase
+                        scannedIp = ""
+                        scannedSecurityType = -1
+                        scannerPageOpen = false
+                        setStatus("QR Wi-Fi Direct terbaca. Menghubungkan ke Sharing Area...")
+                        connectToSharingArea()
+                    } else if (invite != null) {
+                        scannedP2pInvite = null
                         scannedSsid = invite.ssid
                         scannedPassword = invite.password
                         scannedIp = invite.host
@@ -10066,7 +10133,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val ssid = scannedSsid
         val pass = scannedPassword
         val ip = scannedIp
-        if (ssid.isEmpty() || ip.isEmpty() || (pass.isEmpty() && scannedSecurityType != 0)) {
+        val p2pInvite = scannedP2pInvite
+        if (p2pInvite == null && (ssid.isEmpty() || ip.isEmpty() || (pass.isEmpty() && scannedSecurityType != 0))) {
             setStatus("Scan QR perangkat di Sharing Area terlebih dahulu.")
             return
         }
@@ -10440,7 +10508,79 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             sendPermissionLauncher.launch(arrayOf(permission))
             return
         }
+        if (p2pInvite != null) {
+            joinP2pArea(p2pInvite)
+            return
+        }
         joinNetworkOnly(ssid, pass, ip)
+    }
+
+    private fun joinP2pArea(invite: EShareP2pInvitePayload.Invite) {
+        unregisterNetworkCallback()
+        val attemptGeneration = ++joinAttemptGeneration
+        connectionAttemptActive = true
+        sending = true
+        sendStarted = false
+        setStatus("Menghubungkan ke Sharing Area Wi-Fi Direct...")
+        appRuntime.p2pController.join(invite, object : EShareP2pController.Listener {
+            override fun onState(message: String) {
+                if (attemptGeneration == joinAttemptGeneration) setStatus(message)
+            }
+
+            override fun onConnected(link: EShareP2pController.Link) {
+                if (attemptGeneration != joinAttemptGeneration) return
+                if (link.isGroupOwner) {
+                    onFailed("P2P_WRONG_ROLE", "Perangkat ini terhubung sebagai Group Owner, bukan pengirim.")
+                    return
+                }
+                setStatus("Wi-Fi Direct terhubung (\${link.bandLabel}). Membuka jalur transfer...")
+                Thread {
+                    try {
+                        localDeviceLabel = localDeviceIdentity()
+                        val session = SharingSession.joinP2p(
+                            link.groupOwnerAddress,
+                            invite.port,
+                            createSessionListener(attemptGeneration),
+                            localDeviceLabel
+                        )
+                        if (attemptGeneration != joinAttemptGeneration || isFinishing || isDestroyed) {
+                            session.disconnect()
+                            return@Thread
+                        }
+                        sharingSession = session
+                        scannedIp = link.groupOwnerAddress.hostAddress ?: ""
+                        runOnUiThread {
+                            showSharingAreaPage()
+                            setStatus("Berhasil bergabung ke Sharing Area. Kedua HP bisa saling kirim dan menerima.")
+                            requestNotificationPermissionIfNeeded()
+                        }
+                        connectionAttemptActive = false
+                        sending = false
+                        if (autoSendAfterInitialJoin && selectedUris.isNotEmpty()) {
+                            autoSendAfterInitialJoin = false
+                            chooseTransferRecipient()
+                        }
+                    } catch (error: Exception) {
+                        if (attemptGeneration == joinAttemptGeneration) {
+                            connectionAttemptActive = false
+                            sending = false
+                            appRuntime.p2pController.stop()
+                            runOnUiThread {
+                                setStatus("Gagal membuka koneksi Wi-Fi Direct: \${error.message}")
+                            }
+                        }
+                    }
+                }.start()
+            }
+
+            override fun onFailed(code: String, message: String) {
+                if (attemptGeneration != joinAttemptGeneration) return
+                connectionAttemptActive = false
+                sending = false
+                runOnUiThread { setStatus(message) }
+                EShareDiagnosticLog.record("p2p-join", "\${code}: \${message}")
+            }
+        })
     }
 
     private fun joinNetworkOnly(ssid: String, pass: String, ip: String) {
