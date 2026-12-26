@@ -111,8 +111,10 @@ internal class EShareHostRuntime(
                     ssid = config?.SSID?.trim('"')
                     password = config?.preSharedKey?.trim('"')
                     securityType = -1
-                    @Suppress("DEPRECATION")
-                    activeBandLabel = when (config?.apBand) {
+                    val legacyBand = runCatching {
+                        config?.javaClass?.getField("apBand")?.getInt(config)
+                    }.getOrNull()
+                    activeBandLabel = when (legacyBand) {
                         0 -> "2.4 GHz"
                         1 -> "5 GHz"
                         else -> "—"
