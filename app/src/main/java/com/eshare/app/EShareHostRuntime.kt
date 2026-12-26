@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.SparseIntArray
 import android.util.Log
 import java.lang.ref.WeakReference
+import java.net.InetAddress
 import java.net.ServerSocket
 
 /** Process-owned owner for the hotspot lease, TCP listener and host peer sessions. */
@@ -289,6 +290,89 @@ internal class EShareHostRuntime(
                 }
             }
         }, "eShare-Host-Runtime").apply { isDaemon = true; start() }
+        return true
+    }
+
+    /**
+     * Starts the existing SharingSession accept loop on the Wi-Fi Direct
+     * Group Owner interface. The P2P group is owned by the P2P controller;
+     * this runtime owns only the TCP listener and peer sessions.
+     */
+    fun startP2p(
+        groupOwnerAddress: InetAddress,
+        listener: SharingSession.Listener,
+        deviceName: String,
+        port: Int
+    ): Boolean {
+        val token: Long
+        synchronized(lock) {
+            if (hosting || starting) return false
+            starting = true
+            token = ++generation
+        }
+        Thread({
+            var created: ServerSocket? = null
+            try {
+                var localAddress: EShareP2pSocketProbe.LocalAddress? = null
+                var lastError: Exception? = null
+                repeat(12) { attempt ->
+                    if (localAddress != null) return@repeat
+                    try {
+                        localAddress = EShareP2pSocketProbe.findLocalAddress(groupOwnerAddress)
+                    } catch (error: Exception) {
+                        lastError = error
+                        if (attempt < 11) Thread.sleep(450)
+                    }
+                }
+                val selected = localAddress ?: throw IOException(
+                    "IP interface Wi-Fi Direct belum tersedia untuk Group Owner $groupOwnerAddress.",
+                    lastError
+                )
+                val listeningServer = EShareP2pSocketProbe.openServerSocket(selected.address, port)
+                created = listeningServer
+                val accepted = synchronized(lock) {
+                    if (generation != token || !starting) false
+                    else {
+                        server = listeningServer
+                        starting = false
+                        hosting = true
+                        true
+                    }
+                }
+                if (!accepted) {
+                    runCatching { listeningServer.close() }
+                    return@Thread
+                }
+                Log.i(
+                    "eShare-Host",
+                    "P2P Sharing Area listening iface=${selected.interfaceName}/${selected.address}/${selected.prefixLength}"
+                )
+                EShareDiagnosticLog.record(
+                    "host-p2p",
+                    "P2P Sharing Area server started on ${selected.interfaceName}/${selected.address}"
+                )
+                notifyObserver { it.onHostStarted() }
+                SharingSession.host(listeningServer, listener, deviceName)
+            } catch (error: Exception) {
+                val shouldNotify = synchronized(lock) {
+                    if (generation != token) false else {
+                        server = null
+                        starting = false
+                        hosting = false
+                        true
+                    }
+                }
+                runCatching { created?.close() }
+                Log.e("eShare-Host", "Failed to start P2P Sharing Area server", error)
+                EShareDiagnosticLog.record("host-p2p", "P2P host server failed", error)
+                if (shouldNotify) {
+                    (appContext as? EShareApplication)?.clearForegroundTask("host")
+                    notifyObserver {
+                        it.onHostFailed("Gagal menjalankan server Wi-Fi Direct: ${error.message}")
+                    }
+                }
+            }
+        }, "eShare-P2P-Host-Runtime").apply { isDaemon = true; start() }
         return true
     }
 
