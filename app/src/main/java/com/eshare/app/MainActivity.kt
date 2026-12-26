@@ -3222,7 +3222,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 setPadding(eshareDp(2), eshareDp(3), eshareDp(2), eshareDp(12))
             }
             var inviteQrCard: View? = null
-            var inviteToggleButton: TextView? = null
+            var inviteToggleButton: View? = null
             val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val titleAndBand = LinearLayout(this).apply {
