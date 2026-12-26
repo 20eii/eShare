@@ -32,7 +32,8 @@ internal class EShareIncomingFileWriter(
         size: Long,
         mime: String,
         onProgress: ((Int, Double) -> Unit)? = null,
-        onTransferStatus: ((Int, Long, Long, Double) -> Unit)? = null
+        onTransferStatus: ((Int, Long, Long, Double) -> Unit)? = null,
+        diagnosticTag: String = ""
     ): Pair<Uri, String> {
         EShareIncomingFilePolicy.requireValidSize(size)
         val safeName = EShareIncomingFilePolicy.safeDisplayName(name)
@@ -158,7 +159,7 @@ internal class EShareIncomingFileWriter(
                     } else 0L
                     EShareDiagnosticLog.record(
                         "receive-rate",
-                        "bytes=$received deltaBytes=$sampleBytes intervalMs=$diagnosticIntervalMs rateBytesPerSec=$rateBytesPerSecond"
+                        "${diagnosticTag} bytes=$received deltaBytes=$sampleBytes intervalMs=$diagnosticIntervalMs rateBytesPerSec=$rateBytesPerSecond"
                     )
                     lastDiagnosticSampleAt = now
                     lastDiagnosticSampleBytes = received
@@ -226,7 +227,7 @@ internal class EShareIncomingFileWriter(
                     val totalNanos = System.nanoTime() - transferStartedAt
                     EShareDiagnosticLog.record(
                         "receive-stage",
-                        "bytes=$received socketReadMs=${socketReadNanos / 1_000_000L} bufferedWriteMs=${bufferedWriteNanos / 1_000_000L} flushMs=${flushNanos / 1_000_000L} closeMs=${closeNanos / 1_000_000L} finalizeMs=${finalizeNanos / 1_000_000L} streamAndSaveMs=${totalNanos / 1_000_000L}"
+                        "${diagnosticTag} bytes=$received socketReadMs=${socketReadNanos / 1_000_000L} bufferedWriteMs=${bufferedWriteNanos / 1_000_000L} flushMs=${flushNanos / 1_000_000L} closeMs=${closeNanos / 1_000_000L} finalizeMs=${finalizeNanos / 1_000_000L} streamAndSaveMs=${totalNanos / 1_000_000L}"
                     )
                     return savedUri to chosenName
                 } catch (e: Exception) {
