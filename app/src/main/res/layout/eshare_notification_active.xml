@@ -10,14 +10,6 @@
     android:paddingBottom="8dp">
 
     <ImageView
-        android:id="@+id/notification_orbit_icon"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
-        android:layout_marginEnd="7dp"
-        android:contentDescription="Ikon eShare"
-        android:src="@drawable/eshare_ic_notification_orbit" />
-
-    <ImageView
         android:id="@+id/notification_activity_dot"
         android:layout_width="8dp"
         android:layout_height="8dp"
