@@ -1834,41 +1834,28 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showHotspotBandDialog() {
-        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         if (Build.VERSION.SDK_INT < 36) {
             AlertDialog.Builder(this)
-                .setTitle("Band Wi-Fi")
-                .setMessage("Pemilihan band hotspot khusus tersedia mulai Android 16. Pada versi Android ini, sistem akan memilih band secara otomatis.")
+                .setTitle("Pengaturan Band Wi-Fi")
+                .setMessage("Pengaturan band hotspot eShare membutuhkan Android 16 atau lebih baru.")
                 .setPositiveButton("Mengerti", null)
-                .show()
-            return
-        }
-        val supports24 = runCatching { wifiManager.is24GHzBandSupported() }.getOrDefault(false)
-        val supports5 = runCatching { wifiManager.is5GHzBandSupported() }.getOrDefault(false)
-        val values = mutableListOf<String>()
-        val labels = mutableListOf<String>()
-        if (supports5) { values += "5"; labels += "5 GHz" }
-        if (supports24) { values += "2.4"; labels += "2.4 GHz" }
-        if (values.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("Band Wi-Fi tidak tersedia")
-                .setMessage("Perangkat atau sistem Android tidak menyediakan kontrol band hotspot untuk eShare. Android akan memilih band secara otomatis.")
-                .setPositiveButton("Tutup", null)
                 .show()
             return
         }
         val prefs = getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE)
         val current = prefs.getString("band", "5") ?: "5"
+        val labels = arrayOf("5 GHz", "2.4 GHz")
+        val values = arrayOf("5", "2.4")
         val selectedIndex = values.indexOf(current).takeIf { it >= 0 } ?: 0
         AlertDialog.Builder(this)
-            .setTitle("Pilih Band Hotspot")
-            .setSingleChoiceItems(labels.toTypedArray(), selectedIndex) { dialog, which ->
+            .setTitle("Pengaturan Band Hotspot")
+            .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
                 prefs.edit().putString("band", values[which]).apply()
                 dialog.dismiss()
                 showProfileTab()
             }
             .setNegativeButton("Batal", null)
-            .setMessage("Pilihan diterapkan saat kamu membuat Sharing Area berikutnya. Ketersediaan mengikuti kemampuan perangkat.")
+            .setMessage("Band ini digunakan setiap kali kamu membuat Sharing Area.")
             .show()
     }
 
@@ -1923,26 +1910,7 @@ class MainActivity : ComponentActivity() {
             content.addView(row)
         }
         val selectedHotspotBand = getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE).getString("band", "5") ?: "5"
-        val hotspotWifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val selectedBandLabel = if (Build.VERSION.SDK_INT < 36) {
-            "Otomatis oleh Android"
-        } else {
-            val selectedSupported = runCatching {
-                if (selectedHotspotBand == "2.4") hotspotWifiManager.is24GHzBandSupported()
-                else hotspotWifiManager.is5GHzBandSupported()
-            }.getOrDefault(false)
-            if (selectedSupported) {
-                if (selectedHotspotBand == "2.4") "2.4 GHz" else "5 GHz"
-            } else {
-                val otherSupported = runCatching {
-                    if (selectedHotspotBand == "2.4") hotspotWifiManager.is5GHzBandSupported()
-                    else hotspotWifiManager.is24GHzBandSupported()
-                }.getOrDefault(false)
-                if (otherSupported) {
-                    if (selectedHotspotBand == "2.4") "5 GHz" else "2.4 GHz"
-                } else "Otomatis oleh Android"
-            }
-        }
+        val selectedBandLabel = if (selectedHotspotBand == "2.4") "2.4 GHz" else "5 GHz"
         menuRow("Band Wi-Fi", "Hotspot Sharing Area • $selectedBandLabel", R.drawable.eshare_ic_wifi) { showHotspotBandDialog() }
         menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_book_open) { showOnboarding() }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
