@@ -209,9 +209,14 @@ internal class EShareHostRuntime(
         val selected = appContext.getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE)
             .getString("band", "5") ?: "5"
         return runCatching {
-            when (selected) {
-                "2.4" -> if (wifiManager.is24GHzBandSupported()) HotspotBand.GHZ_2_4 else HotspotBand.AUTO
-                else -> if (wifiManager.is5GHzBandSupported()) HotspotBand.GHZ_5 else HotspotBand.AUTO
+            val supports24 = wifiManager.is24GHzBandSupported()
+            val supports5 = wifiManager.is5GHzBandSupported()
+            when {
+                selected == "2.4" && supports24 -> HotspotBand.GHZ_2_4
+                selected == "5" && supports5 -> HotspotBand.GHZ_5
+                supports24 -> HotspotBand.GHZ_2_4
+                supports5 -> HotspotBand.GHZ_5
+                else -> HotspotBand.AUTO
             }
         }.onFailure {
             Log.w("eShare-WiFi", "Unable to apply selected hotspot band; using Android automatic mode", it)
