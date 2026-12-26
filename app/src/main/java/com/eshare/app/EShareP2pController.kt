@@ -51,6 +51,7 @@ internal class EShareP2pController(context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var listener: Listener? = null
     @Volatile private var ownsGroup = false
+    @Volatile private var hasJoinedGroup = false
     @Volatile private var joining = false
     @Volatile private var pendingSsid = ""
     @Volatile private var pendingPassphrase = ""
@@ -106,6 +107,7 @@ internal class EShareP2pController(context: Context) {
         } else {
             WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
         }
+        val requestGeneration = generation
         val config = runCatching {
             WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
@@ -119,10 +121,12 @@ internal class EShareP2pController(context: Context) {
         listener.onState("Membuat Sharing Area Wi-Fi Direct...")
         manager.createGroup(channel, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
+                if (requestGeneration != generation) return
                 ownsGroup = true
                 listener.onState("Permintaan area diterima. Menunggu grup Wi-Fi Direct aktif...")
             }
             override fun onFailure(reason: Int) {
+                if (requestGeneration != generation) return
                 fail("CREATE_GROUP_FAILED", "Android menolak pembuatan area (kode $reason).")
             }
         })
@@ -135,6 +139,7 @@ internal class EShareP2pController(context: Context) {
         begin(target)
         pendingSsid = invite.ssid
         pendingPassphrase = invite.passphrase
+        val requestGeneration = generation
         val config = runCatching {
             WifiP2pConfig.Builder()
                 .setNetworkName(invite.ssid)
@@ -150,10 +155,12 @@ internal class EShareP2pController(context: Context) {
         handler.postDelayed(timeout, JOIN_TIMEOUT_MS)
         manager.connect(channel, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
+                if (requestGeneration != generation) return
                 // Request accepted is not proof that the P2P group is formed.
                 listener?.onState("Permintaan diterima Android. Menunggu koneksi Wi-Fi Direct...")
             }
             override fun onFailure(reason: Int) {
+                if (requestGeneration != generation) return
                 fail("JOIN_REJECTED", "Android menolak permintaan bergabung (kode $reason).")
             }
         })
@@ -164,8 +171,9 @@ internal class EShareP2pController(context: Context) {
         generation++
         joining = false
         handler.removeCallbacks(timeout)
-        val shouldRemoveGroup = ownsGroup
+        val shouldRemoveGroup = ownsGroup || hasJoinedGroup
         ownsGroup = false
+        hasJoinedGroup = false
         listener = null
         if (shouldRemoveGroup) {
             manager.removeGroup(channel, object : WifiP2pManager.ActionListener {
@@ -200,6 +208,7 @@ internal class EShareP2pController(context: Context) {
                     fail("GROUP_CREDENTIALS_MISSING", "Informasi jaringan Wi-Fi Direct belum tersedia.")
                     return@requestGroupInfo
                 }
+                hasJoinedGroup = true
                 val link = Link(
                     isGroupOwner = info.isGroupOwner,
                     groupOwnerAddress = goAddress,
