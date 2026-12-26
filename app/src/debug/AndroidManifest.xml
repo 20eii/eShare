@@ -3,7 +3,7 @@
     <application>
         <activity
             android:name=".debug.P2pDiagnosticActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="P2P Diagnostic"
             android:theme="@style/EShareAppTheme">
             <intent-filter>
