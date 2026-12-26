@@ -219,6 +219,7 @@ internal class SharingSession private constructor(
                 }
             }, "eShare-payload-watchdog").apply { isDaemon = true }
             payloadWatchdog.start()
+            val payloadStartedAt = System.nanoTime()
             try {
                 synchronized(writerLock) {
                     check(!closed.get()) { "Sharing Area sudah terputus." }
@@ -264,9 +265,13 @@ internal class SharingSession private constructor(
                 watchdogActive.set(false)
                 payloadWatchdog.interrupt()
             }
+            val payloadElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - payloadStartedAt)
             Log.i(TAG, "Batch payload flushed id=$id files=${files.size}; waiting for receiver ACK")
-            EShareDiagnosticLog.record("send", "Payload flushed id=$id files=${files.size}; waiting for ACK")
+            EShareDiagnosticLog.record("send-stage", "payloadFlushed id=$id files=${files.size} bytes=$loggedTotalBytes payloadMs=$payloadElapsedMs")
+            val ackWaitStartedAt = System.nanoTime()
             val response = ack.get(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            val ackWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - ackWaitStartedAt)
+            EShareDiagnosticLog.record("send-stage", "ackReceived id=$id result=$response ackWaitMs=$ackWaitMs")
             Log.i(TAG, "Batch ACK completed id=$id result=$response")
             if (response != ACK_OK) throw IOException("Penerima menolak batch: $response")
         } catch (e: java.util.concurrent.TimeoutException) {
