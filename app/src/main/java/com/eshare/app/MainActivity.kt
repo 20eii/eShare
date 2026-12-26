@@ -9083,7 +9083,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val bands = mutableListOf(EShareHostRuntime.HotspotBand.AUTO)
         val labels = mutableListOf("Otomatis (direkomendasikan)")
         val wifiManager = getSystemService(Context.WIFI_SERVICE) as WifiManager
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (hostRuntime.canConfigureBandSelection()) {
             runCatching {
                 if (wifiManager.is24GHzBandSupported()) {
                     bands.add(EShareHostRuntime.HotspotBand.GHZ_2_4)
