@@ -1939,7 +1939,7 @@ class MainActivity : ComponentActivity() {
                     else hotspotWifiManager.is24GHzBandSupported()
                 }.getOrDefault(false)
                 if (otherSupported) {
-                    if (selectedHotspotBand == "2.4") "5 GHz tersedia" else "2.4 GHz tersedia"
+                    if (selectedHotspotBand == "2.4") "5 GHz" else "2.4 GHz"
                 } else "Otomatis oleh Android"
             }
         }
