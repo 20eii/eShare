@@ -27,8 +27,8 @@ android {
         applicationId = "com.eshare.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1020
-        versionName = "1.0.20"
+        versionCode = 1021
+        versionName = "1.0.21"
     }
 
     signingConfigs {
