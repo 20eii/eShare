@@ -56,7 +56,7 @@ internal object EShareP2pSocketProbe {
                     val local = item.address as? Inet4Address ?: return@mapNotNull null
                     val prefix = item.networkPrefixLength
                     if (local.isAnyLocalAddress || local.isLoopbackAddress ||
-                        local.isLinkLocalAddress || prefix !in 1..32
+                        local.isLinkLocalAddress || prefix.toInt() !in 1..32
                     ) return@mapNotNull null
 
                     if (sameSubnet(local, groupOwnerAddress, prefix)) {
