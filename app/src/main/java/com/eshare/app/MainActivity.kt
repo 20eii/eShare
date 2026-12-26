@@ -1907,6 +1907,12 @@ class MainActivity : ComponentActivity() {
         }
         diagnostics.addView(eshareLabel("Log Diagnostik", 13f, Color.WHITE, true))
         diagnostics.addView(eshareLabel("Catat proses koneksi dan transfer untuk membantu mencari kendala. Isi file, password Wi-Fi, dan QR tidak direkam.", 11f, Color.parseColor("#93A89E")))
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            diagnostics.addView(eshareLabel("Alat pengujian khusus build debug untuk mengukur throughput Wi-Fi Direct tanpa membaca atau menulis file.", 11f, Color.parseColor("#93A89E")))
+            diagnostics.addView(eshareActionButton("UJI KECEPATAN WI-FI DIRECT", Color.parseColor("#A7F3D0"), Color.parseColor("#04150D")) {
+                startActivity(Intent().setClassName(packageName, "$packageName.debug.P2pDiagnosticActivity"))
+            })
+        }
         diagnostics.addView(eshareActionButton("KIRIM LOG DIAGNOSTIK", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) { shareDiagnosticLog() })
         content.addView(diagnostics)
         scroll.addView(content); root.addView(scroll)
