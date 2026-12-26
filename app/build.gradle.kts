@@ -16,6 +16,11 @@ val hasReleaseSigning = listOf(
 
 android {
     namespace = "com.eshare.app"
+
+    buildFeatures {
+        // BuildConfig.DEBUG controls diagnostic-only UI visibility.
+        buildConfig = true
+    }
     compileSdk = 34
 
     defaultConfig {
