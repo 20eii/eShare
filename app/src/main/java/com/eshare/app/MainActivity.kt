@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ContentValues
 import android.app.AlertDialog
 import android.app.ProgressDialog
-import android.app.usage.StorageStatsManager
 import android.animation.ValueAnimator
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
@@ -30,7 +29,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
-import android.os.UserHandle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -46,6 +44,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.graphics.Canvas
@@ -70,6 +69,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -83,6 +83,7 @@ import com.google.zxing.MultiFormatWriter
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.File
 import java.util.zip.ZipFile
 import android.media.MediaPlayer
@@ -141,6 +142,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // File Manager memakai bobot semi-bold agar label lebih tegas,
+    // tanpa mengubah angka monospace atau ikon berbasis ImageView.
+    private fun applyFileManagerTypography(view: View) {
+        if (view is TextView && view.tag != "eshare_mono") {
+            val style = view.typeface?.style ?: Typeface.NORMAL
+            view.typeface = Typeface.create(plusJakartaTypeface, 600, false)
+            if (style == Typeface.ITALIC) {
+                view.typeface = Typeface.create(view.typeface, Typeface.ITALIC)
+            }
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                applyFileManagerTypography(view.getChildAt(index))
+            }
+        }
+    }
+
     private fun replaceScreen(root: View, animate: Boolean = true) {
         if (!::screenHost.isInitialized) return
         screenHost.animate().cancel()
@@ -149,6 +167,11 @@ class MainActivity : ComponentActivity() {
         root.alpha = if (animate) 0f else 1f
         root.translationY = if (animate) eshareDp(8).toFloat() else 0f
         screenHost.addView(root, 0)
+        // Setiap halaman penuh punya root inset listener masing-masing (Beranda,
+        // Saya/halaman turunan, Sharing Area, dan File Manager). Minta ulang inset
+        // setelah root benar-benar terpasang agar status bar Android selalu
+        // diperhitungkan saat berpindah halaman, bukan hanya saat Activity dibuat.
+        ViewCompat.requestApplyInsets(root)
         floatingTransferPill?.let { attachFloatingTransferPill(root, it) }
         if (floatingTransferPill != null) refreshFloatingTransferPill()
         if (animate) {
@@ -337,6 +360,8 @@ class MainActivity : ComponentActivity() {
     private var managerContextSheetVisible: Boolean = false
     // Keep one File Manager selection sheet alive at a time.
     private var activeManagerSelectionDialog: android.app.Dialog? = null
+    // Aksi kembali khusus untuk halaman preview mandiri (foto, video, dan HTML).
+    private var standalonePreviewBackAction: (() -> Unit)? = null
     private var managerDirectory: File = Environment.getExternalStorageDirectory()
     private var managerVisibleEntries: List<File> = emptyList()
     // Simpan instance halaman File Manager saat berpindah ke halaman lain.
@@ -430,8 +455,12 @@ class MainActivity : ComponentActivity() {
     private fun isSharingAreaActive(): Boolean = isSharingAreaHost() || sharingSession?.isConnected() == true
 
     private val firstLaunchPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            // Izin file khusus Android 11+ diproses setelah dialog izin runtime selesai.
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val denied = result.filterValues { !it }.keys
+            if (denied.isNotEmpty()) {
+                Log.i("eShare-Permission", "Some initial permissions were denied: $denied")
+            }
+            // Akses Semua File adalah special app access dan harus dibuka terpisah.
             continueInitialFilePermissionSetup()
         }
 
@@ -450,15 +479,11 @@ class MainActivity : ComponentActivity() {
 
     private val bluetoothEnableLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == RESULT_OK) shareInvite("Kirim undangan via Bluetooth")
+            if (result.resultCode == RESULT_OK) shareAppApkViaBluetooth()
             else setStatus("Bluetooth belum diaktifkan.")
         }
 
     private fun startBluetoothInvite() {
-        if (currentInvitePayload.isBlank()) {
-            setStatus("Buat Sharing Area terlebih dahulu untuk membuat undangan.")
-            return
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
@@ -469,6 +494,25 @@ class MainActivity : ComponentActivity() {
         runCatching {
             bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
         }.onFailure { setStatus("Tidak bisa membuka pengaturan Bluetooth: " + it.message) }
+    }
+
+    private fun shareAppApkViaBluetooth() {
+        runCatching {
+            val sourceApk = File(applicationInfo.sourceDir)
+            if (!sourceApk.isFile || !sourceApk.canRead()) throw IllegalStateException("File instalasi eShare tidak dapat dibaca.")
+            val shareDirectory = File(cacheDir, "eshare-share").apply { mkdirs() }
+            val sharedApk = File(shareDirectory, "eShare.apk")
+            sourceApk.inputStream().use { input -> FileOutputStream(sharedApk).use { output -> input.copyTo(output) } }
+            val apkUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", sharedApk)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, apkUri)
+                putExtra(Intent.EXTRA_TEXT, "eShare — aplikasi transfer file langsung antarperangkat. https://20eii.github.io/eShare/")
+                clipData = android.content.ClipData.newUri(contentResolver, "eShare.apk", apkUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Kirim eShare.apk via Bluetooth"))
+        }.onFailure { setStatus("Tidak dapat menyiapkan eShare.apk untuk dibagikan: ${it.message}") }
     }
 
     // Minta izin hanya setelah pengguna memulai aktivitas Sharing Area/transfer.
@@ -730,6 +774,8 @@ class MainActivity : ComponentActivity() {
                     scannerPageOpen = false
                     autoSendAfterInitialJoin = false
                     showDashboard()
+                } else if (standalonePreviewBackAction != null) {
+                    standalonePreviewBackAction?.invoke()
                 } else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -737,7 +783,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+        val openedFromExternalFile = intent?.action == Intent.ACTION_SEND ||
+            intent?.action == Intent.ACTION_SEND_MULTIPLE || intent?.action == Intent.ACTION_VIEW
         showDashboard()
+        val showFirstRunOnboarding = !openedFromExternalFile &&
+            !getSharedPreferences("eshare_onboarding", Context.MODE_PRIVATE)
+                .getBoolean("completed", false)
+        if (showFirstRunOnboarding) {
+            showOnboarding()
+        }
         // Reattach the current screen to sessions that outlive Activity recreation.
         createSessionListener()
         attachOutgoingTransferObserver()
@@ -758,7 +812,7 @@ class MainActivity : ComponentActivity() {
             startupArchiveCleanupNotice = false
         }
         handleIncomingFileIntent(intent)
-        requestInitialPermissionsOnce()
+        if (!showFirstRunOnboarding) requestInitialPermissionsOnce()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -916,13 +970,46 @@ class MainActivity : ComponentActivity() {
         showPermissionGuide()
     }
 
+    private fun startInitialPermissionRequests() {
+        getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE)
+            .edit().putBoolean("initial_setup_requested", true).apply()
+
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.NEARBY_WIFI_DEVICES
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.POST_NOTIFICATIONS
+            }
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.ACCESS_FINE_LOCATION
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                needed += Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            needed += Manifest.permission.BLUETOOTH_CONNECT
+        }
+
+        if (needed.isNotEmpty()) firstLaunchPermissionLauncher.launch(needed.toTypedArray())
+        else continueInitialFilePermissionSetup()
+    }
+
     private fun continueInitialFilePermissionSetup() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) {
+            showDashboard()
+            return
+        }
 
         AlertDialog.Builder(this)
             .setTitle("Izin pengelola file")
             .setMessage("Agar File Manager eShare dapat menampilkan dan mengelola file serta folder di perangkat, aktifkan izin Izinkan akses untuk mengelola semua file pada halaman Pengaturan berikutnya.")
-            .setNegativeButton("Nanti", null)
+            .setNegativeButton("Nanti") { _, _ -> showDashboard() }
             .setPositiveButton("Buka Pengaturan") { _, _ ->
                 try {
                     startActivity(
@@ -934,6 +1021,7 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) {
                     startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                 }
+                showDashboard()
             }
             .show()
     }
@@ -1032,7 +1120,7 @@ class MainActivity : ComponentActivity() {
         return screenHost
     }
 
-    private fun pageRoot(): LinearLayout = LinearLayout(this).apply {
+    private fun pageRoot(includeNavigationInset: Boolean = true): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(eshareDp(20), eshareDp(28), eshareDp(20), eshareDp(20))
         setBackgroundColor(Color.parseColor("#0A120F"))
@@ -1040,16 +1128,51 @@ class MainActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         )
+        // Halaman penuh memakai edge-to-edge; semua aksi di bagian bawah harus
+        // berhenti di atas navigation gesture / three-button bar Android.
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            // Pastikan header halaman Saya berada di bawah status bar, termasuk
+            // pada perangkat dengan cutout / status bar yang lebih tinggi.
+            view.setPadding(
+                eshareDp(20),
+                eshareDp(32) + bars.top,
+                eshareDp(20),
+                if (includeNavigationInset) eshareDp(20) + bars.bottom else 0
+            )
+            insets
+        }
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                ViewCompat.requestApplyInsets(view)
+                view.removeOnAttachStateChangeListener(this)
+            }
+            override fun onViewDetachedFromWindow(view: View) = Unit
+        })
+    }
+
+    private fun showOnboarding() {
+        replaceScreen(
+            EShareOnboardingView(
+                activity = this,
+                onFinish = {
+                    showDashboard()
+                    showPermissionGuide()
+                }
+            )
+        )
     }
 
     private fun showDashboard() {
         stopSharingOrbitAnimation()
-        val connected = sharingSession?.isConnected() == true
+        val connected = sharingSession?.isConnected() == true ||
+            hostSessions.any { it.isConnected() }
         val areaActive = isSharingAreaActive()
         stopReceiveQrAnimation()
         scannerPageOpen = false
         stopCameraScanner()
         val root = LinearLayout(this).apply {
+            tag = "eshare-dashboard"
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
@@ -1068,7 +1191,22 @@ class MainActivity : ComponentActivity() {
                 colors = intArrayOf(Color.parseColor("#2410D98A"), Color.TRANSPARENT)
             }
             setBackground(LayerDrawable(arrayOf(base, topGlow)))
+            setPadding(eshareDp(20), eshareDp(24), eshareDp(20), 0)
             layoutParams = FrameLayout.LayoutParams(-1, -1)
+            // Beranda memakai edge-to-edge juga: mulai header setelah status bar,
+            // tanpa mengubah inset bawah yang sudah ditangani bottom navigation.
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                view.setPadding(eshareDp(20), eshareDp(24) + topInset, eshareDp(20), 0)
+                insets
+            }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    ViewCompat.requestApplyInsets(view)
+                    view.removeOnAttachStateChangeListener(this)
+                }
+                override fun onViewDetachedFromWindow(view: View) = Unit
+            })
         }
 
         val scroll = ScrollView(this).apply {
@@ -1307,7 +1445,7 @@ class MainActivity : ComponentActivity() {
                     marginEnd = eshareDp(8)
                 }
             }
-            connectionStatus.addView(View(this).apply {
+            val connectionDot = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(if (connected) Color.parseColor("#8BFFD0") else Color.parseColor("#F6C66D"))
@@ -1315,7 +1453,34 @@ class MainActivity : ComponentActivity() {
                 layoutParams = LinearLayout.LayoutParams(eshareDp(9), eshareDp(9)).apply {
                     marginEnd = eshareDp(6)
                 }
-            })
+                alpha = 0.72f
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    private var pulse: ValueAnimator? = null
+                    override fun onViewAttachedToWindow(view: View) {
+                        if (pulse?.isRunning == true) return
+                        pulse = ValueAnimator.ofFloat(0.72f, 1f).apply {
+                            duration = 850L
+                            repeatCount = ValueAnimator.INFINITE
+                            repeatMode = ValueAnimator.REVERSE
+                            addUpdateListener { value ->
+                                val level = value.animatedValue as Float
+                                view.alpha = level
+                                view.scaleX = 0.88f + (level - 0.72f) * 0.42f
+                                view.scaleY = view.scaleX
+                            }
+                            start()
+                        }
+                    }
+                    override fun onViewDetachedFromWindow(view: View) {
+                        pulse?.cancel()
+                        pulse = null
+                        view.alpha = 1f
+                        view.scaleX = 1f
+                        view.scaleY = 1f
+                    }
+                })
+            }
+            connectionStatus.addView(connectionDot)
             connectionStatus.addView(TextView(this).apply {
                 text = if (connected) "Terhubung" else "Menunggu"
                 textSize = 10f
@@ -1390,11 +1555,32 @@ class MainActivity : ComponentActivity() {
                     marginEnd = eshareDp(7)
                 }
             })
+            // Gunakan identitas peer aktual dari snapshot sesi, bukan label generik.
+            // Pada host, peer yang dicari adalah anggota selain host; pada anggota,
+            // peer host ditampilkan sebagai perangkat yang terhubung.
+            val connectedPeer = if (!connected) null else {
+                val snapshot = sharingMembers.toList()
+                if (isSharingAreaHost()) {
+                    snapshot.firstOrNull { it.id != "host" }
+                } else {
+                    snapshot.firstOrNull { it.id == "host" } ?: snapshot.firstOrNull()
+                }
+            }
+            val remoteIdentity = connectedPeer?.name.orEmpty()
+            val remoteName = if (remoteIdentity.isNotBlank()) {
+                displaySharingDeviceName(remoteIdentity)
+            } else {
+                "Menunggu"
+            }
+            val remoteId = remoteIdentity.substringAfterLast("·", "").trim()
+                .takeIf { it.isNotBlank() && it != remoteIdentity }
+                ?.let { "ID: ${it.uppercase(Locale.US)}" }
+                ?: if (connected) "Terhubung" else "Belum online"
             addMemberChip(
-                if (connected) "Perangkat lain" else "Menunggu",
-                if (connected) "Online" else "Belum online",
+                remoteName,
+                remoteId,
                 Color.parseColor("#064A34"),
-                !connected
+                !connected || connectedPeer == null
             )
             returnToSharing.addView(memberStrip)
             content.addView(returnToSharing)
@@ -1421,7 +1607,23 @@ class MainActivity : ComponentActivity() {
                 }
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { onClick() }
+                setOnClickListener {
+                    if (primary) {
+                        isEnabled = false
+                        val decor = window.decorView as? ViewGroup
+                        if (decor != null) {
+                            EShareRadarLaunchOverlay.play(decor) {
+                                isEnabled = true
+                                onClick()
+                            }
+                        } else {
+                            isEnabled = true
+                            onClick()
+                        }
+                    } else {
+                        onClick()
+                    }
+                }
                 elevation = if (primary) eshareDp(7).toFloat() else 0f
             }
             val copy = LinearLayout(this@MainActivity).apply {
@@ -1431,11 +1633,27 @@ class MainActivity : ComponentActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            titleRow.addView(ImageView(this@MainActivity).apply {
-                setImageResource(iconRes)
-                setColorFilter(if (primary) Color.parseColor("#04150D") else Color.parseColor("#5EEAD4"))
-                layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20)).apply { marginEnd = eshareDp(8) }
-            })
+            titleRow.addView(
+                when (iconRes) {
+                    R.drawable.eshare_ic_add -> EShareRadarIconView(
+                        this@MainActivity, if (primary) Color.parseColor("#04150D") else Color.parseColor("#5EEAD4")
+                    )
+                    R.drawable.eshare_ic_qr_scan -> EShareQrScanIconView(this@MainActivity)
+                    else -> ImageView(this@MainActivity).apply {
+                        setImageResource(iconRes)
+                        setColorFilter(if (primary) Color.parseColor("#04150D") else Color.parseColor("#5EEAD4"))
+                    }
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20)).apply {
+                        marginEnd = eshareDp(8)
+                    }
+                    contentDescription = when (iconRes) {
+                        R.drawable.eshare_ic_add -> "Radar buat area"
+                        R.drawable.eshare_ic_qr_scan -> "Pemindai QR"
+                        else -> null
+                    }
+                }
+            )
             titleRow.addView(TextView(this@MainActivity).apply {
                 text = title
                 textSize = 19f
@@ -1607,7 +1825,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showProfileTab() {
-        val root = pageRoot()
+        val root = pageRoot(includeNavigationInset = false).apply { tag = "eshare-profile" }
         root.addView(eshareLabel("Saya", 22f, Color.WHITE, true))
         val scroll = ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         val content = LinearLayout(this).apply {
@@ -1623,9 +1841,11 @@ class MainActivity : ComponentActivity() {
         }
         identity.addView(TextView(this).apply {
             text = localDeviceDisplayName().take(2).uppercase(Locale.getDefault())
-            textSize = 15f; gravity = Gravity.CENTER
+            textSize = 19f; gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#04150D"))
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create(plusJakartaTypeface, Typeface.BOLD)
+            includeFontPadding = false
+            letterSpacing = -0.035f
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.parseColor("#5EEAD4"), Color.parseColor("#059669"))).apply { shape = GradientDrawable.OVAL }
             layoutParams = LinearLayout.LayoutParams(eshareDp(46), eshareDp(46)).apply { marginEnd = eshareDp(12) }
@@ -1654,10 +1874,12 @@ class MainActivity : ComponentActivity() {
             row.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_chevron_right); setColorFilter(Color.parseColor("#6EE7B7")); contentDescription = "Buka $title"; layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)) })
             content.addView(row)
         }
+        menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_book_open) { showOnboarding() }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
         menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
         menuRow("Tentang", "Informasi aplikasi dan kebijakan privasi", R.drawable.eshare_ic_smartphone) { showAboutPage() }
-        menuRow("Panduan Izin", "Atur izin yang dibutuhkan eShare", R.drawable.eshare_ic_shield_check) { showPermissionGuide() }
+        menuRow("Panduan Izin", "Atur izin yang dibutuhkan eShare", R.drawable.eshare_ic_lock) { showPermissionGuide() }
+        if (BuildConfig.DEBUG) {
         val diagnostics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
@@ -1666,27 +1888,48 @@ class MainActivity : ComponentActivity() {
         diagnostics.addView(eshareLabel("Log Diagnostik", 13f, Color.WHITE, true))
         diagnostics.addView(eshareLabel("Catat proses koneksi dan transfer untuk membantu mencari kendala. Isi file, password Wi-Fi, dan QR tidak direkam.", 11f, Color.parseColor("#93A89E")))
         diagnostics.addView(eshareActionButton("KIRIM LOG DIAGNOSTIK", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) { shareDiagnosticLog() })
-        content.addView(diagnostics)
+        content.addView(diagnostics)        }
+
         scroll.addView(content); root.addView(scroll)
         addSimpleBottomNav(root, "me")
         replaceScreen(root)
     }
 
+    private fun pageHeader(title: String, onBack: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(52)).apply {
+                bottomMargin = eshareDp(14)
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.eshare_ic_arrow_left)
+                setColorFilter(Color.WHITE)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                background = eshareRounded(Color.parseColor("#16211C"), 18, Color.parseColor("#2A3B33"))
+                contentDescription = "Kembali"
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(eshareDp(40), eshareDp(40)).apply {
+                    marginEnd = eshareDp(12)
+                }
+                setOnClickListener { onBack() }
+            })
+            addView(eshareLabel(title, 18f, Color.WHITE, true))
+        }
+
     private fun showInvitePage() {
         val root = pageRoot().apply { tag = "eshare-invite-page" }
-        root.addView(eshareActionButton("‹  Kembali", Color.parseColor("#17251E"), Color.WHITE) { showProfileTab() })
-        root.addView(eshareLabel("Invite", 24f, Color.WHITE, true).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(22) }
-        })
-        root.addView(eshareLabel("Ajak teman berbagi file melalui eShare.", 12f, Color.parseColor("#93A89E")))
+        root.addView(pageHeader("Invite") { showProfileTab() })
+        root.addView(eshareLabel("Bagikan eShare dan ajak teman bergabung ke Sharing Area.", 12f, Color.parseColor("#93A89E")))
         root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(34)))
         root.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_send); setColorFilter(Color.parseColor("#10D98A")); contentDescription = "Bagikan undangan"; scaleType = ImageView.ScaleType.CENTER_INSIDE; layoutParams = LinearLayout.LayoutParams(eshareDp(64), eshareDp(64)).apply { gravity = Gravity.CENTER } })
         root.addView(eshareLabel(
-            if (currentInvitePayload.isBlank()) "Buat Sharing Area terlebih dahulu" else "Bagikan undangan eShare",
+            if (currentInvitePayload.isBlank()) "Bagikan eShare ke teman" else "Bagikan undangan eShare",
             16f, Color.WHITE, true
         ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
         root.addView(eshareLabel(
-            if (currentInvitePayload.isBlank()) "Kode undangan muncul setelah Sharing Area dibuat." else "Pilih cara untuk mengirim undangan.",
+            if (currentInvitePayload.isBlank()) "Kirim tautan website atau file APK eShare. QR Code selalu siap dipindai." else "Pilih cara untuk mengirim tautan dan kode undangan Sharing Area.",
             11.5f, Color.parseColor("#93A89E")
         ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
         root.addView(View(this), LinearLayout.LayoutParams(1, eshareDp(18)))
@@ -1697,8 +1940,14 @@ class MainActivity : ComponentActivity() {
         replaceScreen(root)
     }
 
-    private fun inviteText(): String =
-        if (currentInvitePayload.isBlank()) "" else "Gabung ke Sharing Area saya melalui eShare.\n\n" + currentInvitePayload
+    private fun inviteText(): String = buildString {
+        append("eShare — aplikasi transfer file langsung antarperangkat, tanpa internet.\n")
+        append("Pelajari dan unduh eShare: https://20eii.github.io/eShare/")
+        if (currentInvitePayload.isNotBlank()) {
+            append("\n\nGabung ke Sharing Area saya melalui eShare:\n")
+            append(currentInvitePayload)
+        }
+    }
 
     private fun shareInvite(title: String) {
         val message = inviteText()
@@ -1720,87 +1969,217 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showInviteQrPage() {
-        if (currentInvitePayload.isBlank()) { setStatus("Buat Sharing Area terlebih dahulu untuk membuat QR undangan."); return }
+        // QR pada menu Invite ditujukan untuk calon pengguna yang belum memasang eShare.
+        // Isinya URL website, bukan payload koneksi Sharing Area.
+        val websiteUrl = "https://20eii.github.io/eShare/"
         val root = pageRoot().apply { tag = "eshare-invite-qr" }
-        root.addView(eshareActionButton("‹  Kembali ke Invite", Color.parseColor("#17251E"), Color.WHITE) { showInvitePage() })
-        root.addView(eshareLabel("QR Code", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-        root.addView(eshareLabel("Pindai kode ini untuk bergabung.", 12f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER })
+        root.addView(pageHeader("QR Code") { showInvitePage() })
+        root.addView(eshareLabel(
+            "Pindai kode ini dengan kamera HP untuk membuka website eShare di Chrome atau browser bawaan.\n\nPelajari eShare dan unduh aplikasinya di:",
+            12f, Color.parseColor("#93A89E")
+        ).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
+        root.addView(eshareLabel(websiteUrl, 12f, Color.parseColor("#6EE7B7"), true).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setPadding(eshareDp(12), eshareDp(10), eshareDp(12), 0)
+        })
         val frame = FrameLayout(this).apply {
-            background = eshareRounded(Color.WHITE, 18); setPadding(eshareDp(16), eshareDp(16), eshareDp(16), eshareDp(16))
-            layoutParams = LinearLayout.LayoutParams(eshareDp(260), eshareDp(260)).apply { gravity = Gravity.CENTER; topMargin = eshareDp(24) }
+            background = eshareRounded(Color.WHITE, 18)
+            setPadding(eshareDp(16), eshareDp(16), eshareDp(16), eshareDp(16))
+            layoutParams = LinearLayout.LayoutParams(eshareDp(260), eshareDp(260)).apply {
+                gravity = Gravity.CENTER
+                topMargin = eshareDp(24)
+            }
         }
         frame.addView(ImageView(this).apply {
-            setImageBitmap(makeQrBitmap(currentInvitePayload)); scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = FrameLayout.LayoutParams(-1, -1); contentDescription = "QR undangan eShare"
+            setImageBitmap(makeQrBitmap(websiteUrl))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+            contentDescription = "QR website eShare"
         })
-        root.addView(frame); replaceScreen(root)
+        root.addView(frame)
+        replaceScreen(root)
     }
-
     private fun showAboutPage() {
         val root = pageRoot().apply { tag = "eshare-about-page" }
-        root.addView(eshareActionButton("‹  Kembali", Color.parseColor("#17251E"), Color.WHITE) { showProfileTab() })
+        root.addView(pageHeader("Tentang") { showProfileTab() })
         val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-            setPadding(eshareDp(20), eshareDp(54), eshareDp(20), eshareDp(20))
+            setPadding(eshareDp(20), eshareDp(30), eshareDp(20), eshareDp(12))
         }
-        body.addView(ImageView(this).apply {
-            setImageResource(R.drawable.eshare_launcher_foreground); scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(eshareDp(92), eshareDp(92)); contentDescription = "Ikon eShare"
+        // Izinkan logo mengambang tanpa terpotong oleh batas halaman induk.
+        root.clipChildren = false
+        root.clipToPadding = false
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.eshare_ic_send)
+            setColorFilter(Color.parseColor("#04150D"))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(eshareDp(21), eshareDp(21), eshareDp(21), eshareDp(21))
+            contentDescription = "Ikon eShare"
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#12E393"), Color.parseColor("#0D9488"))
+            ).apply { cornerRadius = eshareDp(24).toFloat() }
+            elevation = eshareDp(8).toFloat()
+            layoutParams = LinearLayout.LayoutParams(eshareDp(92), eshareDp(92))
+        }
+        // Samakan gerak logo Tentang dengan logo utama di Beranda.
+        val logoFloat = ValueAnimator.ofFloat(0f, -eshareDp(6).toFloat()).apply {
+            duration = 1700L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { animation -> logo.translationY = animation.animatedValue as Float }
+        }
+        logo.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                if (!logoFloat.isStarted) logoFloat.start()
+            }
+            override fun onViewDetachedFromWindow(view: View) {
+                logoFloat.cancel()
+                logo.translationY = 0f
+            }
         })
-        body.addView(eshareLabel("eShare", 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        body.addView(logo)
+        body.addView(eshareLabel("eShare", 22f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(8) }
+        })
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "—" }.getOrDefault("—")
-        body.addView(eshareLabel("Versi $version", 11f, Color.parseColor("#93A89E")).apply { gravity = Gravity.CENTER })
+        body.addView(eshareLabel("Versi $version", 11f, Color.parseColor("#93A89E")).apply {
+            gravity = Gravity.CENTER
+        })
         body.addView(eshareActionButton("Privacy Policy", Color.TRANSPARENT, Color.parseColor("#AFC4B8")) {
             openEshareWebsite("#privacy")
-        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(48)).apply { topMargin = eshareDp(36) } })
-        root.addView(body); replaceScreen(root)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(44)).apply {
+                topMargin = eshareDp(10)
+                bottomMargin = eshareDp(10)
+            }
+        })
+
+        val policyCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(eshareDp(15), eshareDp(14), eshareDp(15), eshareDp(12))
+            background = eshareRounded(Color.parseColor("#101C17"), 18, Color.parseColor("#263B31"))
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        policyCard.addView(eshareLabel("Kebijakan Privasi", 14f, Color.WHITE, true))
+        policyCard.addView(eshareLabel(
+            "Terakhir diperbarui: 25 Desember 2026",
+            10f,
+            Color.parseColor("#6EE7B7")
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(4) }
+        })
+
+        val policyScroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                topMargin = eshareDp(10)
+            }
+        }
+        val policyText = TextView(this).apply {
+            text = """1. RINGKASAN
+eShare adalah aplikasi Android untuk berbagi file antarperangkat melalui koneksi lokal. Transfer langsung dirancang agar file dikirim dari perangkat pengirim ke penerima melalui jaringan lokal, bukan diunggah ke server eShare.
+
+2. DATA YANG DIPROSES
+Untuk menjalankan fitur, aplikasi memproses informasi teknis seperti alamat IP lokal, port koneksi, identitas sesi/perangkat, nama file, ukuran file, dan progres transfer. Informasi koneksi yang diperlukan dapat dimasukkan ke kode QR Sharing Area agar perangkat lain dapat bergabung. Informasi ini digunakan untuk menjalankan sesi berbagi.
+
+3. FILE DAN PENYIMPANAN
+File yang kamu pilih dibaca untuk dikirim. File yang diterima disimpan secara lokal di folder Download/eShare. eShare tidak mengoperasikan penyimpanan cloud untuk file transfer pada alur lokal ini. Jangan bagikan file atau kode QR kepada orang yang tidak kamu percaya.
+
+4. IZIN PERANGKAT
+• Perangkat Wi-Fi terdekat / lokasi pada Android versi tertentu: membantu menemukan atau bergabung ke jaringan lokal dan menjalankan hotspot sesuai versi Android.
+• Akses file: memilih, membaca, menyimpan, dan mengelola file melalui File Manager.
+• Notifikasi: menampilkan status aktivitas dan transfer saat berjalan.
+• Bluetooth: digunakan ketika pengguna memilih alur berbagi undangan melalui Bluetooth.
+• Instal paket: hanya relevan jika pengguna memilih memasang file APK dari aplikasi.
+
+5. LAYANAN PIHAK KETIGA
+Fitur pemindaian kode dapat menggunakan Google Play services. Saat kamu memilih WhatsApp, Bluetooth, atau aplikasi berbagi Android lainnya, data yang kamu kirim akan diproses oleh aplikasi/layanan tujuan sesuai kebijakan privasinya masing-masing. Pembaruan aplikasi diarahkan ke GitHub Releases.
+
+6. PENGUMPULAN DAN PEMBAGIAN DATA
+eShare tidak meminta pembuatan akun. Pada alur transfer lokal, file tidak dikirim ke server eShare. Jika kamu secara sukarela membagikan log diagnostik, isi log yang ditampilkan pada layar berbagi akan dikirim melalui aplikasi pilihanmu. Periksa isinya sebelum mengirim.
+
+7. KEAMANAN
+Gunakan Sharing Area hanya dengan perangkat yang kamu kenal. Kode QR dapat memuat informasi koneksi lokal; siapa pun yang mendapatkannya mungkin dapat mencoba bergabung selama sesi masih aktif. Tutup sesi setelah selesai dan jangan membagikan kredensial jaringan secara terbuka.
+
+8. ANAK-ANAK DAN PERUBAHAN KEBIJAKAN
+eShare bukan layanan yang ditujukan khusus untuk anak-anak. Kebijakan ini dapat diperbarui saat fitur atau cara kerja aplikasi berubah. Versi terbaru akan dipublikasikan pada halaman resmi eShare.
+
+9. KONTAK
+Untuk pertanyaan atau laporan terkait privasi dan keamanan, gunakan halaman Issues pada repositori resmi GitHub eShare.
+
+Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Perubahan fitur atau integrasi pihak ketiga dapat mengubah praktik pemrosesan data."""
+            setTextColor(Color.parseColor("#B8C9C0"))
+            textSize = 11f
+            typeface = plusJakartaTypeface
+            setLineSpacing(eshareDp(4).toFloat(), 1f)
+            includeFontPadding = true
+            setPadding(0, 0, eshareDp(3), eshareDp(8))
+        }
+        policyScroll.addView(policyText)
+        policyCard.addView(policyScroll)
+        body.addView(policyCard)
+        root.addView(body)
+        replaceScreen(root)
     }
 
     private fun showPermissionGuide() {
         val root = pageRoot().apply { tag = "eshare-permission-guide" }
-        root.addView(eshareActionButton("‹  Kembali", Color.parseColor("#17251E"), Color.WHITE) { showProfileTab() })
-        root.addView(eshareLabel("Panduan Izin", 23f, Color.WHITE, true))
-        root.addView(eshareLabel("Izin diminta sesuai fitur, bukan semuanya sekaligus.", 12f, Color.parseColor("#93A89E")))
+        root.addView(pageHeader("Panduan Izin") { showProfileTab() })
+        root.addView(eshareLabel("Tinjau izin berikut. eShare akan meminta akses Android yang tersedia, lalu membuka Pengaturan untuk akses khusus.", 12f, Color.parseColor("#93A89E")))
         val items = listOf(
-            "Perangkat Wi-Fi terdekat" to "Untuk menemukan dan bergabung ke Sharing Area lokal.",
-            "Bluetooth" to "Untuk mengaktifkan Bluetooth saat membagikan kode undangan ke perangkat sekitar.",
-            "Akses Semua File" to "Untuk memilih, melihat, dan mengelola file melalui File Manager eShare.",
-            "Notifikasi (opsional)" to "Untuk melihat progres, kecepatan, dan perkiraan waktu transfer.",
-            "Instal aplikasi" to "Hanya diminta saat kamu memilih memasang file APK."
+            Triple("Perangkat Wi-Fi terdekat", "Diperlukan untuk membuat dan bergabung ke Sharing Area lokal.", R.drawable.eshare_ic_wifi),
+            Triple("Bluetooth", "Untuk mengirim file instalasi eShare ke perangkat sekitar. Diminta pada Android 12 ke atas.", R.drawable.eshare_ic_smartphone),
+            Triple("Akses Semua File", "Untuk menampilkan dan mengelola file serta folder di File Manager. Diaktifkan melalui Pengaturan.", R.drawable.eshare_ic_folder),
+            Triple("Notifikasi", "Untuk menampilkan progres dan status transfer. Bisa ditolak; transfer tetap berjalan.", R.drawable.eshare_ic_send),
+            Triple("Instal aplikasi", "Akses khusus ini baru diminta saat kamu memilih memasang file APK.", R.drawable.eshare_ic_shield_check)
         )
-        items.forEach { (title, detail) ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(eshareDp(14), eshareDp(12), eshareDp(14), eshareDp(12))
+        items.forEach { (title, detail, iconRes) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(14), eshareDp(13), eshareDp(14), eshareDp(13))
                 background = eshareRounded(Color.parseColor("#101C17"), 14, Color.parseColor("#263B31"))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(9) }
             }
-            card.addView(eshareLabel(title, 13f, Color.WHITE, true))
-            card.addView(eshareLabel(detail, 10.5f, Color.parseColor("#93A89E")))
-            root.addView(card)
+            row.addView(ImageView(this).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.parseColor("#6EE7B7"))
+                contentDescription = null
+                layoutParams = LinearLayout.LayoutParams(eshareDp(25), eshareDp(25)).apply { marginEnd = eshareDp(13) }
+            })
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+            copy.addView(eshareLabel(title, 13f, Color.WHITE, true))
+            copy.addView(eshareLabel(detail, 10.5f, Color.parseColor("#93A89E")))
+            row.addView(copy)
+            root.addView(row)
         }
-        root.addView(eshareActionButton("Lanjutkan pengaturan izin", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) {
-            getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
-            val needed = mutableListOf<String>()
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
-                needed += Manifest.permission.NEARBY_WIFI_DEVICES
-            } else if (Build.VERSION.SDK_INT in 23..32 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                needed += Manifest.permission.ACCESS_FINE_LOCATION
-            }
-            if (needed.isNotEmpty()) firstLaunchPermissionLauncher.launch(needed.toTypedArray())
-            else continueInitialFilePermissionSetup()
-        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply { topMargin = eshareDp(18) } })
+        root.addView(eshareActionButton("IZINKAN & LANJUTKAN", Color.parseColor("#10D98A"), Color.parseColor("#04150D")) {
+            startInitialPermissionRequests()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(50)).apply {
+            topMargin = eshareDp(18)
+            bottomMargin = eshareDp(10)
+        } })
         root.addView(eshareActionButton("Nanti", Color.parseColor("#17251E"), Color.WHITE) {
             getSharedPreferences("eshare_permission_setup", Context.MODE_PRIVATE).edit().putBoolean("initial_setup_requested", true).apply()
-            showProfileTab()
-        })
+            showDashboard()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, eshareDp(46)).apply {
+            topMargin = eshareDp(2)
+            bottomMargin = eshareDp(8)
+        } })
         replaceScreen(root)
     }
 
     private fun openEshareWebsite(section: String = "") {
-        val url = "https://20eii.github.io/eShare-588/" + section
+        val url = "https://20eii.github.io/eShare/" + section
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.onFailure {
@@ -2072,10 +2451,11 @@ class MainActivity : ComponentActivity() {
             receiveWaitDots.add(dot)
             waitRow.addView(dot)
         }
+        // Ruang fleksibel dibagi di atas dan bawah kelompok radar agar
+        // pusat radar berada di tengah area layar yang benar-benar terlihat.
+        root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(waitRow)
-
         root.addView(radar)
-
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         val cancelReceive = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2294,13 +2674,16 @@ class MainActivity : ComponentActivity() {
 
     private fun updateSharingEtaLabel() {
         val item = synchronized(receivedFiles) { receivedFiles.firstOrNull { it.status == "Mengirim" || it.status == "Menerima" } }
-        val label = item?.let {
-            val transferred = if (it.outgoing) it.size * it.progress.coerceIn(0, 100) / 100L else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
-            val remaining = (it.size - transferred).coerceAtLeast(0L)
-            val seconds = if (it.speed > 0.0) (remaining / it.speed).toLong().coerceAtLeast(0L) else -1L
-            (if (it.outgoing) "MENGIRIM" else "MENERIMA") + " • " + formatTransferEta(seconds)
-        } ?: "PERKIRAAN WAKTU • —"
-        sharingEtaText?.text = label
+        val etaView = sharingEtaText ?: return
+        if (item == null) {
+            etaView.visibility = View.GONE
+            return
+        }
+        val transferred = if (item.outgoing) item.size * item.progress.coerceIn(0, 100) / 100L else item.receivedBytes.coerceIn(0L, item.size.coerceAtLeast(0L))
+        val remaining = (item.size - transferred).coerceAtLeast(0L)
+        val seconds = if (item.speed > 0.0) (remaining / item.speed).toLong().coerceAtLeast(0L) else -1L
+        etaView.text = (if (item.outgoing) "MENGIRIM" else "MENERIMA") + " • " + formatTransferEta(seconds)
+        etaView.visibility = View.VISIBLE
     }
 
     private fun formatTransferEta(seconds: Long): String = when {
@@ -2711,17 +3094,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val dots = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             visibility = if (inviteReady) View.GONE else View.VISIBLE
-            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(12)).apply { topMargin = eshareDp(5) }
+            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(22)).apply { topMargin = eshareDp(4) }
         }
         receiveWaitDots.clear()
         repeat(3) {
             val dot = TextView(this).apply {
                 text = "•"
                 textSize = 14f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
                 setTextColor(Color.parseColor("#6EE7B7"))
                 alpha = 0.45f
-                layoutParams = LinearLayout.LayoutParams(eshareDp(12), -2)
+                layoutParams = LinearLayout.LayoutParams(eshareDp(13), eshareDp(20))
             }
             receiveWaitDots.add(dot)
             dots.addView(dot)
@@ -2730,6 +3117,38 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         panel.addView(copy)
         startReceiveRadarAnimation()
         return panel
+    }
+
+    private fun animateSharingInviteCard(card: View, show: Boolean) {
+        card.animate().cancel()
+        if (show) {
+            card.visibility = View.VISIBLE
+            card.alpha = 0f
+            card.scaleY = 0.94f
+            card.translationY = -eshareDp(10).toFloat()
+            card.animate()
+                .alpha(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(300L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction { card.visibility = View.VISIBLE }
+                .start()
+        } else {
+            card.animate()
+                .alpha(0f)
+                .scaleY(0.96f)
+                .translationY(-eshareDp(8).toFloat())
+                .setDuration(220L)
+                .setInterpolator(AccelerateInterpolator())
+                .withEndAction {
+                    card.visibility = View.GONE
+                    card.alpha = 1f
+                    card.scaleY = 1f
+                    card.translationY = 0f
+                }
+                .start()
+        }
     }
 
     private fun showSharingAreaPage() {
@@ -2788,6 +3207,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 orientation = LinearLayout.VERTICAL
                 setPadding(eshareDp(2), eshareDp(3), eshareDp(2), eshareDp(12))
             }
+            var inviteQrCard: View? = null
+            var inviteToggleButton: TextView? = null
             val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             heading.addView(eshareUiLabel("Sharing Area", 17f, Color.WHITE, true))
@@ -2802,13 +3223,17 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             heading.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             titleRow.addView(heading)
             if (hostReady && sharingMembersJoined && currentInvitePayload.isNotBlank()) {
-                titleRow.addView(eshareActionButton(if (inviteCardExpanded) "Tutup QR" else "Undang", accent, Color.parseColor("#04241A")) {
+                inviteToggleButton = eshareActionButton(if (inviteCardExpanded) "Tutup QR" else "Undang", accent, Color.parseColor("#04241A")) {
+                    // Rebuild the card from the updated state. Animating the old
+                    // hidden view only revealed its stale "AREA AKTIF" placeholder,
+                    // because that view was created before inviteCardExpanded changed.
                     inviteCardExpanded = !inviteCardExpanded
                     showSharingAreaPage()
                 }.apply {
                     textSize = 10.5f; setPadding(eshareDp(9), 0, eshareDp(9), 0); background = eshareRounded(accent, 13)
                     layoutParams = LinearLayout.LayoutParams(-2, eshareDp(36)).apply { marginEnd = eshareDp(6) }
-                })
+                }
+                titleRow.addView(inviteToggleButton)
             }
             if (areaActive) {
                 val exitLabel = if (receiving) "Putuskan" else "Keluar"
@@ -2873,9 +3298,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     background = eshareRounded(Color.parseColor("#101916"), 12, Color.parseColor("#294438"))
                     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = eshareDp(7) }
                 }
-                chip.addView(View(this).apply {
-                    background = eshareRounded(Color.parseColor("#1ED39A"), 20)
-                    layoutParams = LinearLayout.LayoutParams(eshareDp(6), eshareDp(6)).apply { marginEnd = eshareDp(6) }
+                chip.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.eshare_ic_smartphone)
+                    setColorFilter(Color.parseColor("#5FE3B8"))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "Perangkat"
+                    layoutParams = LinearLayout.LayoutParams(eshareDp(16), eshareDp(16)).apply {
+                        marginEnd = eshareDp(6)
+                    }
                 })
                 chip.addView(eshareUiLabel(displaySharingDeviceName(peer.name), 10f, Color.WHITE, true))
                 chip.addView(eshareUiLabel(" $role", 8f, Color.parseColor("#6EE7B7"), true).apply {
@@ -2890,7 +3320,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(header)
             // QR tetap tampil sampai tamu pertama benar-benar terhubung.
             // Setelah itu QR disembunyikan dan tombol Undang tampil di header.
-            if ((hostReady || preparingArea) && (!sharingMembersJoined || inviteCardExpanded)) {                root.addView(createSharingAreaPreparationRadar())
+            if (hostReady || preparingArea) {
+                val inviteCard = createSharingAreaPreparationRadar().apply {
+                    visibility = if (!sharingMembersJoined || inviteCardExpanded) View.VISIBLE else View.GONE
+                    alpha = 1f
+                    scaleY = 1f
+                    translationY = 0f
+                }
+                inviteQrCard = inviteCard
+                root.addView(inviteCard)
             }
 
 
@@ -2954,26 +3392,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     background = eshareRounded(Color.parseColor("#18221F"), 15, Color.parseColor("#33433D"))
                     layoutParams = LinearLayout.LayoutParams(eshareDp(48), eshareDp(48))
                 }
-                iconBox.addView(object : View(this@MainActivity) {
-                    private val phonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.STROKE
-                        strokeWidth = eshareDp(2).toFloat()
-                        color = tint
-                    }
-                    private val homePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.FILL
-                        color = tint
-                    }
-                    override fun onDraw(canvas: Canvas) {
-                        super.onDraw(canvas)
-                        val density = resources.displayMetrics.density
-                        val phone = android.graphics.RectF(
-                            width / 2f - 8.5f * density, height / 2f - 14.5f * density,
-                            width / 2f + 8.5f * density, height / 2f + 14.5f * density
-                        )
-                        canvas.drawRoundRect(phone, 5f * density, 5f * density, phonePaint)
-                        canvas.drawCircle(width / 2f, height / 2f + 9.5f * density, 1.8f * density, homePaint)
-                    }
+                iconBox.addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.eshare_ic_smartphone)
+                    setColorFilter(tint)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(eshareDp(10), eshareDp(8), eshareDp(10), eshareDp(8))
+                    contentDescription = "Perangkat"
                 }, FrameLayout.LayoutParams(-1, -1))
                 node.addView(iconBox)
                 node.addView(eshareUiLabel(deviceName.take(11), 12f, Color.WHITE, true).apply {
@@ -3132,6 +3556,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(statsRow)
             sharingEtaText = eshareUiLabel("PERKIRAAN WAKTU • —", 10f, muted, true).apply {
                 gravity = Gravity.CENTER
+                visibility = if (activeItems.isNotEmpty()) View.VISIBLE else View.GONE
                 setPadding(0, eshareDp(2), 0, eshareDp(10))
             }
             sharingEtaText?.let { root.addView(it) }
@@ -3412,45 +3837,35 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (::screenHost.isInitialized && screenHost.childCount > 0 &&
-            screenHost.getChildAt(0).tag == "eshare-file-manager") {
+        val currentPageTag = if (::screenHost.isInitialized && screenHost.childCount > 0) screenHost.getChildAt(0).tag as? String else null
+        if (currentPageTag == "eshare-file-manager") {
             if (isManagerSelectionMode()) {
-                selectedManagerFiles.clear()
-                sendSelectionMode = false
-                managerRangeAnchorIndex = -1
-                showFileManager()
-                return
+                selectedManagerFiles.clear(); sendSelectionMode = false; managerRangeAnchorIndex = -1; showFileManager(); return
             }
             val parent = managerDirectory.parentFile
             if (!isManagerRoot() && parent != null && parent.canRead()) {
-                managerDirectory = parent
-                managerRangeAnchorIndex = -1
-                managerSearchQuery = ""
-                managerSearchVisible = false
-                managerQuickFilter = null
-                selectedManagerFiles.clear()
-                showFileManager()
+                managerDirectory = parent; managerRangeAnchorIndex = -1; managerSearchQuery = ""; managerSearchVisible = false
+                managerQuickFilter = null; selectedManagerFiles.clear(); showFileManager()
             } else {
-                sendSelectionMode = false
-                selectedManagerFiles.clear()
-                managerSearchQuery = ""
-                managerSearchVisible = false
+                sendSelectionMode = false; selectedManagerFiles.clear(); managerSearchQuery = ""; managerSearchVisible = false
                 managerQuickFilter = null
                 if (isSharingAreaActive()) showSharingAreaPage() else showDashboard()
             }
             return
         }
-        val currentPageTag = if (::screenHost.isInitialized && screenHost.childCount > 0) {
-            screenHost.getChildAt(0).tag as? String
-        } else null
-        if (currentPageTag == "eshare-sharing-area") {
-            // Kembali ke Beranda tanpa memutus socket aktif atau menghapus riwayat.
-            showDashboard()
-            return
+        when (currentPageTag) {
+            "eshare-invite-qr" -> showInvitePage()
+            "eshare-invite-page", "eshare-about-page", "eshare-permission-guide" -> showProfileTab()
+            "eshare-sharing-area" -> showDashboard()
+            "eshare-sharing-history-grid", "eshare-sharing-30day-history" -> if (isSharingAreaActive()) showSharingAreaPage() else showDashboard()
+            "eshare-qr-scanner", "eshare-receive-qr" -> {
+                scannerPageOpen = false; autoSendAfterInitialJoin = false; showDashboard()
+            }
+            else -> {
+                if (currentPageTag == "eshare-dashboard") moveTaskToBack(true) else showDashboard()
+            }
         }
-        super.onBackPressed()
     }
-
 
     private fun calculateStorageCategoryStats(root: File): Map<String, Long> {
         synchronized(storageCategoryStatsLock) {
@@ -3491,35 +3906,37 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 } catch (_: Exception) {}
             }
         }
+        // Tanpa Usage Access, hitung ukuran APK yang bisa dibaca dari metadata
+        // aplikasi. Data dan cache aplikasi lain memang tidak tersedia untuk app biasa.
         var appsBytes = 0L
-        var appStatsComplete = true
+        val countedApkPaths = HashSet<String>()
         try {
-            val statsManager = getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
             for (app in packageManager.getInstalledApplications(0)) {
-                try {
-                    val stats = statsManager.queryStatsForPackage(
-                        android.os.storage.StorageManager.UUID_DEFAULT,
-                        app.packageName,
-                        UserHandle.getUserHandleForUid(app.uid)
-                    )
-                    appsBytes += stats.appBytes + stats.dataBytes + stats.cacheBytes
-                } catch (_: Exception) {
-                    appStatsComplete = false
+                val apkPaths = buildList {
+                    app.sourceDir?.let { add(it) }
+                    app.splitSourceDirs?.forEach { add(it) }
+                }
+                for (path in apkPaths) {
+                    try {
+                        val apk = File(path)
+                        val canonical = apk.canonicalPath
+                        if (countedApkPaths.add(canonical) && apk.isFile && apk.canRead()) {
+                            appsBytes += apk.length()
+                        }
+                    } catch (_: Exception) {
+                        // Lewati APK yang tidak dapat diakses; hasil tetap berguna sebagai estimasi.
+                    }
                 }
             }
         } catch (_: Exception) {
-            appStatsComplete = false
+            // Jika daftar aplikasi tidak tersedia, tampilkan 0 daripada meminta izin khusus.
         }
-        totals["APPS"] = if (appStatsComplete) appsBytes else -1L
+        totals["APPS"] = appsBytes
         return totals
     }
 
     private fun formatStorageCategorySize(bytes: Long): String =
-        when {
-            bytes < 0L -> "Perlu izin"
-            bytes == 0L -> "0 B"
-            else -> eshareFormatBytes(bytes)
-        }
+        if (bytes <= 0L) "0 B" else eshareFormatBytes(bytes)
 
     private fun showManagerSortDialog() {
         val options = listOf(
@@ -3836,8 +4253,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             tag = "eshare-manager-category-chips-scroll"
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            isHorizontalFadingEdgeEnabled = true
-            setFadingEdgeLength(eshareDp(16))
+            isHorizontalFadingEdgeEnabled = false
             clipChildren = false
             clipToPadding = false
             setPadding(eshareDp(2), eshareDp(2), eshareDp(22), eshareDp(2))
@@ -4046,7 +4462,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             background = eshareRounded(Color.parseColor("#101A15"), 22, Color.parseColor("#2B4036"))
                         }
                         panel.addView(eshareUiLabel("Rincian penyimpanan internal", 15f, Color.WHITE, true).apply {
-                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(12) }
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(4) }
                         })
                         lateinit var categoryDialog: AlertDialog
                         categoryRows.chunked(2).forEach { rowItems ->
@@ -4199,10 +4615,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         root.addView(selectionHeader, 0)
 
         val selectionHint = eshareUiLabel(
-            "Tap tile buat pilih / batal • keluar mode pilih buat buka folder",
+            if (sendSelectionMode) "Ketuk file untuk memilih. Ketuk lagi untuk batal pilih." else "Ketuk tile buat pilih / batal • keluar mode pilih buat buka folder",
             10f, Color.parseColor("#91A198")
         ).apply {
-            visibility = View.GONE
+            visibility = if (sendSelectionMode) View.VISIBLE else View.GONE
             setPadding(eshareDp(2), eshareDp(2), eshareDp(2), eshareDp(2))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = eshareDp(9)
@@ -4594,7 +5010,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             selectionHiddenViews.forEach { it.visibility = if (selectionMode) View.GONE else View.VISIBLE }
             searchWrap.visibility = if (selectionMode) View.GONE
                 else if (managerSearchVisible || managerSearchQuery.isNotBlank()) View.VISIBLE else View.GONE
-            selectionHint.visibility = if (selectionMode && managerDisplayMode != 0) View.VISIBLE else View.GONE
+            selectionHint.visibility = if (sendSelectionMode || (selectionMode && managerDisplayMode != 0)) View.VISIBLE else View.GONE
             sectionHeader.visibility = View.VISIBLE
             sectionCountText.visibility = if (selectionMode) View.INVISIBLE else View.VISIBLE
             createToolbarButton.visibility = if (selectionMode) View.GONE else View.VISIBLE
@@ -4681,7 +5097,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             sendSelectionMode = true
                         }
                         navigateTo(file)
-                    } else if (isManagerSelectionMode()) {
+                    } else if (sendSelectionMode || isManagerSelectionMode()) {
                         toggleManagerFileSelection(file)
                         // Jangan rebind holder saat RecyclerView masih menyelesaikan tap.
                         row.post { refreshManagerSelectionViews() }
@@ -4937,9 +5353,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     ).apply {
                         layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                     })
-                    hiddenHeader.addView(eshareUiLabel(
-                        if (managerHiddenExpanded) "⌃" else "⌄", 15f, muted, true
-                    ))
+                    hiddenHeader.addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.eshare_ic_chevron_right)
+                        setColorFilter(muted)
+                        rotation = if (managerHiddenExpanded) 270f else 90f
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20))
+                        contentDescription = if (managerHiddenExpanded) "Ciutkan file tersembunyi" else "Tampilkan file tersembunyi"
+                    })
                     appendRenderItem("hidden-header", true) { hiddenHeader }
                     if (managerHiddenExpanded) {
                         hiddenEntries.forEachIndexed { hiddenIndex, file ->
@@ -5163,9 +5584,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     hiddenHeader.addView(eshareUiLabel("TERSEMBUNYI (${hiddenEntries.size})", 10f, muted, true).apply {
                         layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                     })
-                    hiddenHeader.addView(eshareUiLabel(
-                        if (managerHiddenExpanded) "⌃" else "⌄", 15f, muted, true
-                    ))
+                    hiddenHeader.addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.eshare_ic_chevron_right)
+                        setColorFilter(muted)
+                        rotation = if (managerHiddenExpanded) 270f else 90f
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        layoutParams = LinearLayout.LayoutParams(eshareDp(20), eshareDp(20))
+                        contentDescription = if (managerHiddenExpanded) "Ciutkan file tersembunyi" else "Tampilkan file tersembunyi"
+                    })
                     appendRenderItem("hidden-grid-header", true) { hiddenHeader }
                     if (managerHiddenExpanded) {
                         hiddenEntries.forEachIndexed { hiddenIndex, file ->
@@ -5302,6 +5728,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         renderList()
         applyAppTypography(root)
+        applyFileManagerTypography(root)
         if (managerSearchVisible && managerSearchQuery.isBlank()) {
             searchInput.requestFocus()
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
@@ -5725,6 +6152,36 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         } catch (error: Exception) { setStatus("Paket aplikasi tidak dapat diperiksa: ${error.message}"); openManagerFileExternally(file) }
     }
 
+    private fun showTarContents(file: File) {
+        try {
+            val listing = EShareExtendedFormats.readTarListing(file)
+            val content = TextView(this).apply {
+                text = listing
+                textSize = 12f
+                setTextColor(Color.parseColor("#DCEAE1"))
+                setPadding(eshareDp(12), eshareDp(10), eshareDp(12), eshareDp(10))
+                typeface = Typeface.create("monospace", Typeface.NORMAL)
+                setTextIsSelectable(true)
+            }
+            val scroll = ScrollView(this).apply {
+                addView(content, ViewGroup.LayoutParams(-1, -2))
+                setBackgroundColor(Color.parseColor("#0A120E"))
+            }
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Isi arsip • " + file.name)
+                .setView(scroll)
+                .setPositiveButton("Tutup", null)
+                .create()
+            dialog.show()
+            val metrics = resources.displayMetrics
+            val dialogWidth = minOf((metrics.widthPixels * 0.88f).toInt(), eshareDp(420))
+            val dialogHeight = minOf((metrics.heightPixels * 0.62f).toInt(), eshareDp(560))
+            dialog.window?.setLayout(dialogWidth, dialogHeight)
+        } catch (error: Exception) {
+            setStatus("Arsip TAR tidak dapat dibaca: " + error.message)
+        }
+    }
+
     private fun showArchiveCompatibility(file: File) {
         AlertDialog.Builder(this).setTitle("Arsip ${file.extension.uppercase(Locale.US)}")
             .setMessage("Arsip terdeteksi. Pembacaan RAR/7Z belum tersedia di viewer internal agar ukuran APK tetap ringan. Buka dengan aplikasi arsip yang terpasang.")
@@ -5753,6 +6210,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun openManagerFile(file: File) {
         if (!file.isFile || !file.canRead()) {
             setStatus("File tidak dapat dibuka.")
+            return
+        }
+        val lowerName = file.name.lowercase(Locale.US)
+        if (lowerName.endsWith(".tar") || lowerName.endsWith(".tar.gz") || lowerName.endsWith(".tgz")) {
+            showTarContents(file)
             return
         }
         when (file.extension.lowercase(Locale.US)) {
@@ -5798,7 +6260,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
     }
 
-    private fun buildPreviewActions(file: File, onDeleted: () -> Unit): LinearLayout {
+    private fun buildPreviewActions(file: File, onDeleted: () -> Unit, onClose: (() -> Unit)? = null): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(eshareDp(14), eshareDp(12), eshareDp(14), eshareDp(8))
@@ -5826,12 +6288,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan file"))
             } catch (error: Exception) { setStatus("Gagal membagikan file: ${error.message}") }
         }
-        action("Buka dengan", Color.WHITE) {
-            try {
-                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan"))
-            } catch (error: Exception) { setStatus("Tidak ada aplikasi yang bisa membuka file ini: ${error.message}") }
+        if (onClose != null) {
+            action("Tutup", Color.WHITE, onClose)
+        } else {
+            action("Buka dengan", Color.WHITE) {
+                try {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan"))
+                } catch (error: Exception) { setStatus("Tidak ada aplikasi yang bisa membuka file ini: ${error.message}") }
+            }
         }
         action("Hapus", Color.parseColor("#FF8F8F")) {
             AlertDialog.Builder(this).setTitle("Hapus file?").setMessage("File \"${file.name}\" akan dihapus dari perangkat.")
@@ -5844,6 +6310,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Format gambar tidak didukung")
             var sample = 1
             while (bounds.outWidth / sample > 1800 || bounds.outHeight / sample > 1800) sample *= 2
             val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
@@ -5855,10 +6322,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 setImageBitmap(bitmap)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
-                setBackgroundColor(Color.parseColor("#050907"))
-                layoutParams = FrameLayout.LayoutParams(-1, -1).apply {
-                    setMargins(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(1))
-                }
+                setBackgroundColor(Color.BLACK)
+                layoutParams = FrameLayout.LayoutParams(-1, -1)
             }
             val zoomDetector = android.view.ScaleGestureDetector(
                 this,
@@ -5873,45 +6338,49 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             )
             image.setOnTouchListener { _, event ->
                 zoomDetector.onTouchEvent(event)
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP && zoomScale < 1.02f) {
+                if (event.actionMasked == MotionEvent.ACTION_UP && zoomScale < 1.02f) {
                     zoomScale = 1f
                     image.scaleX = 1f
                     image.scaleY = 1f
                 }
                 true
             }
-            val frame = FrameLayout(this).apply {
-                setPadding(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(1))
-                background = eshareRounded(Color.parseColor("#07110C"), 20, Color.parseColor("#6610D98A"))
-                clipToOutline = true
-                addView(image)
+            val previousSystemUiVisibility = window.decorView.systemUiVisibility
+            var closed = false
+            fun closePreview() {
+                if (closed) return
+                closed = true
+                standalonePreviewBackAction = null
+                image.setImageDrawable(null)
+                if (!bitmap.isRecycled) bitmap.recycle()
+                window.decorView.systemUiVisibility = previousSystemUiVisibility
+                showFileManager()
             }
-            var previewDialogRef: AlertDialog? = null
+            val frame = FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(image, FrameLayout.LayoutParams(-1, -1))
+            }
             val previewRoot = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(eshareDp(8), eshareDp(8), eshareDp(8), eshareDp(4))
-                background = eshareRounded(Color.parseColor("#050907"), 18)
-                layoutParams = ViewGroup.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(0, 0, 0, 0)
+                setBackgroundColor(Color.BLACK)
+                tag = "eshare-media-preview"
             }
-            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, eshareDp(260)))
-            previewRoot.addView(buildPreviewActions(file) {
-                previewDialogRef?.dismiss()
+            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+            previewRoot.addView(buildPreviewActions(file, {
+                closePreview()
                 setStatus("File dihapus.")
-                if (::screenHost.isInitialized && screenHost.getChildAt(0)?.tag == "eshare-file-manager") showFileManager()
-            })
-            val dialog = AlertDialog.Builder(this).setTitle(file.name).setView(previewRoot).create()
-            previewDialogRef = dialog
-            val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
-            val previousNavVisibility = bottomNav?.visibility
-            bottomNav?.visibility = View.GONE
-            dialog.setOnDismissListener {
-                image.setImageDrawable(null)
-                bitmap.recycle()
-                if (bottomNav != null && previousNavVisibility != null) bottomNav.visibility = previousNavVisibility
-            }
-            dialog.setCanceledOnTouchOutside(true)
-            dialog.show()
-            dialog.window?.setLayout(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }, ::closePreview))
+            standalonePreviewBackAction = ::closePreview
+            replaceScreen(previewRoot, animate = false)
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
         } catch (e: Exception) {
             setStatus("Gagal menampilkan gambar: ${e.message}")
         }
@@ -5923,19 +6392,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
                 return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
             }
-
             val video = VideoView(this)
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                this, "$packageName.fileprovider", file
-            )
-            val frame = FrameLayout(this).apply {
-                setPadding(eshareDp(1), eshareDp(1), eshareDp(1), eshareDp(1))
-                background = eshareRounded(Color.parseColor("#050907"), 20, Color.parseColor("#6610D98A"))
-                clipToOutline = true
-            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             video.setVideoURI(uri)
-            frame.addView(video, FrameLayout.LayoutParams(-1, eshareDp(260), Gravity.CENTER))
-
+            val frame = FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            }
             val controlBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -5946,13 +6409,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 }
                 isClickable = true
                 isFocusable = true
-                layoutParams = FrameLayout.LayoutParams(
-                    -1, -2, Gravity.BOTTOM
-                ).apply {
+                layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
                     setMargins(eshareDp(10), 0, eshareDp(10), eshareDp(10))
                 }
             }
-            val playPause = ImageView(this).apply { setImageResource(android.R.drawable.ic_media_pause); setColorFilter(Color.parseColor("#5FE3B8")); scaleType = ImageView.ScaleType.CENTER_INSIDE; layoutParams = LinearLayout.LayoutParams(eshareDp(34), eshareDp(34)); contentDescription = "Putar atau jeda"; setOnClickListener { if (video.isPlaying) video.pause() else video.start(); setImageResource(if (video.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play) } }
+            val playPause = ImageView(this).apply {
+                setImageResource(android.R.drawable.ic_media_pause)
+                setColorFilter(Color.parseColor("#5FE3B8"))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = LinearLayout.LayoutParams(eshareDp(34), eshareDp(34))
+                contentDescription = "Putar atau jeda"
+                setOnClickListener {
+                    if (video.isPlaying) video.pause() else video.start()
+                    setImageResource(if (video.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+                }
+            }
             val seek = SeekBar(this).apply {
                 max = 1000
                 progressTintList = ColorStateList.valueOf(Color.parseColor("#1ED39A"))
@@ -5970,23 +6441,35 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 includeFontPadding = false
             }
-            controlBar.addView(playPause)
-            controlBar.addView(seek)
-            controlBar.addView(time)
-            frame.addView(controlBar)
-
+            val fullscreen = TextView(this).apply {
+                text = "⛶"
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                contentDescription = "Putar dalam layar penuh landscape"
+                isFocusable = true
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(38)).apply {
+                    marginStart = eshareDp(6)
+                }
+            }
+            val previousOrientation = requestedOrientation
+            val previousSystemUiVisibility = window.decorView.systemUiVisibility
+            var landscapeFullscreen = false
+            var videoPrepared = false
+            var closed = false
             val handler = Handler(Looper.getMainLooper())
             val hideControls = Runnable { controlBar.visibility = View.GONE }
             val updateProgress = object : Runnable {
                 override fun run() {
-                    if (!video.isPlaying || !controlBar.isShown) return
+                    if (closed || !videoPrepared) return
                     val duration = video.duration.coerceAtLeast(0)
                     val position = video.currentPosition.coerceAtLeast(0)
                     if (!seek.isPressed && duration > 0) {
-                        seek.progress = ((position.toLong() * 1000L) / duration).toInt()
+                        seek.progress = ((position.toLong() * 1000L) / duration).toInt().coerceIn(0, 1000)
                     }
                     time.text = "${formatTime(position)} / ${formatTime(duration)}"
-                    handler.postDelayed(this, 450L)
+                    handler.postDelayed(this, 250L)
                 }
             }
             fun revealControls() {
@@ -5994,11 +6477,35 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 handler.removeCallbacks(hideControls)
                 handler.postDelayed(hideControls, 3000L)
                 handler.removeCallbacks(updateProgress)
-                handler.post(updateProgress)
+                if (videoPrepared) handler.post(updateProgress)
+            }
+            fun closePreview() {
+                if (closed) return
+                closed = true
+                standalonePreviewBackAction = null
+                handler.removeCallbacks(hideControls)
+                handler.removeCallbacks(updateProgress)
+                runCatching { video.stopPlayback() }
+                requestedOrientation = previousOrientation
+                window.decorView.systemUiVisibility = previousSystemUiVisibility
+                showFileManager()
+            }
+            controlBar.addView(playPause)
+            controlBar.addView(seek)
+            controlBar.addView(time)
+            controlBar.addView(fullscreen)
+            frame.addView(controlBar)
+            fullscreen.setOnClickListener {
+                landscapeFullscreen = !landscapeFullscreen
+                requestedOrientation = if (landscapeFullscreen) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else previousOrientation
+                fullscreen.contentDescription = if (landscapeFullscreen) "Kembali ke mode portrait" else "Putar dalam layar penuh landscape"
+                revealControls()
             }
             frame.setOnClickListener { revealControls() }
             video.setOnClickListener { revealControls() }
-            controlBar.setOnClickListener { /* keep taps inside the control surface */ }
+            controlBar.setOnClickListener { /* Pertahankan sentuhan di area kontrol. */ }
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -6006,56 +6513,56 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         time.text = "${formatTime((duration.toLong() * progress / 1000L).toInt())} / ${formatTime(duration)}"
                     }
                 }
-                override fun onStartTrackingTouch(bar: SeekBar?) {
-                    handler.removeCallbacks(hideControls)
-                }
+                override fun onStartTrackingTouch(bar: SeekBar?) { handler.removeCallbacks(hideControls) }
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     val duration = video.duration.coerceAtLeast(0)
-                    video.seekTo((duration.toLong() * (bar?.progress ?: 0) / 1000L).toInt())
+                    if (videoPrepared && duration > 0) {
+                        val target = (duration.toLong() * (bar?.progress ?: 0).coerceIn(0, 1000) / 1000L).toInt()
+                        video.seekTo(target.coerceIn(0, duration))
+                        time.text = "${formatTime(target)} / ${formatTime(duration)}"
+                    }
                     revealControls()
                 }
             })
-
-            var previewDialogRef: AlertDialog? = null
             val previewRoot = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(eshareDp(8), eshareDp(8), eshareDp(8), eshareDp(4))
-                background = eshareRounded(Color.parseColor("#050907"), 18)
-                layoutParams = ViewGroup.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(0, 0, 0, 0)
+                setBackgroundColor(Color.BLACK)
+                tag = "eshare-media-preview"
             }
-            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, eshareDp(260)))
-            previewRoot.addView(buildPreviewActions(file) {
-                previewDialogRef?.dismiss()
+            previewRoot.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+            previewRoot.addView(buildPreviewActions(file, {
+                closePreview()
                 setStatus("File dihapus.")
-                if (::screenHost.isInitialized && screenHost.getChildAt(0)?.tag == "eshare-file-manager") showFileManager()
-            })
-            val dialog = AlertDialog.Builder(this).setTitle(file.name).setView(previewRoot).create()
-            previewDialogRef = dialog
-            val bottomNav = window.decorView.findViewWithTag<View>("eshare-bottom-nav")
-            val previousNavVisibility = bottomNav?.visibility
-            bottomNav?.visibility = View.GONE
-            dialog.setOnDismissListener {
-                handler.removeCallbacks(hideControls)
-                handler.removeCallbacks(updateProgress)
-                video.stopPlayback()
-                if (bottomNav != null && previousNavVisibility != null) bottomNav.visibility = previousNavVisibility
-            }
-            dialog.setCanceledOnTouchOutside(true)
-            dialog.show()
-            dialog.window?.setLayout(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }, ::closePreview))
+            standalonePreviewBackAction = ::closePreview
+            replaceScreen(previewRoot, animate = false)
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
             video.setOnPreparedListener { player ->
+                if (closed) return@setOnPreparedListener
                 player.isLooping = false
+                videoPrepared = true
                 seek.max = 1000
                 time.text = "0:00 / ${formatTime(player.duration)}"
                 video.start()
                 playPause.setImageResource(android.R.drawable.ic_media_pause)
                 revealControls()
+                handler.removeCallbacks(updateProgress)
+                handler.post(updateProgress)
             }
             video.setOnCompletionListener {
                 playPause.setImageResource(android.R.drawable.ic_media_play)
                 revealControls()
             }
         } catch (e: Exception) {
+            standalonePreviewBackAction = null
             setStatus("Gagal memutar video: ${e.message}")
         }
     }
@@ -6080,18 +6587,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val play = TextView(this).apply { text = "Putar"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#05251A")); setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0); compoundDrawablePadding = eshareDp(8); setPadding(eshareDp(22), eshareDp(11), eshareDp(22), eshareDp(11)); background = eshareRounded(Color.parseColor("#2BD8A6"), 13); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = eshareDp(10) } }
         panel.addView(play)
         val dialog = AlertDialog.Builder(this).setTitle("Pemutar audio")
-            .setView(panel).setNegativeButton("Tutup", null).create()
+            .setView(panel).setNegativeButton("Minimalkan", null)
+            .setPositiveButton("Tutup", null).create()
         var player: MediaPlayer? = null
+        var audioPrepared = false
         val handler = Handler(Looper.getMainLooper())
         val updater = object : Runnable {
             override fun run() {
                 val current = player ?: return
-                if (current.isPlaying) {
-                    val duration = current.duration.coerceAtLeast(1)
-                    seek.progress = (current.currentPosition * 1000 / duration).coerceIn(0, 1000)
-                    timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((current.currentPosition / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((duration / 1000).toLong())}"
-                    handler.postDelayed(this, 400)
-                }
+                if (!audioPrepared) return
+                val duration = current.duration.coerceAtLeast(1)
+                val position = current.currentPosition.coerceIn(0, duration)
+                if (!seek.isPressed) seek.progress = position
+                timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((position / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((duration / 1000).toLong())}"
+                handler.postDelayed(this, 250L)
             }
         }
         play.setOnClickListener {
@@ -6100,14 +6609,22 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 try {
                     player = MediaPlayer().apply {
                         setDataSource(file.absolutePath)
-                        setOnPreparedListener {
+                        setOnPreparedListener { media ->
+                            audioPrepared = true
                             seek.isEnabled = true
-                            seek.max = it.duration
-                            it.start()
+                            seek.max = media.duration.coerceAtLeast(1)
+                            media.start()
                             play.text = "Jeda"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_pause, 0, 0, 0)
+                            timeLabel.text = "0:00 / ${android.text.format.DateUtils.formatElapsedTime((media.duration / 1000).toLong())}"
+                            handler.removeCallbacks(updater)
                             handler.post(updater)
                         }
-                        setOnCompletionListener { play.text = "Putar"; play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0); seek.progress = 0 }
+                        setOnCompletionListener {
+                            play.text = "Putar"
+                            play.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_play, 0, 0, 0)
+                            seek.progress = 0
+                            timeLabel.text = "0:00 / ${android.text.format.DateUtils.formatElapsedTime((it.duration / 1000).toLong())}"
+                        }
                         setOnErrorListener { _, _, _ -> setStatus("Format audio tidak didukung."); true }
                         prepareAsync()
                     }
@@ -6124,12 +6641,150 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) player?.seekTo(progress)
+                if (fromUser && audioPrepared) {
+                    val duration = player?.duration ?: 0
+                    timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((progress / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((duration / 1000).toLong())}"
+                }
             }
-            override fun onStartTrackingTouch(bar: SeekBar?) {}
-            override fun onStopTrackingTouch(bar: SeekBar?) {}
+            override fun onStartTrackingTouch(bar: SeekBar?) {
+                handler.removeCallbacks(updater)
+            }
+            override fun onStopTrackingTouch(bar: SeekBar?) {
+                val current = player
+                if (audioPrepared && current != null) {
+                    val target = (bar?.progress ?: 0).coerceIn(0, current.duration.coerceAtLeast(0))
+                    current.seekTo(target)
+                    timeLabel.text = "${android.text.format.DateUtils.formatElapsedTime((target / 1000).toLong())} / ${android.text.format.DateUtils.formatElapsedTime((current.duration / 1000).toLong())}"
+                }
+                handler.removeCallbacks(updater)
+                if (audioPrepared) handler.post(updater)
+            }
         })
+        var minimized = false
+        var miniPlayer: LinearLayout? = null
+        fun removeMiniPlayer() {
+            (miniPlayer?.parent as? ViewGroup)?.removeView(miniPlayer)
+            miniPlayer = null
+        }
+        fun reopenPlayer() {
+            removeMiniPlayer()
+            minimized = false
+            dialog.show()
+            dialog.window?.setLayout(
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT
+            )
+        }
+        fun minimizePlayer() {
+            if (minimized) return
+            minimized = true
+            dialog.hide()
+            val mini = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(eshareDp(14), eshareDp(9), eshareDp(13), eshareDp(9))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#173C2B"), Color.parseColor("#10251B"))
+                ).apply {
+                    cornerRadius = eshareDp(24).toFloat()
+                    setStroke(eshareDp(1), Color.parseColor("#5575DDB0"))
+                }
+                elevation = eshareDp(16).toFloat()
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Pemutar audio mini. Sentuh untuk membuka, geser untuk memindahkan."
+                minimumHeight = eshareDp(46)
+            }
+            mini.addView(ImageView(this).apply {
+                setImageResource(if (player?.isPlaying == true) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+                setColorFilter(Color.parseColor("#5FE3B8"))
+                contentDescription = "Status pemutaran"
+                layoutParams = LinearLayout.LayoutParams(eshareDp(21), eshareDp(21)).apply {
+                    marginEnd = eshareDp(9)
+                }
+            })
+            mini.addView(eshareUiLabel(file.name, 11f, Color.WHITE, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginEnd = eshareDp(12)
+                }
+                maxWidth = (resources.displayMetrics.widthPixels * 0.48f).toInt()
+            })
+            mini.addView(eshareUiLabel("BUKA", 9f, Color.parseColor("#5FE3B8"), true).apply {
+                setPadding(eshareDp(10), eshareDp(6), eshareDp(2), eshareDp(6))
+            })
+
+            val decor = window.decorView as? ViewGroup
+            if (decor != null) {
+                val params = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.LEFT).apply {
+                    topMargin = (ViewCompat.getRootWindowInsets(decor)
+                        ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: eshareDp(28)) + eshareDp(8)
+                }
+                mini.setOnClickListener { reopenPlayer() }
+                mini.setOnTouchListener { view, event ->
+                    val lp = view.layoutParams as? FrameLayout.LayoutParams
+                        ?: return@setOnTouchListener false
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            view.tag = floatArrayOf(
+                                event.rawX, event.rawY, lp.leftMargin.toFloat(), lp.topMargin.toFloat()
+                            )
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val state = view.tag as? FloatArray
+                                ?: return@setOnTouchListener true
+                            val dx = event.rawX - state[0]
+                            val dy = event.rawY - state[1]
+                            val minX = eshareDp(6)
+                            val maxX = (decor.width - view.width - eshareDp(6)).coerceAtLeast(minX)
+                            val statusTop = (ViewCompat.getRootWindowInsets(decor)
+                                ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: eshareDp(28)) + eshareDp(4)
+                            val navBottom = ViewCompat.getRootWindowInsets(decor)
+                                ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: eshareDp(8)
+                            val maxY = (decor.height - view.height - navBottom - eshareDp(8)).coerceAtLeast(statusTop)
+                            lp.leftMargin = (state[2] + dx).toInt().coerceIn(minX, maxX)
+                            lp.topMargin = (state[3] + dy).toInt().coerceIn(statusTop, maxY)
+                            view.layoutParams = lp
+                            true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            val state = view.tag as? FloatArray
+                            view.tag = null
+                            if (state != null) {
+                                val moved = kotlin.math.hypot(
+                                    (event.rawX - state[0]).toDouble(),
+                                    (event.rawY - state[1]).toDouble()
+                                ) > android.view.ViewConfiguration.get(this).scaledTouchSlop
+                                if (!moved) view.performClick()
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            view.tag = null
+                            true
+                        }
+                        else -> true
+                    }
+                }
+                decor.addView(mini, params)
+                miniPlayer = mini
+                mini.post {
+                    if (mini.parent == decor) {
+                        val lp = mini.layoutParams as FrameLayout.LayoutParams
+                        lp.leftMargin = ((decor.width - mini.width) / 2).coerceAtLeast(eshareDp(6))
+                        mini.layoutParams = lp
+                    }
+                }
+            }
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener { minimizePlayer() }
+        }
         dialog.setOnDismissListener {
+            removeMiniPlayer()
             handler.removeCallbacksAndMessages(null)
             try { player?.stop() } catch (_: Exception) {}
             player?.release()
@@ -6310,9 +6965,29 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             name == ".." -> openFolder(folder.substringBeforeLast("/", ""))
                             name.endsWith("/") -> openFolder(prefix + name.removeSuffix("/"))
                             header != null -> {
-                                val detail = "Nama: ${header.fileName}\nUkuran: ${eshareFormatBytes(header.uncompressedSize)}\nUkuran terkompresi: ${eshareFormatBytes(header.compressedSize)}"
-                                AlertDialog.Builder(this).setTitle("Detail file ZIP").setMessage(detail)
-                                    .setPositiveButton("Tutup", null).show()
+                                if (!header.isDirectory && header.fileName.substringAfterLast('/').endsWith(".apk", true)) {
+                                    val apkName = header.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                    val targetDir = File(cacheDir, "zip-apk/${java.util.UUID.randomUUID()}").apply { mkdirs() }
+                                    setStatus("Menyiapkan APK dari arsip…")
+                                    Thread {
+                                        val extracted = runCatching {
+                                            zip.extractFile(header, targetDir.absolutePath, apkName)
+                                            File(targetDir, apkName).takeIf { it.isFile && it.length() > 0L }
+                                                ?: throw IOException("APK hasil ekstraksi tidak valid.")
+                                        }.getOrElse { error ->
+                                            runOnUiThread { setStatus("APK di dalam ZIP gagal diekstrak: ${error.message}") }
+                                            null
+                                        }
+                                        if (extracted != null) runOnUiThread {
+                                            setStatus("APK siap dipasang.")
+                                            installManagerApk(extracted)
+                                        }
+                                    }.start()
+                                } else {
+                                    val detail = "Nama: ${header.fileName}\nUkuran: ${eshareFormatBytes(header.uncompressedSize)}\nUkuran terkompresi: ${eshareFormatBytes(header.compressedSize)}"
+                                    AlertDialog.Builder(this).setTitle("Detail file ZIP").setMessage(detail)
+                                        .setPositiveButton("Tutup", null).show()
+                                }
                             }
                         }
                     }.setNegativeButton("Tutup", null)
@@ -6401,8 +7076,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun isManagerTextFile(file: File): Boolean =
         file.extension.lowercase(Locale.US) in setOf(
-            "txt", "html", "htm", "css", "js", "json", "xml", "md", "csv",
-            "log", "kt", "java", "py", "yaml", "yml", "ini", "sh", "gradle"
+            // Documents and web
+            "txt", "text", "md", "markdown", "csv", "tsv", "log",
+            "html", "htm", "xhtml", "css", "scss", "sass", "less",
+            "js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "jsonc",
+            "xml", "svg", "yaml", "yml", "toml", "ini", "conf", "cfg",
+            "properties", "env",
+            // Apps Script and common programming languages
+            "gs", "py", "pyw", "java", "kt", "kts", "swift", "c", "h",
+            "cc", "cpp", "cxx", "hpp", "hh", "cs", "php", "rb", "go",
+            "rs", "dart", "scala", "gradle", "groovy", "sql", "r",
+            "lua", "pl", "pm", "sh", "bash", "zsh", "fish", "bat",
+            "cmd", "ps1", "dockerfile", "makefile", "mk", "vue", "svelte"
         )
 
     private fun showTextFileViewer(file: File) {
@@ -6946,7 +7631,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
         }
         if (file.extension.equals("html", true) || file.extension.equals("htm", true)) {
-            tool("Preview", android.R.drawable.ic_menu_view) { showHtmlPreview(file, editor.text.toString()) }
+            tool("Preview", android.R.drawable.ic_menu_view) {
+                val previewHtml = editor.text.toString()
+                dialog.dismiss()
+                showHtmlPreview(file, previewHtml)
+            }
         }
 
         toolbarScroll.addView(toolbar)
@@ -7060,14 +7749,81 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         }    }
 
     private fun showHtmlPreview(file: File, html: String) {
+        val parent = file.parentFile ?: filesDir
+        val baseUrl = Uri.fromFile(parent).toString().trimEnd('/') + "/"
+        val previousSystemUiVisibility = window.decorView.systemUiVisibility
+        val previousStatusBarColor = window.statusBarColor
+        var closed = false
         val web = android.webkit.WebView(this).apply {
             setBackgroundColor(Color.WHITE)
-            settings.javaScriptEnabled = false
-            settings.domStorageEnabled = false
-            loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.allowContentAccess = false
+            // File HTML lokal perlu membaca CSS, gambar, dan skrip relatif dari folder yang sama.
+            // Akses universal tetap dimatikan agar halaman lokal tidak dapat membaca origin lain.
+            settings.allowFileAccessFromFileURLs = true
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.loadsImagesAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            webViewClient = android.webkit.WebViewClient()
+            webChromeClient = android.webkit.WebChromeClient()
+            loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", Uri.fromFile(file).toString())
         }
-        AlertDialog.Builder(this).setTitle("Preview • ${file.name}")
-            .setView(web).setPositiveButton("Tutup", null).show()
+        fun closePreview() {
+            if (closed) return
+            closed = true
+            standalonePreviewBackAction = null
+            web.stopLoading()
+            web.loadUrl("about:blank")
+            web.destroy()
+            window.decorView.systemUiVisibility = previousSystemUiVisibility
+            window.statusBarColor = previousStatusBarColor
+            // Return directly to the editor with the exact text that was previewed,
+            // including unsaved changes, instead of dropping the user in File Manager.
+            showTextEditorDialog(file, html, allowEdit = true)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // Content now lays out below the Android status bar; keep a little
+            // extra breathing room so the Preview title and Close action never overlap it.
+            setPadding(eshareDp(14), eshareDp(16), eshareDp(14), 0)
+            setBackgroundColor(Color.parseColor("#0A120F"))
+            tag = "eshare-html-preview"
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, eshareDp(48))
+        }
+        header.addView(eshareUiLabel("Preview • ${file.name}", 13f, Color.WHITE, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        header.addView(eshareActionButton("Tutup", Color.parseColor("#1B3027"), Color.parseColor("#DCEAE1")) {
+            closePreview()
+        }.apply {
+            textSize = 11f
+            setPadding(eshareDp(16), 0, eshareDp(16), 0)
+            background = eshareRounded(Color.parseColor("#1B3027"), 12, Color.parseColor("#355448"))
+            contentDescription = "Tutup preview dan kembali ke editor"
+            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(38))
+        })
+        root.addView(header)
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        standalonePreviewBackAction = ::closePreview
+        // Do not draw edge-to-edge behind the status bar on this screen.
+        // Let Android apply the status-bar inset to the standalone preview.
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        window.statusBarColor = Color.parseColor("#0A120F")
+        replaceScreen(root, animate = false)
     }
 
     private fun installManagerApk(file: File) {
@@ -8634,6 +9390,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && receiving) {
                         setStatus("Sharing Area dibuat. Menunggu perangkat bergabung.")
+                        appRuntime.updateForegroundTask("host", "Sharing Area aktif • menunggu perangkat bergabung")
                         showSharingAreaPage()
                     }
                 }
@@ -8757,6 +9514,12 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     // tidak boleh memicu publikasi ulang daftar anggota.
                     if (!hostSessions.contains(session) || !session.isConnected()) return
                     publishSharingMembers()
+                    val connectedCount = hostSessions.count { it.isConnected() }
+                    appRuntime.updateForegroundTask(
+                        "host",
+                        if (connectedCount > 0) "Sharing Area aktif • $connectedCount perangkat terhubung"
+                        else "Sharing Area aktif • menunggu perangkat bergabung"
+                    )
                 } else {
                     // Abaikan identitas dari socket lama yang terlambat menyelesaikan handshake.
                     if (sharingSession !== session) return
@@ -8893,6 +9656,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     expireHistoryFileAccess(session.remotePeerName)
                     publishSharingMembers()
                     setStatus("Sharing Area aktif • $remainingHostPeers perangkat terhubung")
+                    appRuntime.updateForegroundTask(
+                        "host",
+                        if (remainingHostPeers > 0) "Sharing Area aktif • $remainingHostPeers perangkat terhubung"
+                        else "Sharing Area aktif • menunggu perangkat bergabung"
+                    )
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             showSharingAreaPage()
