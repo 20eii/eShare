@@ -115,13 +115,6 @@ internal class EShareP2pController(context: Context) {
         val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
         val ssid = "DIRECT-eShare-$suffix"
         val passphrase = UUID.randomUUID().toString().replace("-", "").take(16)
-        val selectedBand = appContext.getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE)
-            .getString("band", "5") ?: "5"
-        val requestedBand = if (selectedBand == "2.4") {
-            WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
-        } else {
-            WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
-        }
         pendingSsid = ssid
         pendingPassphrase = passphrase
         awaitingGroup = true
@@ -134,7 +127,6 @@ internal class EShareP2pController(context: Context) {
             WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
                 .setPassphrase(passphrase)
-                .setGroupOperatingBand(requestedBand)
                 .build()
         }.getOrElse {
             fail("GROUP_CONFIG_FAILED", it.message ?: "Konfigurasi Wi-Fi Direct gagal.")
@@ -165,7 +157,7 @@ internal class EShareP2pController(context: Context) {
                     if (reason == WifiP2pManager.BUSY) {
                         "Wi-Fi Direct masih sibuk setelah beberapa percobaan. Matikan koneksi Wi-Fi Direct lain lalu coba lagi."
                     } else {
-                        "Android menolak pembuatan area (kode " + reason + "). Periksa dukungan band yang dipilih pada perangkat."
+                        "Android menolak pembuatan area (kode " + reason + "). Periksa status Wi-Fi Direct perangkat lalu coba lagi."
                     }
                 )
             }
