@@ -39,6 +39,7 @@ internal class EShareHostRuntime(
     val isHosting: Boolean get() = hosting
     val isStarting: Boolean get() = starting
 
+    // Manual band selection is intentionally hidden unless the full secure API set exists.
     /** True only when this Android build exposes the secure public band-config APIs. */
     fun canConfigureBandSelection(): Boolean {
         if (Build.VERSION.SDK_INT < 36) return false
