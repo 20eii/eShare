@@ -30,7 +30,8 @@ internal class EShareOutgoingFileStreamer(
         displayName: String,
         cancelled: AtomicBoolean,
         onBytesSent: (Int) -> Unit,
-        onProgress: (Long) -> Unit
+        onProgress: (Long) -> Unit,
+        onStageMetrics: ((readNanos: Long, writeNanos: Long, totalNanos: Long) -> Unit)? = null
     ) {
         if (expectedBytes < 0L) throw IOException("Ukuran file $displayName tidak valid.")
         if (cancelled.get()) throw IOException("Pengiriman dibatalkan.")
@@ -60,16 +61,22 @@ internal class EShareOutgoingFileStreamer(
         try {
             val buffer = ByteArray(BUFFER_SIZE)
             var sent = 0L
-            var lastProgressAt = System.nanoTime()
+            var readNanos = 0L
+            var writeNanos = 0L
+            val transferStartedAt = System.nanoTime()
+            var lastProgressAt = transferStartedAt
             while (sent < expectedBytes) {
                 if (cancelled.get()) throw IOException("Pengiriman dibatalkan.")
                 if (timedOut.get()) throw sourceTimeout(displayName)
 
+                val readStartedAt = System.nanoTime()
                 val read = try {
                     input.read(buffer, 0, minOf(buffer.size.toLong(), expectedBytes - sent).toInt())
                 } catch (error: IOException) {
                     if (timedOut.get()) throw sourceTimeout(displayName, error)
                     throw error
+                } finally {
+                    readNanos += System.nanoTime() - readStartedAt
                 }
                 lastReadAt.set(System.nanoTime())
                 if (timedOut.get()) throw sourceTimeout(displayName)
@@ -79,7 +86,12 @@ internal class EShareOutgoingFileStreamer(
                 if (read == 0) continue
                 if (cancelled.get()) throw IOException("Pengiriman dibatalkan.")
 
-                output.write(buffer, 0, read)
+                val writeStartedAt = System.nanoTime()
+                try {
+                    output.write(buffer, 0, read)
+                } finally {
+                    writeNanos += System.nanoTime() - writeStartedAt
+                }
                 sent += read
                 onBytesSent(read)
 
@@ -90,6 +102,8 @@ internal class EShareOutgoingFileStreamer(
                     lastProgressAt = now
                 }
             }
+            val totalNanos = System.nanoTime() - transferStartedAt
+            runCatching { onStageMetrics?.invoke(readNanos, writeNanos, totalNanos) }
         } finally {
             active.set(false)
             watchdog.interrupt()
