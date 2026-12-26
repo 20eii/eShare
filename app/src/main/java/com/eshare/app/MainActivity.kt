@@ -10584,6 +10584,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 if (attemptGeneration != joinAttemptGeneration) return
                 connectionAttemptActive = false
                 sending = false
+                appRuntime.p2pController.stop()
                 sharingSession?.disconnect()
                 sharingSession = null
                 runOnUiThread { setStatus(message) }
