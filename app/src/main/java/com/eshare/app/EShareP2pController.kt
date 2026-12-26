@@ -141,19 +141,36 @@ internal class EShareP2pController(context: Context) {
             return
         }
         target.onState("Membuat Sharing Area Wi-Fi Direct...")
+        requestCreateGroup(config, requestGeneration, 0)
+    }
+
+    private fun requestCreateGroup(config: WifiP2pConfig, requestGeneration: Int, retry: Int) {
+        if (requestGeneration != generation || !awaitingGroup) return
         manager.createGroup(channel, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 if (requestGeneration != generation) return
                 ownsGroup = true
-                target.onState("Permintaan area diterima. Menunggu grup Wi-Fi Direct aktif...")
+                listener?.onState("Permintaan area diterima. Menunggu grup Wi-Fi Direct aktif...")
             }
+
             override fun onFailure(reason: Int) {
                 if (requestGeneration != generation) return
-                fail("CREATE_GROUP_FAILED", "Android menolak pembuatan area (kode $reason).")
+                if (reason == WifiP2pManager.BUSY && retry < CREATE_BUSY_RETRIES) {
+                    listener?.onState("Wi-Fi Direct sedang sibuk. Mencoba lagi (" + (retry + 1) + "/" + CREATE_BUSY_RETRIES + ")...")
+                    handler.postDelayed({ requestCreateGroup(config, requestGeneration, retry + 1) }, CREATE_BUSY_RETRY_DELAY_MS)
+                    return
+                }
+                fail(
+                    "CREATE_GROUP_FAILED",
+                    if (reason == WifiP2pManager.BUSY) {
+                        "Wi-Fi Direct masih sibuk setelah beberapa percobaan. Matikan koneksi Wi-Fi Direct lain lalu coba lagi."
+                    } else {
+                        "Android menolak pembuatan area (kode " + reason + "). Periksa dukungan band yang dipilih pada perangkat."
+                    }
+                )
             }
         })
     }
-
     @Synchronized
     fun join(invite: EShareP2pInvitePayload.Invite, target: Listener) {
         begin(target)
@@ -307,6 +324,8 @@ internal class EShareP2pController(context: Context) {
 
     companion object {
         private const val JOIN_TIMEOUT_MS = 30_000L
+        private const val CREATE_BUSY_RETRIES = 3
+        private const val CREATE_BUSY_RETRY_DELAY_MS = 1_200L
         private const val GROUP_INFO_RETRY_DELAY_MS = 500L
         private const val MAX_GROUP_INFO_RETRIES = 12
     }
