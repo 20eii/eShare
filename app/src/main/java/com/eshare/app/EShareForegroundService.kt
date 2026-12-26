@@ -23,12 +23,14 @@ internal class EShareForegroundService : Service() {
     private val notificationHandler = Handler(Looper.getMainLooper())
     private var activeMessage = "Menjaga koneksi dan transfer tetap aktif"
     private var pulseBright = true
+    private var orbitRotation = 0f
     private var pulseRunning = false
 
     private val notificationPulse = object : Runnable {
         override fun run() {
             if (!pulseRunning) return
             pulseBright = !pulseBright
+            orbitRotation = (orbitRotation + 45f) % 360f
             try {
                 getSystemService(NotificationManager::class.java)
                     .notify(NOTIFICATION_ID, buildNotification(activeMessage))
@@ -96,6 +98,7 @@ internal class EShareForegroundService : Service() {
         val content = RemoteViews(packageName, R.layout.eshare_notification_active).apply {
             setTextViewText(R.id.notification_title, "eShare sedang aktif")
             setTextViewText(R.id.notification_message, message)
+            setFloat(R.id.notification_orbit_icon, "setRotation", orbitRotation)
             setInt(
                 R.id.notification_activity_dot,
                 "setImageAlpha",
@@ -103,7 +106,7 @@ internal class EShareForegroundService : Service() {
             )
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setSmallIcon(R.drawable.eshare_ic_notification_orbit)
             .setContentTitle("eShare sedang aktif")
             .setContentText(message)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
