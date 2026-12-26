@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- Debug-only diagnostic activity. Deliberately has no LAUNCHER intent
+             so installing a debug build still opens the normal eShare app. -->
         <activity
             android:name=".debug.P2pDiagnosticActivity"
             android:exported="true"
             android:label="P2P Diagnostic"
-            android:theme="@style/EShareAppTheme">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/EShareAppTheme" />
     </application>
 </manifest>
