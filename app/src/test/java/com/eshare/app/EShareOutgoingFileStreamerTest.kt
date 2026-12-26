@@ -34,6 +34,30 @@ class EShareOutgoingFileStreamerTest {
     }
 
     @Test
+    fun reportsNonNegativeSourceAndOutputStageTimings() {
+        val payload = ByteArray(32_768) { (it % 239).toByte() }
+        var metrics: Triple<Long, Long, Long>? = null
+
+        EShareOutgoingFileStreamer().write(
+            input = ByteArrayInputStream(payload),
+            output = ByteArrayOutputStream(),
+            expectedBytes = payload.size.toLong(),
+            displayName = "metrics.bin",
+            cancelled = AtomicBoolean(false),
+            onBytesSent = {},
+            onProgress = {},
+            onStageMetrics = { readNanos, writeNanos, totalNanos ->
+                metrics = Triple(readNanos, writeNanos, totalNanos)
+            }
+        )
+
+        val measured = metrics ?: throw AssertionError("Stage metrics callback was not invoked")
+        assertEquals(true, measured.first >= 0L)
+        assertEquals(true, measured.second >= 0L)
+        assertEquals(true, measured.third >= 0L)
+    }
+
+    @Test
     fun rejectsSourceThatEndsBeforeAnnouncedSize() {
         val output = ByteArrayOutputStream()
         assertThrows(EOFException::class.java) {
