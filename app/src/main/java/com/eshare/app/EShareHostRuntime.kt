@@ -68,7 +68,7 @@ internal class EShareHostRuntime(
         val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         var callbackReservation: WifiManager.LocalOnlyHotspotReservation? = null
         val handler = Handler(Looper.getMainLooper())
-        val requestedBand = chooseBestHotspotBand(wifiManager)
+        val requestedBand = selectedHotspotBand(wifiManager)
         var automaticFallbackAttempted = false
         var customConfigurationSubmitted = false
         val callback = object : WifiManager.LocalOnlyHotspotCallback() {
@@ -201,18 +201,20 @@ internal class EShareHostRuntime(
     }
 
     /**
-     * Pick the fastest generally compatible band without exposing Wi-Fi settings
-     * to users. Android/vendor validation remains authoritative; failed custom
-     * setup silently falls back to the platform-managed Local-Only Hotspot.
+     * Apply the saved user preference when Android 16 and the hardware expose
+     * custom Local-Only Hotspot configuration. Older systems remain automatic.
      */
-    private fun chooseBestHotspotBand(wifiManager: WifiManager): HotspotBand {
+    private fun selectedHotspotBand(wifiManager: WifiManager): HotspotBand {
         if (Build.VERSION.SDK_INT < 36) return HotspotBand.AUTO
+        val selected = appContext.getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE)
+            .getString("band", "5") ?: "5"
         return runCatching {
-            if (wifiManager.is5GHzBandSupported()) return HotspotBand.GHZ_5
-            if (Build.VERSION.SDK_INT >= 31 && wifiManager.is24GHzBandSupported()) return HotspotBand.GHZ_2_4
-            HotspotBand.AUTO
+            when (selected) {
+                "2.4" -> if (wifiManager.is24GHzBandSupported()) HotspotBand.GHZ_2_4 else HotspotBand.AUTO
+                else -> if (wifiManager.is5GHzBandSupported()) HotspotBand.GHZ_5 else HotspotBand.AUTO
+            }
         }.onFailure {
-            Log.w("eShare-WiFi", "Unable to inspect hotspot band capability; using Android automatic mode", it)
+            Log.w("eShare-WiFi", "Unable to apply selected hotspot band; using Android automatic mode", it)
         }.getOrDefault(HotspotBand.AUTO)
     }
 
