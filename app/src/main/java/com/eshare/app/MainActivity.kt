@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity() {
         private var pendingJoinAfterPermission = false
     private val receiving: Boolean get() = hostRuntime.isHosting
     @Volatile private var startingReceive = false
+    private var selectedHotspotBand = EShareHostRuntime.HotspotBand.AUTO
 
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var senderSocket: Socket? = null
@@ -538,7 +539,7 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             if (result.values.all { it }) {
-                prepareReceiveStart()
+                showHotspotBandPicker()
             } else {
                 setStatus("Izin ditolak. Hotspot lokal butuh izin perangkat Wi-Fi terdekat / lokasi.")
             }
@@ -9072,10 +9073,45 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             Manifest.permission.ACCESS_FINE_LOCATION
         }
         if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
-            prepareReceiveStart()
+            showHotspotBandPicker()
         } else {
             permissionLauncher.launch(arrayOf(permission))
         }
+    }
+
+    private fun showHotspotBandPicker() {
+        val bands = mutableListOf(EShareHostRuntime.HotspotBand.AUTO)
+        val labels = mutableListOf("Otomatis (direkomendasikan)")
+        val wifiManager = getSystemService(Context.WIFI_SERVICE) as WifiManager
+        if (Build.VERSION.SDK_INT >= 36) {
+            runCatching {
+                if (wifiManager.is24GHzBandSupported()) {
+                    bands.add(EShareHostRuntime.HotspotBand.GHZ_2_4)
+                    labels.add("2,4 GHz • jangkauan lebih luas")
+                }
+                if (wifiManager.is5GHzBandSupported()) {
+                    bands.add(EShareHostRuntime.HotspotBand.GHZ_5)
+                    labels.add("5 GHz • potensi kecepatan lebih tinggi")
+                }
+            }.onFailure {
+                Log.w("eShare-WiFi", "Unable to detect supported hotspot bands", it)
+            }
+        }
+        if (bands.size == 1) {
+            selectedHotspotBand = EShareHostRuntime.HotspotBand.AUTO
+            prepareReceiveStart()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Frekuensi Sharing Area")
+            .setMessage("Pilihan mengikuti kemampuan Wi-Fi dan dukungan Android pada HP yang membuat area.")
+            .setSingleChoiceItems(labels.toTypedArray(), 0) { dialog, which ->
+                selectedHotspotBand = bands.getOrElse(which) { EShareHostRuntime.HotspotBand.AUTO }
+                dialog.dismiss()
+                prepareReceiveStart()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     // Lepaskan request Wi-Fi dari mode pengirim terlebih dahulu. Android/OEM
@@ -9105,7 +9141,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             "Menyiapkan ulang hotspot lokal (${retry + 1}/3)..."
         setStatus(preparationMessage)
         receiveWaitText?.text = preparationMessage
-        hostRuntime.requestHotspot(retry)
+        hostRuntime.requestHotspot(retry, selectedHotspotBand)
         requestNotificationPermissionIfNeeded()
     }
 
@@ -9436,7 +9472,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     setStatus("Radio Wi-Fi masih berpindah dari mode pengirim. Mencoba menyalakan hotspot lagi otomatis...")
                     Handler(Looper.getMainLooper()).postDelayed({
                         if (startingReceive && hotspotReservation == null && !receiving) {
-                            hostRuntime.requestHotspot(retry + 1)
+                            hostRuntime.requestHotspot(retry + 1, selectedHotspotBand)
                         }
                     }, 2000)
                 } else {
