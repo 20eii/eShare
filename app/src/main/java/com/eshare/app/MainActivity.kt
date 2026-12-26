@@ -10168,6 +10168,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Kalau percobaan pertama gagal, otomatis coba tipe satunya.
         // Satu QR = satu permintaan koneksi Android. Jangan mencoba beberapa
         // security mode berantai karena setiap request dapat memicu dialog sistem baru.
+        if (p2pInvite != null) {
+            connectToSharingArea()
+            return
+        }
         val attempts = listOf(when (scannedSecurityType) {
             0 -> "OPEN"
             1 -> "WPA2"
@@ -10488,7 +10492,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val ssid = scannedSsid
         val pass = scannedPassword
         val ip = scannedIp
-        if (ssid.isEmpty() || ip.isEmpty() || (pass.isEmpty() && scannedSecurityType != 0)) {
+        val p2pInvite = scannedP2pInvite
+        if (p2pInvite == null && (ssid.isEmpty() || ip.isEmpty() || (pass.isEmpty() && scannedSecurityType != 0))) {
             setStatus("QR tidak lengkap. Scan QR Sharing Area lagi.")
             return
         }
