@@ -515,8 +515,8 @@ internal class SharingSession private constructor(
 
     companion object {
         private const val TAG = "eShare-Session"
-        private const val BUFFER_SIZE = 256 * 1024
-        private const val SOCKET_BUFFER_SIZE = 1024 * 1024
+        private const val BUFFER_SIZE = 1024 * 1024
+        private const val SOCKET_BUFFER_SIZE = 4 * 1024 * 1024
         private const val MAX_FILES = 1000
         private const val ACK_TIMEOUT_SECONDS = 180L
         private const val HANDSHAKE_TIMEOUT_MS = 15_000
