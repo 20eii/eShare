@@ -241,13 +241,20 @@ internal class EShareHostRuntime(
         hotspot: WifiManager.LocalOnlyHotspotReservation,
         listener: SharingSession.Listener,
         deviceName: String,
-        port: Int
+        port: Int,
+        frequencyMhz: Int
     ): Boolean {
         val token: Long
         synchronized(lock) {
             if (hosting || starting) return false
             reservation = hotspot
             starting = true
+            activeBandLabel = when (frequencyMhz) {
+                in 2400..2500 -> "2.4 GHz"
+                in 4900..5900 -> "5 GHz"
+                in 5925..7125 -> "6 GHz"
+                else -> "—"
+            }
             token = ++generation
         }
         Thread({
