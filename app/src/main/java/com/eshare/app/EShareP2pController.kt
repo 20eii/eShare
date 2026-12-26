@@ -52,6 +52,8 @@ internal class EShareP2pController(context: Context) {
     @Volatile private var listener: Listener? = null
     @Volatile private var ownsGroup = false
     @Volatile private var hasJoinedGroup = false
+    @Volatile var activeLink: Link? = null
+        private set
     @Volatile private var joining = false
     @Volatile private var pendingSsid = ""
     @Volatile private var pendingPassphrase = ""
@@ -174,6 +176,7 @@ internal class EShareP2pController(context: Context) {
         val shouldRemoveGroup = ownsGroup || hasJoinedGroup
         ownsGroup = false
         hasJoinedGroup = false
+        activeLink = null
         listener = null
         if (shouldRemoveGroup) {
             manager.removeGroup(channel, object : WifiP2pManager.ActionListener {
@@ -216,6 +219,7 @@ internal class EShareP2pController(context: Context) {
                     passphrase = passphrase,
                     frequencyMhz = group.frequency
                 )
+                activeLink = link
                 joining = false
                 handler.removeCallbacks(timeout)
                 listener?.onConnected(link)
