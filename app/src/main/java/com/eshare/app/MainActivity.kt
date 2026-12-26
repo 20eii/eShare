@@ -9287,7 +9287,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 hostRuntime.publishInvite(
                     EShareHostRuntime.HostInvite(link.ssid, link.passphrase, 1, payload)
                 )
-                setStatus("Wi-Fi Direct aktif (\${link.bandLabel}). Menyiapkan server Sharing Area...")
+                setStatus("Wi-Fi Direct aktif (${link.bandLabel}). Menyiapkan server Sharing Area...")
                 if (!hostRuntime.startP2p(
                         link.groupOwnerAddress,
                         createSessionListener(),
@@ -9311,7 +9311,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                         setStatus(message)
                     }
                 }
-                EShareDiagnosticLog.record("p2p-host", "\${code}: \${message}")
+                EShareDiagnosticLog.record("p2p-host", "${code}: ${message}")
             }
         })
         requestNotificationPermissionIfNeeded()
@@ -10533,7 +10533,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     onFailed("P2P_WRONG_ROLE", "Perangkat ini terhubung sebagai Group Owner, bukan pengirim.")
                     return
                 }
-                setStatus("Wi-Fi Direct terhubung (\${link.bandLabel}). Membuka jalur transfer...")
+                setStatus("Wi-Fi Direct terhubung (${link.bandLabel}). Membuka jalur transfer...")
                 Thread {
                     try {
                         localDeviceLabel = localDeviceIdentity()
@@ -10566,7 +10566,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             sending = false
                             appRuntime.p2pController.stop()
                             runOnUiThread {
-                                setStatus("Gagal membuka koneksi Wi-Fi Direct: \${error.message}")
+                                setStatus("Gagal membuka koneksi Wi-Fi Direct: ${error.message}")
                             }
                         }
                     }
@@ -10578,7 +10578,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 connectionAttemptActive = false
                 sending = false
                 runOnUiThread { setStatus(message) }
-                EShareDiagnosticLog.record("p2p-join", "\${code}: \${message}")
+                EShareDiagnosticLog.record("p2p-join", "${code}: ${message}")
             }
         })
     }
