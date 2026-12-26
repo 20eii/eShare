@@ -421,6 +421,7 @@ class MainActivity : ComponentActivity() {
             transferUiTickerRunning = false
             refreshFloatingTransferPill()
             updateSharingEtaLabel()
+            updateSessionTransferStats()
             val active = synchronized(receivedFiles) { receivedFiles.any { it.status == "Mengirim" || it.status == "Menerima" } }
             if (active) startTransferUiTicker()
         }
@@ -2678,7 +2679,7 @@ Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Peru
             etaView.visibility = View.GONE
             return
         }
-        val transferred = if (item.outgoing) item.size * item.progress.coerceIn(0, 100) / 100L else item.receivedBytes.coerceIn(0L, item.size.coerceAtLeast(0L))
+        val transferred = item.receivedBytes.coerceIn(0L, item.size.coerceAtLeast(0L))
         val remaining = (item.size - transferred).coerceAtLeast(0L)
         val seconds = if (item.speed > 0.0) (remaining / item.speed).toLong().coerceAtLeast(0L) else -1L
         etaView.text = (if (item.outgoing) "MENGIRIM" else "MENERIMA") + " • " + formatTransferEta(seconds)
@@ -2698,7 +2699,7 @@ Kebijakan ini menjelaskan perilaku aplikasi sebagaimana dirancang saat ini. Peru
         }
         val item = active.firstOrNull()
         val label = item?.let {
-            val transferred = if (it.outgoing) it.size * it.progress.coerceIn(0, 100) / 100L else it.receivedBytes.coerceAtLeast(0L)
+            val transferred = it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
             val remaining = (it.size - transferred).coerceAtLeast(0L)
             val seconds = if (it.speed > 0.0) (remaining / it.speed).toLong() else -1L
             val eta = " • " + formatTransferEta(seconds)
@@ -3562,10 +3563,6 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             root.addView(progressContainer)
 
             // Stats: total terkirim, diterima, kecepatan.
-            fun transferredBytes(item: EShareReceivedFile): Long {
-                return if (item.status == "Selesai") item.size
-                else item.size * item.progress.coerceIn(0, 100) / 100L
-            }
             val totalSent = sessionSnapshot.filter { it.outgoing }.sumOf {
                 if (it.status == "Selesai") it.size else it.receivedBytes.coerceIn(0L, it.size.coerceAtLeast(0L))
             }
