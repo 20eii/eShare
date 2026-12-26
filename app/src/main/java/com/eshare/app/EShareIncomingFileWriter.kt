@@ -109,16 +109,32 @@ internal class EShareIncomingFileWriter(
             val buffer = ByteArray(BUFFER_SIZE)
             var remaining = size
             var received = 0L
+            var socketReadNanos = 0L
+            var bufferedWriteNanos = 0L
+            var flushNanos = 0L
+            var closeNanos = 0L
+            var finalizeNanos = 0L
+            val transferStartedAt = System.nanoTime()
             var lastSpeedSampleAt = SystemClock.elapsedRealtime()
             var lastSpeedSampleBytes = 0L
             while (remaining > 0L) {
-                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                val readStartedAt = System.nanoTime()
+                val read = try {
+                    input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                } finally {
+                    socketReadNanos += System.nanoTime() - readStartedAt
+                }
                 if (read < 0) throw EOFException("Koneksi putus di tengah file $safeName")
                 if (read == 0) continue
                 if (storageFailure == null) {
                     try {
                         val destination = output ?: throw IOException("Stream tujuan $safeName tidak tersedia.")
-                        destination.write(buffer, 0, read)
+                        val writeStartedAt = System.nanoTime()
+                        try {
+                            destination.write(buffer, 0, read)
+                        } finally {
+                            bufferedWriteNanos += System.nanoTime() - writeStartedAt
+                        }
                     } catch (e: Exception) {
                         storageFailure = e
                         val failedOutput = output
@@ -157,26 +173,46 @@ internal class EShareIncomingFileWriter(
                 try {
                     val completedOutput = output
                     if (completedOutput != null) {
-                        EShareTimedStorageCall.call("Flush file $safeName") { completedOutput.flush() }
-                        EShareTimedStorageCall.call("Penutupan file $safeName") { completedOutput.close() }
+                        val flushStartedAt = System.nanoTime()
+                        try {
+                            EShareTimedStorageCall.call("Flush file $safeName") { completedOutput.flush() }
+                        } finally {
+                            flushNanos += System.nanoTime() - flushStartedAt
+                        }
+                        val closeStartedAt = System.nanoTime()
+                        try {
+                            EShareTimedStorageCall.call("Penutupan file $safeName") { completedOutput.close() }
+                        } finally {
+                            closeNanos += System.nanoTime() - closeStartedAt
+                        }
                     }
                     output = null
                     val doneValues = ContentValues().apply {
                         put(MediaStore.Downloads.IS_PENDING, 0)
                     }
                     val savedUri = uri ?: throw IOException("URI penyimpanan $safeName tidak tersedia")
-                    val updated = EShareTimedStorageCall.call(
-                        "Penyelesaian penyimpanan $safeName",
-                        lateResultCleanup = {
-                            if (runCatching { resolver.delete(savedUri, null, null) > 0 }.getOrDefault(false)) {
-                                pendingRecovery.forget(savedUri)
+                    val finalizeStartedAt = System.nanoTime()
+                    val updated = try {
+                        EShareTimedStorageCall.call(
+                            "Penyelesaian penyimpanan $safeName",
+                            lateResultCleanup = {
+                                if (runCatching { resolver.delete(savedUri, null, null) > 0 }.getOrDefault(false)) {
+                                    pendingRecovery.forget(savedUri)
+                                }
                             }
+                        ) {
+                            resolver.update(savedUri, doneValues, null, null)
                         }
-                    ) {
-                        resolver.update(savedUri, doneValues, null, null)
+                    } finally {
+                        finalizeNanos += System.nanoTime() - finalizeStartedAt
                     }
                     if (updated <= 0) throw IOException("Tidak bisa menyelesaikan penyimpanan $safeName")
                     pendingRecovery.forget(savedUri)
+                    val totalNanos = System.nanoTime() - transferStartedAt
+                    EShareDiagnosticLog.record(
+                        "receive-stage",
+                        "bytes=$received socketReadMs=${socketReadNanos / 1_000_000L} bufferedWriteMs=${bufferedWriteNanos / 1_000_000L} flushMs=${flushNanos / 1_000_000L} closeMs=${closeNanos / 1_000_000L} finalizeMs=${finalizeNanos / 1_000_000L} streamAndSaveMs=${totalNanos / 1_000_000L}"
+                    )
                     return savedUri to chosenName
                 } catch (e: Exception) {
                     storageFailure = e
