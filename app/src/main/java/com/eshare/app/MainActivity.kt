@@ -1165,7 +1165,8 @@ class MainActivity : ComponentActivity() {
 
     private fun showDashboard() {
         stopSharingOrbitAnimation()
-        val connected = sharingSession?.isConnected() == true
+        val connected = sharingSession?.isConnected() == true ||
+            hostSessions.any { it.isConnected() }
         val areaActive = isSharingAreaActive()
         stopReceiveQrAnimation()
         scannerPageOpen = false
