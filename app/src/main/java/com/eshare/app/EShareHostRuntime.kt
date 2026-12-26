@@ -25,6 +25,8 @@ internal class EShareHostRuntime(
     private enum class HotspotBand { AUTO, GHZ_2_4, GHZ_5 }
     data class HostInvite(val ssid: String, val password: String, val securityType: Int, val payload: String)
     @Volatile private var activeInvite: HostInvite? = null
+    @Volatile var activeBandLabel: String = "—"
+        private set
     val invite: HostInvite? get() = activeInvite
     fun publishInvite(value: HostInvite) { activeInvite = value }
 
@@ -94,13 +96,26 @@ internal class EShareHostRuntime(
                     val configuredBand = runCatching {
                         config.javaClass.getMethod("getBand").invoke(config) as Int
                     }.getOrNull()
-                    Log.i("eShare-WiFi", "Hotspot ready; requestedBand=$requestedBand configuredBand=$configuredBand securityType=$securityType")
+                    activeBandLabel = when {
+                        configuredBand == null -> "—"
+                        configuredBand and 2 != 0 -> "5 GHz"
+                        configuredBand and 1 != 0 -> "2.4 GHz"
+                        configuredBand and 4 != 0 -> "6 GHz"
+                        else -> "—"
+                    }
+                    Log.i("eShare-WiFi", "Hotspot ready; requestedBand=$requestedBand configuredBand=$configuredBand activeBand=$activeBandLabel securityType=$securityType")
                 } else {
                     @Suppress("DEPRECATION")
                     val config = value.wifiConfiguration
                     ssid = config?.SSID?.trim('"')
                     password = config?.preSharedKey?.trim('"')
                     securityType = -1
+                    @Suppress("DEPRECATION")
+                    activeBandLabel = when (config?.apBand) {
+                        0 -> "2.4 GHz"
+                        1 -> "5 GHz"
+                        else -> "—"
+                    }
                 }
                 if (ssid.isNullOrBlank() || (password.isNullOrBlank() && securityType != 0)) {
                     clearReservation()
@@ -121,6 +136,7 @@ internal class EShareHostRuntime(
                         stoppedServer = server
                         server = null
                         activeInvite = null
+                        activeBandLabel = "—"
                         true
                     }
                 }
@@ -307,6 +323,7 @@ internal class EShareHostRuntime(
             oldReservation = reservation
             reservation = null
             activeInvite = null
+            activeBandLabel = "—"
         }
         runCatching { oldServer?.close() }
         sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
@@ -331,6 +348,7 @@ internal class EShareHostRuntime(
             oldReservation = reservation
             reservation = null
             activeInvite = null
+            activeBandLabel = "—"
         }
         runCatching { oldServer?.close() }
         sessions.hostSessions.toList().forEach { peer -> runCatching { peer.disconnect() } }
