@@ -1891,27 +1891,37 @@ class MainActivity : ComponentActivity() {
             addView(eshareLabel("Perangkat ini • eShare", 11f, Color.parseColor("#93A89E")))
         })
         content.addView(identity)
-        fun menuRow(title: String, subtitle: String, iconRes: Int, action: () -> Unit) {
+        fun menuRow(title: String, subtitle: String, iconRes: Int, compact: Boolean = false, action: () -> Unit) {
+            val horizontalPadding = if (compact) 11 else 14
+            val verticalPadding = if (compact) 9 else 14
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(eshareDp(14), eshareDp(14), eshareDp(14), eshareDp(14))
+                setPadding(eshareDp(horizontalPadding), eshareDp(verticalPadding), eshareDp(horizontalPadding), eshareDp(verticalPadding))
                 background = eshareRounded(Color.parseColor("#101C17"), 14, Color.parseColor("#263B31"))
                 isClickable = true; isFocusable = true; setOnClickListener { action() }
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(9) }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(if (compact) 7 else 9) }
             }
-            row.addView(ImageView(this).apply { setImageResource(iconRes); setColorFilter(Color.parseColor("#6EE7B7")); scaleType = ImageView.ScaleType.CENTER_INSIDE; contentDescription = title; layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(24)) })
+            row.addView(ImageView(this).apply {
+                setImageResource(iconRes); setColorFilter(Color.parseColor("#6EE7B7"))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE; contentDescription = title
+                layoutParams = LinearLayout.LayoutParams(eshareDp(if (compact) 30 else 38), eshareDp(if (compact) 20 else 24))
+            })
             row.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                addView(eshareLabel(title, 13f, Color.WHITE, true))
-                addView(eshareLabel(subtitle, 10.5f, Color.parseColor("#93A89E")))
+                addView(eshareLabel(title, if (compact) 12f else 13f, Color.WHITE, true))
+                addView(eshareLabel(subtitle, if (compact) 10f else 10.5f, Color.parseColor("#93A89E")))
             })
-            row.addView(ImageView(this).apply { setImageResource(R.drawable.eshare_ic_chevron_right); setColorFilter(Color.parseColor("#6EE7B7")); contentDescription = "Buka $title"; layoutParams = LinearLayout.LayoutParams(eshareDp(22), eshareDp(22)) })
+            row.addView(ImageView(this).apply {
+                setImageResource(R.drawable.eshare_ic_chevron_right); setColorFilter(Color.parseColor("#6EE7B7"))
+                contentDescription = "Buka $title"
+                layoutParams = LinearLayout.LayoutParams(eshareDp(if (compact) 18 else 22), eshareDp(if (compact) 18 else 22))
+            })
             content.addView(row)
         }
         val selectedHotspotBand = getSharedPreferences("eshare_hotspot_settings", Context.MODE_PRIVATE).getString("band", "5") ?: "5"
         val selectedBandLabel = if (selectedHotspotBand == "2.4") "2.4 GHz" else "5 GHz"
-        menuRow("Band Wi-Fi", "Hotspot Sharing Area • $selectedBandLabel", R.drawable.eshare_ic_wifi) { showHotspotBandDialog() }
+        menuRow("Pilihan Band", selectedBandLabel, R.drawable.eshare_ic_wifi, compact = true) { showHotspotBandDialog() }
         menuRow("Panduan eShare", "Pelajari fitur dengan demo interaktif", R.drawable.eshare_ic_book_open) { showOnboarding() }
         menuRow("Invite", "Bagikan eShare ke perangkat lain", R.drawable.eshare_ic_send) { showInvitePage() }
         menuRow("Update", "Unduh versi terbaru eShare", R.drawable.eshare_ic_arrow_up_line) { openEshareWebsite("#updates") }
