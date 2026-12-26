@@ -7718,6 +7718,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val parent = file.parentFile ?: filesDir
         val baseUrl = Uri.fromFile(parent).toString().trimEnd('/') + "/"
         val previousSystemUiVisibility = window.decorView.systemUiVisibility
+        val previousStatusBarColor = window.statusBarColor
         var closed = false
         val web = android.webkit.WebView(this).apply {
             setBackgroundColor(Color.WHITE)
@@ -7749,13 +7750,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             web.loadUrl("about:blank")
             web.destroy()
             window.decorView.systemUiVisibility = previousSystemUiVisibility
+            window.statusBarColor = previousStatusBarColor
             // Return directly to the editor with the exact text that was previewed,
             // including unsaved changes, instead of dropping the user in File Manager.
             showTextEditorDialog(file, html, allowEdit = true)
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(eshareDp(14), eshareDp(10), eshareDp(14), 0)
+            // Content now lays out below the Android status bar; keep a little
+            // extra breathing room so the Preview title and Close action never overlap it.
+            setPadding(eshareDp(14), eshareDp(16), eshareDp(14), 0)
             setBackgroundColor(Color.parseColor("#0A120F"))
             tag = "eshare-html-preview"
         }
@@ -7781,8 +7785,11 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         root.addView(header)
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         standalonePreviewBackAction = ::closePreview
+        // Do not draw edge-to-edge behind the status bar on this screen.
+        // Let Android apply the status-bar inset to the standalone preview.
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        window.statusBarColor = Color.parseColor("#0A120F")
         replaceScreen(root, animate = false)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
     }
 
     private fun installManagerApk(file: File) {
