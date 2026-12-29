@@ -3,10 +3,17 @@ package com.eshare.app
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CancellationException
 
 /** ZIP work separated from Activity/UI orchestration. */
 internal object EShareArchiveOperations {
-    data class ExtractionResult(val extracted: Int, val failed: Int, val lastError: String)
+    data class ExtractionResult(val extracted: Int, val failed: Int, val lastError: String, val cancelled: Boolean = false)
+
+    private fun checkCancellation(isCancelled: () -> Boolean) {
+        if (isCancelled() || Thread.currentThread().isInterrupted) {
+            throw CancellationException("Operasi arsip dibatalkan.")
+        }
+    }
 
     fun compress(
         items: List<File>,
@@ -17,13 +24,15 @@ internal object EShareArchiveOperations {
         unregisterStaging: (File) -> Unit,
         deleteStaging: (File) -> Boolean,
         pathExists: (File) -> Boolean,
-        onProgress: (Int, String) -> Unit
+        onProgress: (Int, String) -> Unit,
+        isCancelled: () -> Boolean = { false }
     ) {
         val parent = archive.absoluteFile.parentFile
             ?: throw IOException("Folder tujuan arsip tidak tersedia.")
         val staging = File(parent, ".${archive.name}.eshare-part-${java.util.UUID.randomUUID()}")
         var registered = false
         try {
+            checkCancellation(isCancelled)
             if (items.isEmpty()) throw IOException("Tidak ada item untuk dikompres.")
             if (pathExists(archive)) throw IOException("Nama arsip sudah digunakan.")
             if (!registerStaging(staging)) throw IOException("Jurnal pemulihan arsip sementara gagal disimpan.")
@@ -33,6 +42,7 @@ internal object EShareArchiveOperations {
             else net.lingala.zip4j.ZipFile(staging)
             zip.setRunInThread(true)
             items.forEachIndexed { index, source ->
+                checkCancellation(isCancelled)
                 if (!source.exists() || !source.canRead())
                     throw IOException("Sumber tidak bisa dibaca: ${source.name}")
                 val sourcePath = source.canonicalPath
@@ -61,15 +71,25 @@ internal object EShareArchiveOperations {
                 }
                 val monitor = zip.progressMonitor
                 while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+                    if (isCancelled() || Thread.currentThread().isInterrupted) {
+                        monitor.cancelAllTasks()
+                        throw CancellationException("Operasi kompresi dibatalkan.")
+                    }
                     val itemPercent = monitor.percentDone.coerceIn(0, 99)
                     val overallPercent = ((index * 100L + itemPercent) / items.size).toInt().coerceIn(0, 99)
                     onProgress(overallPercent, "Mengompres ${source.name} • ${itemPercent}%")
-                    Thread.sleep(100L)
+                    try { Thread.sleep(100L) } catch (e: InterruptedException) {
+                        monitor.cancelAllTasks()
+                        Thread.currentThread().interrupt()
+                        throw CancellationException("Operasi kompresi dibatalkan.")
+                    }
                 }
+                checkCancellation(isCancelled)
                 if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR)
                     throw IOException(monitor.exception?.message ?: "Kompresi arsip gagal.")
                 onProgress((((index + 1) * 100L) / items.size).toInt().coerceAtMost(99), "Selesai: ${source.name}")
             }
+            checkCancellation(isCancelled)
             if (!staging.isFile || staging.length() <= 0L)
                 throw IOException("Arsip sementara kosong atau tidak terbentuk.")
             Files.move(staging.toPath(), archive.toPath())
@@ -89,18 +109,25 @@ internal object EShareArchiveOperations {
         unregisterStaging: (File) -> Unit,
         deleteStaging: (File) -> Boolean,
         pathExists: (File) -> Boolean,
-        onProgress: (Int, String) -> Unit
+        onProgress: (Int, String) -> Unit,
+        isCancelled: () -> Boolean = { false }
     ): ExtractionResult {
         var extracted = 0
         var failed = 0
         var lastError = ""
-        archives.forEachIndexed { archiveIndex, archive ->
+        var cancelled = false
+        for ((archiveIndex, archive) in archives.withIndex()) {
+            if (isCancelled() || Thread.currentThread().isInterrupted) {
+                cancelled = true
+                break
+            }
             val folderName = archive.nameWithoutExtension.ifBlank { "Hasil Ekstrak" }
             var destination = File(destinationRoot, folderName)
             var staging: File? = null
             try {
                 var suffix = 1
                 while (pathExists(destination) && suffix < 10000) {
+                    checkCancellation(isCancelled)
                     destination = File(destinationRoot, "$folderName ($suffix)")
                     suffix++
                 }
@@ -121,15 +148,25 @@ internal object EShareArchiveOperations {
                     net.lingala.zip4j.ZipFile(archive, password.toCharArray())
                 else net.lingala.zip4j.ZipFile(archive)
                 EShareArchiveValidator.validate(zip, staging)
+                checkCancellation(isCancelled)
                 zip.setRunInThread(true)
                 zip.extractAll(staging.absolutePath)
                 val monitor = zip.progressMonitor
                 while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+                    if (isCancelled() || Thread.currentThread().isInterrupted) {
+                        monitor.cancelAllTasks()
+                        throw CancellationException("Operasi ekstraksi dibatalkan.")
+                    }
                     val archivePercent = monitor.percentDone.coerceIn(0, 99)
                     val overallPercent = ((archiveIndex * 100L + archivePercent) / archives.size).toInt().coerceIn(0, 99)
                     onProgress(overallPercent, "Mengekstrak ${archive.name} • ${archivePercent}%")
-                    Thread.sleep(100L)
+                    try { Thread.sleep(100L) } catch (e: InterruptedException) {
+                        monitor.cancelAllTasks()
+                        Thread.currentThread().interrupt()
+                        throw CancellationException("Operasi ekstraksi dibatalkan.")
+                    }
                 }
+                checkCancellation(isCancelled)
                 if (monitor.result == net.lingala.zip4j.progress.ProgressMonitor.Result.ERROR)
                     throw IOException(monitor.exception?.message ?: "Ekstraksi arsip gagal.")
                 val completedStaging = staging ?: throw IOException("Folder sementara ekstraksi tidak tersedia.")
@@ -139,6 +176,15 @@ internal object EShareArchiveOperations {
                 extracted++
                 val completedPercent = (((archiveIndex + 1) * 100L) / archives.size).toInt().coerceAtMost(99)
                 onProgress(completedPercent, "Selesai: ${archive.name}")
+            } catch (e: CancellationException) {
+                cancelled = true
+                staging?.let { if (deleteStaging(it)) unregisterStaging(it) }
+                break
+            } catch (e: InterruptedException) {
+                cancelled = true
+                staging?.let { if (deleteStaging(it)) unregisterStaging(it) }
+                Thread.currentThread().interrupt()
+                break
             } catch (e: Exception) {
                 failed++
                 lastError = e.message ?: e.javaClass.simpleName
@@ -146,6 +192,6 @@ internal object EShareArchiveOperations {
                 android.util.Log.e("eShare-FileManager", "ZIP extraction failed: ${archive.name}", e)
             }
         }
-        return ExtractionResult(extracted, failed, lastError)
+        return ExtractionResult(extracted, failed, lastError, cancelled)
     }
 }
