@@ -8514,21 +8514,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         panel.addView(cancelButton)
         // Dialog berisi kartu saja. Backdrop dibatasi di area ring agar tidak
         // memaksa jendela dialog membesar hampir setinggi layar.
-        // Pisahkan lapisan orbit dari isi kartu. Overlay berada di atas seluruh
-        // child dan background panel, sehingga dot/trail selalu tampil di depan.
-        val cardOverlay = View(this).apply {
-            isClickable = false
-            isFocusable = false
-            foreground = borderOrbit
-        }
-        val cardRoot = FrameLayout(this).apply {
-            addView(panel, FrameLayout.LayoutParams(-1, -2))
-            addView(cardOverlay, FrameLayout.LayoutParams(-1, -1))
-        }
+        // Orbit dipasang langsung sebagai foreground kartu progres horizontal,
+        // bukan pada decor/window dialog dan bukan pada ring persentase.
+        panel.foreground = borderOrbit
         val dialog = android.app.Dialog(this).apply {
             // Paksa konten wrap-content agar dialog hanya setinggi kartu.
             setContentView(
-                cardRoot,
+                panel,
                 ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
