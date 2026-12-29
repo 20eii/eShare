@@ -3,6 +3,7 @@ package com.eshare.app
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.util.concurrent.CancellationException
 
 /**
  * File Manager copy operations. Files are copied to a private sibling staging
@@ -16,8 +17,14 @@ internal object EShareFileOperations {
         registerStaging: (File) -> Boolean,
         unregisterStaging: (File) -> Unit,
         deleteStaging: (File) -> Boolean,
-        onBytesCopied: ((Long) -> Unit)? = null
+        onBytesCopied: ((Long) -> Unit)? = null,
+        isCancelled: () -> Boolean = { false }
     ): Boolean {
+        fun checkCancellation() {
+            if (isCancelled() || Thread.currentThread().isInterrupted) {
+                throw CancellationException("Operasi salin dibatalkan.")
+            }
+        }
         val parent = target.absoluteFile.parentFile ?: return false
         if (!parent.isDirectory || pathExists(target)) return false
 
@@ -26,6 +33,7 @@ internal object EShareFileOperations {
         val visited = HashSet<String>()
 
         fun copyNode(from: File, to: File): Boolean {
+            checkCancellation()
             return try {
                 val fromPath = from.toPath()
                 if (!Files.exists(fromPath, LinkOption.NOFOLLOW_LINKS)) return false
@@ -36,6 +44,7 @@ internal object EShareFileOperations {
                     if (!to.mkdir()) return false
                     val children = from.listFiles() ?: return false
                     for (child in children) {
+                        checkCancellation()
                         if (!copyNode(child, File(to, child.name))) return false
                     }
                     true
@@ -44,6 +53,7 @@ internal object EShareFileOperations {
                         to.outputStream().buffered().use { output ->
                             val buffer = ByteArray(64 * 1024)
                             while (true) {
+                                checkCancellation()
                                 val read = input.read(buffer)
                                 if (read < 0) break
                                 output.write(buffer, 0, read)
@@ -52,8 +62,11 @@ internal object EShareFileOperations {
                             output.flush()
                         }
                     }
+                    checkCancellation()
                     to.isFile && to.length() == from.length()
                 } else false
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 false
             }
@@ -61,6 +74,9 @@ internal object EShareFileOperations {
 
         val copied = try {
             copyNode(source, staging)
+        } catch (e: CancellationException) {
+            if (deleteStaging(staging)) unregisterStaging(staging)
+            throw e
         } catch (_: Exception) {
             false
         }
@@ -69,12 +85,15 @@ internal object EShareFileOperations {
             return false
         }
 
+        checkCancellation()
         return try {
-            // No REPLACE_EXISTING: a concurrently-created destination is preserved.
             Files.move(staging.toPath(), target.toPath())
             val published = pathExists(target) && !pathExists(staging)
             if (published) unregisterStaging(staging)
             published
+        } catch (e: CancellationException) {
+            if (deleteStaging(staging)) unregisterStaging(staging)
+            throw e
         } catch (_: Exception) {
             if (deleteStaging(staging)) unregisterStaging(staging)
             false
