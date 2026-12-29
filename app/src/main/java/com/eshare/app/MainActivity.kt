@@ -8809,7 +8809,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         isCancelled: () -> Boolean = { false }
     ): Boolean {
         fun checkCancellation() {
-            if (isCancelled() || Thread.currentThread().isInterrupted)
+            if (isCancelled())
                 throw java.util.concurrent.CancellationException("Operasi hapus dibatalkan.")
         }
         return try {
