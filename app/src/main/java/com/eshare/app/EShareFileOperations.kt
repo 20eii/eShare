@@ -85,8 +85,8 @@ internal object EShareFileOperations {
             return false
         }
 
-        checkCancellation()
         return try {
+            checkCancellation()
             Files.move(staging.toPath(), target.toPath())
             val published = pathExists(target) && !pathExists(staging)
             if (published) unregisterStaging(staging)
