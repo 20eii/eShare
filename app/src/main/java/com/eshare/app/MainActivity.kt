@@ -8319,7 +8319,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     level = level,
                     registerStaging = ::registerManagerStaging,
                     unregisterStaging = ::unregisterManagerStaging,
-                    deleteStaging = ::deleteManagerFile,
+                    deleteStaging = { file -> deleteManagerFile(file) },
                     pathExists = ::managerPathExists,
                     onProgress = { percent, detail ->
                         updateManagerOperationProgress(progress, percent, detail)
@@ -8386,7 +8386,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 password = password,
                 registerStaging = ::registerManagerStaging,
                 unregisterStaging = ::unregisterManagerStaging,
-                deleteStaging = ::deleteManagerFile,
+                deleteStaging = { file -> deleteManagerFile(file) },
                 pathExists = ::managerPathExists,
                 onProgress = { percent, detail ->
                     updateManagerOperationProgress(progress, percent, detail)
@@ -8540,7 +8540,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop, borderOrbit, cancelOrbit, cancelButton)
         cancelButton.setOnClickListener {
             val worker = ui.workerThread
-            if (worker == null || !worker.isAlive) {
+            if (worker == null) {
+                ui.cancellation.set(true)
+                cancelButton.isEnabled = false
+                cancelButton.text = "…"
+                ui.detail.text = "Membatalkan operasi…"
+                return@setOnClickListener
+            }
+            if (!worker.isAlive) {
                 ui.detail.text = "Operasi sudah selesai."
                 cancelButton.isEnabled = false
                 return@setOnClickListener
@@ -8719,9 +8726,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         try { java.nio.file.Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }
         catch (_: Exception) { file.exists() }
 
-    private fun managerTreeBytes(file: File): Long {
+    private fun managerTreeBytes(file: File, isCancelled: () -> Boolean = { false }): Long {
         val visited = HashSet<String>()
         fun measure(node: File): Long {
+            if (isCancelled()) throw java.util.concurrent.CancellationException("Pemindaian dibatalkan.")
             if (!managerPathExists(node)) return 0L
             val isSymbolicLink = try {
                 java.nio.file.Files.isSymbolicLink(node.toPath())
@@ -8736,9 +8744,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         return measure(file)
     }
 
-    private fun managerTreeEntryCount(file: File): Int {
+    private fun managerTreeEntryCount(file: File, isCancelled: () -> Boolean = { false }): Int {
         val visited = HashSet<String>()
         fun count(node: File): Int {
+            if (isCancelled()) throw java.util.concurrent.CancellationException("Pemindaian dibatalkan.")
             if (!managerPathExists(node)) return 0
             val isSymbolicLink = try {
                 java.nio.file.Files.isSymbolicLink(node.toPath())
@@ -8757,10 +8766,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val ui = showManagerOperationProgress("Menghapus file", "Memeriksa ${items.size} item…")
         Thread {
             ui.workerThread = Thread.currentThread()
-            val totalEntries = items.sumOf { managerTreeEntryCount(it) }.coerceAtLeast(1)
+            var cancelled = false
+            val totalEntries = try {
+                items.sumOf { managerTreeEntryCount(it) { ui.cancellation.get() } }.coerceAtLeast(1)
+            } catch (_: java.util.concurrent.CancellationException) {
+                cancelled = true
+                1
+            }
             var deletedEntries = 0
             var failed = 0
-            var cancelled = false
             for (item in items) {
                 if (ui.cancellation.get() || Thread.currentThread().isInterrupted) {
                     cancelled = true
@@ -8853,11 +8867,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         updateManagerOperationProgress(ui, 0, "Menyiapkan ${sources.size} item…")
         Thread {
             ui.workerThread = Thread.currentThread()
-            val totalBytes = sources.sumOf { managerTreeBytes(it) }.coerceAtLeast(1L)
+            var cancelled = false
+            val totalBytes = try {
+                sources.sumOf { managerTreeBytes(it) { ui.cancellation.get() } }.coerceAtLeast(1L)
+            } catch (_: java.util.concurrent.CancellationException) {
+                cancelled = true
+                1L
+            }
             var copiedBytes = 0L
             var completedSources = 0
             var failed = 0
-            var cancelled = false
             var preservedCopies = 0
             val failedSources = mutableListOf<File>()
             sources.forEachIndexed { _, source ->
@@ -8994,7 +9013,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         pathExists = ::managerPathExists,
         registerStaging = ::registerManagerStaging,
         unregisterStaging = ::unregisterManagerStaging,
-        deleteStaging = ::deleteManagerFile,
+        deleteStaging = { file -> deleteManagerFile(file) },
         onBytesCopied = onBytesCopied,
         isCancelled = isCancelled
     )
