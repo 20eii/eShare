@@ -8430,6 +8430,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private data class ManagerProgressUi(
         val dialog: android.app.Dialog, val ring: EShareOrbitRingView,
         val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
+        val borderOrbit: ManagerOperationBorderOrbitDrawable,
         val pendingUpdate: java.util.concurrent.atomic.AtomicReference<Pair<Int, String>?> =
             java.util.concurrent.atomic.AtomicReference(null),
         val updateScheduled: java.util.concurrent.atomic.AtomicBoolean =
@@ -8443,6 +8444,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun showManagerOperationProgress(title: String, detailText: String): ManagerProgressUi {
         val backdrop = EShareOrbitHeroBackdropView(this)
+        val borderOrbit = ManagerOperationBorderOrbitDrawable(this)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(eshareDp(16), eshareDp(14), eshareDp(16), eshareDp(14))
@@ -8492,14 +8494,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setCancelable(false)
             setCanceledOnTouchOutside(false)
         }
-        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop)
+        // Orbit dipasang sebagai foreground kartu progres horizontal ini,
+        // bukan pada decor/window dialog dan bukan pada ring persentase.
+        panel.foreground = borderOrbit
+        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop, borderOrbit)
         activeManagerProgressUi = ui
         dialog.setOnDismissListener {
             if (activeManagerProgressUi === ui) activeManagerProgressUi = null
+            borderOrbit.stop()
             managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
             managerOperationAnimator?.cancel(); managerOperationAnimator = null
         }
         dialog.show()
+        borderOrbit.start()
         dialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             // Gunakan lebar layar yang konsisten; jangan bergantung pada lebar
