@@ -8882,6 +8882,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             sources.forEachIndexed { _, source ->
                 if (ui.cancellation.get() || Thread.currentThread().isInterrupted) {
                     cancelled = true
+                    failedSources.add(source)
                     return@forEachIndexed
                 }
                 if (!managerPathExists(source)) {
