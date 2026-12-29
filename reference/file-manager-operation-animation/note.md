@@ -35,3 +35,11 @@
 - Source diff diverifikasi terhadap baseline `main`: hanya `MainActivity.kt` dan note ini yang berubah.
 - Build, test, dan CI belum dijalankan. Belum ada klaim compile/runtime pass.
 - PR belum dibuat; branch disiapkan untuk review dan pemeriksaan build sesuai aturan repository.
+
+
+## Penyempurnaan orbit outline kartu
+- [x] Tambahkan dot hijau bercahaya yang bergerak mengelilingi lintasan rounded-rectangle pada outline kartu popup.
+- [x] Tambahkan jejak cahaya pendek di belakang dot dan garis outline tipis.
+- [x] Animasi berjalan saat view popup terpasang dan otomatis dibatalkan saat view dilepas.
+- [x] Lapisan visual tidak menangkap sentuhan dan tidak mengubah alur operasi maupun tampilan persentase.
+- [ ] Build/CI dan uji visual di perangkat setelah perubahan orbit.
