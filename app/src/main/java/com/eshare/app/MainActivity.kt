@@ -8309,6 +8309,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun runArchiveCompression(items: List<File>, archive: File, password: String, level: Int) {
         val progress = showManagerOperationProgress("Mengompres file", "Menyiapkan arsip ZIP…")
         Thread {
+            progress.workerThread = Thread.currentThread()
             var error: Exception? = null
             try {
                 EShareArchiveOperations.compress(
@@ -8373,6 +8374,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun runArchiveExtraction(archives: List<File>, password: String) {
         val progress = showManagerOperationProgress("Mengekstrak arsip", "Memeriksa dan mengekstrak file…")
         Thread {
+            progress.workerThread = Thread.currentThread()
             val result = EShareArchiveOperations.extract(
                 archives = archives,
                 destinationRoot = managerDirectory,
@@ -8431,6 +8433,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val dialog: android.app.Dialog, val ring: EShareOrbitRingView,
         val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
         val borderOrbit: ManagerOperationBorderOrbitDrawable,
+        val cancelButton: Button,
+        @Volatile var workerThread: Thread? = null,
         val pendingUpdate: java.util.concurrent.atomic.AtomicReference<Pair<Int, String>?> =
             java.util.concurrent.atomic.AtomicReference(null),
         val updateScheduled: java.util.concurrent.atomic.AtomicBoolean =
@@ -8457,7 +8461,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             ringColor = Color.parseColor("#1ED39A"); strokeWidthDp = 4.5f
             progressValue = 0; contentDescription = "Progres operasi file"
         }
-        ringFrame.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        // Progress card hanya menampilkan ring statis; orbit/dot dekoratif di
+        // dalam lingkaran dihilangkan. Orbit utama tetap berjalan di outline kartu.
         ringFrame.addView(ring, FrameLayout.LayoutParams(-1, -1))
         val percent = eshareUiLabel("0%", 14f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER; tag = "eshare_mono"
@@ -8479,6 +8484,20 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
         })
         panel.addView(details)
+        val cancelButton = Button(this).apply {
+            text = "Batal"
+            isAllCaps = false
+            textSize = 11f
+            minWidth = eshareDp(58)
+            minHeight = eshareDp(40)
+            setPadding(eshareDp(8), 0, eshareDp(8), 0)
+            setTextColor(Color.parseColor("#FFD1D1"))
+            background = eshareRounded(Color.argb(34, 255, 110, 110), 12, Color.argb(110, 255, 130, 130))
+            layoutParams = LinearLayout.LayoutParams(-2, eshareDp(40)).apply {
+                marginStart = eshareDp(8)
+            }
+        }
+        panel.addView(cancelButton)
         // Dialog berisi kartu saja. Backdrop dibatasi di area ring agar tidak
         // memaksa jendela dialog membesar hampir setinggi layar.
         val dialog = android.app.Dialog(this).apply {
@@ -8497,7 +8516,18 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Orbit dipasang sebagai foreground kartu progres horizontal ini,
         // bukan pada decor/window dialog dan bukan pada ring persentase.
         panel.foreground = borderOrbit
-        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop, borderOrbit)
+        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop, borderOrbit, cancelButton)
+        cancelButton.setOnClickListener {
+            val worker = ui.workerThread
+            if (worker == null || !worker.isAlive) {
+                ui.dialog.dismiss()
+                return@setOnClickListener
+            }
+            cancelButton.isEnabled = false
+            cancelButton.text = "…"
+            ui.detail.text = "Membatalkan operasi…"
+            worker.interrupt()
+        }
         activeManagerProgressUi = ui
         dialog.setOnDismissListener {
             if (activeManagerProgressUi === ui) activeManagerProgressUi = null
@@ -8527,7 +8557,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
-        startManagerOrbitAnimation(ui)
+        // Tidak ada dot/beam di area lingkaran; hanya border orbit kartu yang aktif.
         return ui
     }
 
@@ -8700,6 +8730,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun startManagerDelete(items: List<File>, onComplete: (() -> Unit)? = null) {
         val ui = showManagerOperationProgress("Menghapus file", "Memeriksa ${items.size} item…")
         Thread {
+            ui.workerThread = Thread.currentThread()
             val totalEntries = items.sumOf { managerTreeEntryCount(it) }.coerceAtLeast(1)
             var deletedEntries = 0
             var failed = 0
@@ -8768,6 +8799,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val operationStartedAt = android.os.SystemClock.elapsedRealtime()
         updateManagerOperationProgress(ui, 0, "Menyiapkan ${sources.size} item…")
         Thread {
+            ui.workerThread = Thread.currentThread()
             val totalBytes = sources.sumOf { managerTreeBytes(it) }.coerceAtLeast(1L)
             var copiedBytes = 0L
             var completedSources = 0
