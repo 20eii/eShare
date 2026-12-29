@@ -22,5 +22,16 @@
 4. Pertahankan alur operasi file, throttle progres, durasi minimum tampilan, dan callback setelah dismiss.
 5. Tidak mengubah AlertDialog konfirmasi hapus pada pekerjaan animasi ini.
 
+## Status implementasi
+- [x] Interpolasi ring dan angka persentase dengan `ValueAnimator` berdurasi 190 ms dan interpolator decelerate.
+- [x] Transisi masuk popup: fade + scale dari 0.96 ke 1.0 selama 220 ms.
+- [x] Transisi keluar popup: fade + scale ke 0.97 selama 160 ms.
+- [x] Animator progres dibatalkan saat dismiss; callback hanya memperbarui popup yang masih aktif.
+- [x] Durasi minimum popup 500 ms, throttle update 90 ms, orbit dekoratif, dan callback setelah dismiss dipertahankan.
+- [x] Mekanisme salin/tempel, pindah, dan hapus tidak diubah.
+- [x] Konfirmasi hapus standar tetap dipertahankan.
+
 ## Validasi
-Build, test, dan CI belum dijalankan pada tahap implementasi ini.
+- Source diff diverifikasi terhadap baseline `main`: hanya `MainActivity.kt` dan note ini yang berubah.
+- Build, test, dan CI belum dijalankan. Belum ada klaim compile/runtime pass.
+- PR belum dibuat; branch disiapkan untuk review dan pemeriksaan build sesuai aturan repository.
