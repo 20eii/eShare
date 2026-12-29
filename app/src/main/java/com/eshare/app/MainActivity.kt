@@ -8510,6 +8510,15 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes = attributes.apply { dimAmount = 0.42f }
+            // Transisi masuk ringan pada kartu popup, tanpa mengubah ukuran/layout dialog.
+            decorView.alpha = 0f
+            decorView.scaleX = 0.96f
+            decorView.scaleY = 0.96f
+            decorView.animate()
+                .alpha(1f).scaleX(1f).scaleY(1f)
+                .setDuration(220L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
         }
         startManagerOrbitAnimation(ui)
         return ui
@@ -8542,10 +8551,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val latest = ui.pendingUpdate.getAndSet(null)
             if (latest != null && ui.dialog.isShowing && activeManagerProgressUi === ui) {
                 ui.detail.text = latest.second
-                managerOperationAnimator?.cancel()
-                managerOperationAnimator = null
-                ui.ring.progressValue = latest.first
-                ui.percent.text = "${latest.first}%"
+                animateManagerOperationProgress(ui, latest.first)
                 ui.lastUpdateAt.set(android.os.SystemClock.elapsedRealtime())
             }
             ui.updateScheduled.set(false)
@@ -8554,6 +8560,47 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 updateManagerOperationProgress(ui, next.first, next.second)
             }
         }, delay)
+    }
+
+    private fun animateManagerOperationProgress(ui: ManagerProgressUi, targetValue: Int) {
+        if (!ui.dialog.isShowing || activeManagerProgressUi !== ui) return
+        val target = targetValue.coerceIn(0, 100)
+        val start = ui.ring.progressValue
+        managerOperationAnimator?.cancel()
+        if (start == target) {
+            ui.percent.text = "$target%"
+            return
+        }
+        managerOperationAnimator = ValueAnimator.ofInt(start, target).apply {
+            duration = 190L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animation ->
+                if (activeManagerProgressUi === ui && ui.dialog.isShowing) {
+                    val value = animation.animatedValue as Int
+                    ui.ring.progressValue = value
+                    ui.percent.text = "$value%"
+                }
+            }
+            start()
+        }
+    }
+
+    private fun dismissManagerOperationProgress(ui: ManagerProgressUi) {
+        if (!ui.dialog.isShowing) return
+        val decor = ui.dialog.window?.decorView
+        if (decor == null) {
+            ui.dialog.dismiss()
+            return
+        }
+        decor.animate().cancel()
+        decor.animate()
+            .alpha(0f).scaleX(0.97f).scaleY(0.97f)
+            .setDuration(160L)
+            .setInterpolator(AccelerateInterpolator())
+            .withEndAction {
+                if (ui.dialog.isShowing) ui.dialog.dismiss()
+            }
+            .start()
     }
 
     private fun finishManagerOperationProgress(
@@ -8569,12 +8616,10 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             ui.pendingUpdate.getAndSet(null)?.let { latest ->
                 if (ui.dialog.isShowing && activeManagerProgressUi === ui) {
                     ui.detail.text = latest.second
-                    ui.ring.progressValue = latest.first
-                    ui.percent.text = "${latest.first}%"
+                    animateManagerOperationProgress(ui, latest.first)
                 }
             }
-            if (success) { ui.ring.progressValue = 100; ui.percent.text = "100%" }
-            managerOperationAnimator?.cancel(); managerOperationAnimator = null
+            if (success) animateManagerOperationProgress(ui, 100)
             managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
             if (afterDismiss != null) {
                 // Do not replace the page in the same UI frame that dismisses the
@@ -8601,9 +8646,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 (android.os.SystemClock.elapsedRealtime() - ui.shownAtMs)).coerceAtLeast(0L)
             if (remainingVisibleMs > 0L) {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    if (ui.dialog.isShowing) ui.dialog.dismiss()
+                    dismissManagerOperationProgress(ui)
                 }, remainingVisibleMs)
-            } else ui.dialog.dismiss()
+            } else dismissManagerOperationProgress(ui)
         }
     }
 
