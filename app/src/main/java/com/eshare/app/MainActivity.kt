@@ -8449,7 +8449,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
 
     private fun showManagerOperationProgress(title: String, detailText: String): ManagerProgressUi {
         val backdrop = EShareOrbitHeroBackdropView(this)
-        val borderOrbit = ManagerOperationBorderOrbitDrawable(this)
+        val borderOrbit = ManagerOperationBorderOrbitDrawable(this, reverseTravel = true)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(eshareDp(16), eshareDp(14), eshareDp(16), eshareDp(14))

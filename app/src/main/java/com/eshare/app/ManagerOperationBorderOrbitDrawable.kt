@@ -13,13 +13,13 @@ import android.view.animation.LinearInterpolator
 import kotlin.math.min
 
 /**
- * Small glowing orbit that follows the rounded outline of the compact
- * File Manager operation card. It is attached as the card foreground so
- * it never follows the large dialog window or the percentage ring.
+ * Glowing orbit for the compact File Manager operation card and its cancel button.
+ * reverseTravel reverses traversal without changing the rendered path geometry.
  */
 class ManagerOperationBorderOrbitDrawable(
     context: Context,
-    private val accentColor: Int = Color.parseColor("#1ED39A")
+    private val accentColor: Int = Color.parseColor("#1ED39A"),
+    private val reverseTravel: Boolean = false
 ) : Drawable() {
     private val density = context.resources.displayMetrics.density
     private val orbitPath = Path()
@@ -69,13 +69,15 @@ class ManagerOperationBorderOrbitDrawable(
         )
         val radius = min(18f * density, rect.height() / 2f)
         orbitPath.reset()
-        // CCW path direction makes the orbit travel counterclockwise.
+        // Keep one canonical path direction; reverse the measured distance
+        // explicitly so the card and cancel button can travel independently.
         orbitPath.addRoundRect(rect, radius, radius, Path.Direction.CCW)
         pathMeasure.setPath(orbitPath, true)
         val length = pathMeasure.length
         if (length <= 0f) return
 
-        val distance = phase * length
+        val travelPhase = if (reverseTravel) 1f - phase else phase
+        val distance = travelPhase * length
         val trailLength = length * 0.075f
         val start = distance - trailLength
         trailPath.reset()
