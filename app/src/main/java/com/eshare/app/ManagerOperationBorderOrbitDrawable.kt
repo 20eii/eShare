@@ -69,7 +69,8 @@ class ManagerOperationBorderOrbitDrawable(
         )
         val radius = min(18f * density, rect.height() / 2f)
         orbitPath.reset()
-        orbitPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        // CCW path direction makes the orbit travel counterclockwise.
+        orbitPath.addRoundRect(rect, radius, radius, Path.Direction.CCW)
         pathMeasure.setPath(orbitPath, true)
         val length = pathMeasure.length
         if (length <= 0f) return
