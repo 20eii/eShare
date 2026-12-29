@@ -15,6 +15,20 @@ internal object EShareArchiveOperations {
         }
     }
 
+    private fun cancelAndAwait(monitor: net.lingala.zip4j.progress.ProgressMonitor) {
+        cancelAndAwait(monitor)
+        val interruptedBeforeWait = Thread.interrupted()
+        var interruptedDuringWait = false
+        while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
+            try {
+                Thread.sleep(25L)
+            } catch (_: InterruptedException) {
+                interruptedDuringWait = true
+            }
+        }
+        if (interruptedBeforeWait || interruptedDuringWait) Thread.currentThread().interrupt()
+    }
+
     fun compress(
         items: List<File>,
         archive: File,
@@ -72,14 +86,14 @@ internal object EShareArchiveOperations {
                 val monitor = zip.progressMonitor
                 while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
                     if (isCancelled() || Thread.currentThread().isInterrupted) {
-                        monitor.cancelAllTasks()
+                        cancelAndAwait(monitor)
                         throw CancellationException("Operasi kompresi dibatalkan.")
                     }
                     val itemPercent = monitor.percentDone.coerceIn(0, 99)
                     val overallPercent = ((index * 100L + itemPercent) / items.size).toInt().coerceIn(0, 99)
                     onProgress(overallPercent, "Mengompres ${source.name} • ${itemPercent}%")
                     try { Thread.sleep(100L) } catch (e: InterruptedException) {
-                        monitor.cancelAllTasks()
+                        cancelAndAwait(monitor)
                         Thread.currentThread().interrupt()
                         throw CancellationException("Operasi kompresi dibatalkan.")
                     }
@@ -154,14 +168,14 @@ internal object EShareArchiveOperations {
                 val monitor = zip.progressMonitor
                 while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
                     if (isCancelled() || Thread.currentThread().isInterrupted) {
-                        monitor.cancelAllTasks()
+                        cancelAndAwait(monitor)
                         throw CancellationException("Operasi ekstraksi dibatalkan.")
                     }
                     val archivePercent = monitor.percentDone.coerceIn(0, 99)
                     val overallPercent = ((archiveIndex * 100L + archivePercent) / archives.size).toInt().coerceIn(0, 99)
                     onProgress(overallPercent, "Mengekstrak ${archive.name} • ${archivePercent}%")
                     try { Thread.sleep(100L) } catch (e: InterruptedException) {
-                        monitor.cancelAllTasks()
+                        cancelAndAwait(monitor)
                         Thread.currentThread().interrupt()
                         throw CancellationException("Operasi ekstraksi dibatalkan.")
                     }
