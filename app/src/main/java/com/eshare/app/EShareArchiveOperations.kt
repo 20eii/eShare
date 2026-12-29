@@ -16,7 +16,7 @@ internal object EShareArchiveOperations {
     }
 
     private fun cancelAndAwait(monitor: net.lingala.zip4j.progress.ProgressMonitor) {
-        monitor.cancelAllTasks = true
+        monitor.setCancelAllTasks(true)
         val interruptedBeforeWait = Thread.interrupted()
         var interruptedDuringWait = false
         while (monitor.state == net.lingala.zip4j.progress.ProgressMonitor.State.BUSY) {
