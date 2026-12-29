@@ -8433,6 +8433,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val dialog: android.app.Dialog, val ring: EShareOrbitRingView,
         val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
         val borderOrbit: ManagerOperationBorderOrbitDrawable,
+        val cancelOrbit: ManagerOperationBorderOrbitDrawable,
         val cancelButton: Button,
         @Volatile var workerThread: Thread? = null,
         val pendingUpdate: java.util.concurrent.atomic.AtomicReference<Pair<Int, String>?> =
@@ -8492,11 +8493,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             minHeight = eshareDp(40)
             setPadding(eshareDp(8), 0, eshareDp(8), 0)
             setTextColor(Color.parseColor("#FFD1D1"))
-            background = eshareRounded(Color.argb(34, 255, 110, 110), 12, Color.argb(110, 255, 130, 130))
+            background = eshareRounded(Color.parseColor("#A62B36"), 12, Color.parseColor("#FFFF6673"))
             layoutParams = LinearLayout.LayoutParams(-2, eshareDp(40)).apply {
                 marginStart = eshareDp(8)
             }
         }
+        val cancelOrbit = ManagerOperationBorderOrbitDrawable(this, Color.parseColor("#FFFF5968"))
+        cancelButton.foreground = cancelOrbit
         panel.addView(cancelButton)
         // Dialog berisi kartu saja. Backdrop dibatasi di area ring agar tidak
         // memaksa jendela dialog membesar hampir setinggi layar.
@@ -8516,7 +8519,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Orbit dipasang sebagai foreground kartu progres horizontal ini,
         // bukan pada decor/window dialog dan bukan pada ring persentase.
         panel.foreground = borderOrbit
-        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop, borderOrbit, cancelButton)
+        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop, borderOrbit, cancelOrbit, cancelButton)
         cancelButton.setOnClickListener {
             val worker = ui.workerThread
             if (worker == null || !worker.isAlive) {
@@ -8532,11 +8535,13 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         dialog.setOnDismissListener {
             if (activeManagerProgressUi === ui) activeManagerProgressUi = null
             borderOrbit.stop()
+            cancelOrbit.stop()
             managerOrbitAnimator?.cancel(); managerOrbitAnimator = null
             managerOperationAnimator?.cancel(); managerOperationAnimator = null
         }
         dialog.show()
         borderOrbit.start()
+        cancelOrbit.start()
         dialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             // Gunakan lebar layar yang konsisten; jangan bergantung pada lebar
