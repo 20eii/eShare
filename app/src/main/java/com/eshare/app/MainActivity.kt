@@ -4197,7 +4197,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     managerSearchAnimateOnNextRender = true
                     showFileManager()
                 } else {
-                    val searchWrapView = screenHost.findViewWithTag("eshare-manager-search-wrap") as? View
+                    val searchWrapView = screenHost.findViewWithTag<View>("eshare-manager-search-wrap")
                     if (searchWrapView == null || !searchWrapView.isAttachedToWindow) {
                         managerSearchVisible = false
                         managerSearchQuery = ""
