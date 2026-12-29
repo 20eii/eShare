@@ -8427,9 +8427,108 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }.show()
     }
 
+    private class ManagerOperationBorderOrbitView(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.15f * density
+            color = Color.argb(105, 30, 211, 154)
+        }
+        private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f * density
+            strokeCap = Paint.Cap.ROUND
+            color = Color.argb(150, 30, 211, 154)
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.rgb(91, 255, 202)
+        }
+        private val orbitPath = Path()
+        private val trailPath = Path()
+        private val pathMeasure = android.graphics.PathMeasure()
+        private var orbitProgress = 0f
+        private var animator: ValueAnimator? = null
+
+        init {
+            isClickable = false
+            isFocusable = false
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            startOrbit()
+        }
+
+        override fun onDetachedFromWindow() {
+            animator?.cancel()
+            animator = null
+            super.onDetachedFromWindow()
+        }
+
+        private fun startOrbit() {
+            if (animator?.isRunning == true) return
+            animator?.cancel()
+            animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 2800L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    orbitProgress = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val inset = 1.1f * density
+            val rect = android.graphics.RectF(
+                inset, inset, width - inset, height - inset
+            )
+            if (rect.width() <= 0f || rect.height() <= 0f) return
+            orbitPath.reset()
+            orbitPath.addRoundRect(
+                rect, 18f * density, 18f * density, Path.Direction.CW
+            )
+            canvas.drawPath(orbitPath, borderPaint)
+            pathMeasure.setPath(orbitPath, false)
+            val length = pathMeasure.length
+            if (length <= 0f) return
+
+            val head = orbitProgress * length
+            val trailLength = 34f * density
+            trailPath.reset()
+            if (head >= trailLength) {
+                pathMeasure.getSegment(head - trailLength, head, trailPath, true)
+            } else {
+                pathMeasure.getSegment(0f, head, trailPath, true)
+                val wrapped = Path()
+                pathMeasure.getSegment(length - (trailLength - head), length, wrapped, true)
+                trailPath.addPath(wrapped)
+            }
+            canvas.drawPath(trailPath, trailPaint)
+
+            val position = FloatArray(2)
+            if (pathMeasure.getPosTan(head % length, position, null)) {
+                val x = position[0]
+                val y = position[1]
+                canvas.drawCircle(x, y, 8.5f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(24, 65, 255, 194)
+                })
+                canvas.drawCircle(x, y, 5.2f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(75, 65, 255, 194)
+                })
+                canvas.drawCircle(x, y, 2.7f * density, dotPaint)
+            }
+        }
+    }
+
     private data class ManagerProgressUi(
         val dialog: android.app.Dialog, val ring: EShareOrbitRingView,
         val percent: TextView, val detail: TextView, val backdrop: EShareOrbitHeroBackdropView,
+        val borderOrbit: ManagerOperationBorderOrbitView,
         val pendingUpdate: java.util.concurrent.atomic.AtomicReference<Pair<Int, String>?> =
             java.util.concurrent.atomic.AtomicReference(null),
         val updateScheduled: java.util.concurrent.atomic.AtomicBoolean =
@@ -8477,13 +8576,25 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = eshareDp(7) }
         })
         panel.addView(details)
+        // Lapisan orbit berada di atas kartu, tetapi tidak menangkap sentuhan.
+        val borderOrbit = ManagerOperationBorderOrbitView(this)
+        val popupContent = FrameLayout(this).apply {
+            addView(panel, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(borderOrbit, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
         // Dialog berisi kartu saja. Backdrop dibatasi di area ring agar tidak
         // memaksa jendela dialog membesar hampir setinggi layar.
         val dialog = android.app.Dialog(this).apply {
             // Paksa konten wrap-content. setContentView(view) default-nya dapat
             // memberi MATCH_PARENT pada tinggi kartu dan menghasilkan bidang kosong.
             setContentView(
-                panel,
+                popupContent,
                 ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -8492,7 +8603,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             setCancelable(false)
             setCanceledOnTouchOutside(false)
         }
-        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop)
+        val ui = ManagerProgressUi(dialog, ring, percent, detail, backdrop, borderOrbit)
         activeManagerProgressUi = ui
         dialog.setOnDismissListener {
             if (activeManagerProgressUi === ui) activeManagerProgressUi = null
