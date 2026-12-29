@@ -78,16 +78,29 @@ class ManagerOperationBorderOrbitDrawable(
 
         val travelPhase = if (reverseTravel) 1f - phase else phase
         val distance = travelPhase * length
-        // The luminous trail leads the dot: the dot follows the moving beam,
-        // rather than sitting at the beam's leading edge.
+        // Keep the dot at the front of travel; the luminous line follows it.
         val trailLength = length * 0.075f
-        val end = distance + trailLength
         trailPath.reset()
-        if (end > length) {
-            pathMeasure.getSegment(distance, length, trailPath, true)
-            pathMeasure.getSegment(0f, end - length, trailPath, true)
+        if (reverseTravel) {
+            // Travel is toward decreasing path distance, so the trailing line
+            // sits at increasing distance behind the dot.
+            val end = distance + trailLength
+            if (end > length) {
+                pathMeasure.getSegment(distance, length, trailPath, true)
+                pathMeasure.getSegment(0f, end - length, trailPath, true)
+            } else {
+                pathMeasure.getSegment(distance, end, trailPath, true)
+            }
         } else {
-            pathMeasure.getSegment(distance, end, trailPath, true)
+            // Travel is toward increasing path distance, so the trailing line
+            // sits at decreasing distance behind the dot.
+            val start = distance - trailLength
+            if (start < 0f) {
+                pathMeasure.getSegment(length + start, length, trailPath, true)
+                pathMeasure.getSegment(0f, distance, trailPath, true)
+            } else {
+                pathMeasure.getSegment(start, distance, trailPath, true)
+            }
         }
         canvas.drawPath(trailPath, trailPaint)
 
