@@ -8320,16 +8320,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     registerStaging = ::registerManagerStaging,
                     unregisterStaging = ::unregisterManagerStaging,
                     deleteStaging = ::deleteManagerFile,
-                    pathExists = ::managerPathExists
-                ) { percent, detail ->
-                    updateManagerOperationProgress(progress, percent, detail)
-                }
+                    pathExists = ::managerPathExists,
+                    onProgress = { percent, detail ->
+                        updateManagerOperationProgress(progress, percent, detail)
+                    },
+                    isCancelled = { progress.cancellation.get() }
+                )
             } catch (e: Exception) {
                 error = e
             }
             runOnUiThread {
-                finishManagerOperationProgress(progress, error == null) {
-                    if (error == null) {
+                val cancelled = progress.cancellation.get() || error is java.util.concurrent.CancellationException
+                finishManagerOperationProgress(progress, error == null && !cancelled) {
+                    if (cancelled) {
+                        setStatus("Operasi kompresi dibatalkan.")
+                    } else if (error == null) {
                         selectedManagerFiles.clear()
                         managerRangeAnchorIndex = -1
                         setStatus("Arsip dibuat: ${archive.name}")
@@ -8382,16 +8387,21 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                 registerStaging = ::registerManagerStaging,
                 unregisterStaging = ::unregisterManagerStaging,
                 deleteStaging = ::deleteManagerFile,
-                pathExists = ::managerPathExists
-            ) { percent, detail ->
-                updateManagerOperationProgress(progress, percent, detail)
-            }
+                pathExists = ::managerPathExists,
+                onProgress = { percent, detail ->
+                    updateManagerOperationProgress(progress, percent, detail)
+                },
+                isCancelled = { progress.cancellation.get() }
+            )
             runOnUiThread {
-                finishManagerOperationProgress(progress, result.failed == 0) {
+                finishManagerOperationProgress(progress, result.failed == 0 && !result.cancelled) {
                     selectedManagerFiles.clear()
                     managerRangeAnchorIndex = -1
-                    val summary = if (result.failed == 0) "${result.extracted} arsip berhasil diekstrak."
-                        else "${result.extracted} arsip berhasil, ${result.failed} gagal. ${result.lastError.take(120)}"
+                    val summary = when {
+                        result.cancelled -> "Operasi ekstraksi dibatalkan. Arsip yang sudah selesai tetap tersimpan."
+                        result.failed == 0 -> "${result.extracted} arsip berhasil diekstrak."
+                        else -> "${result.extracted} arsip berhasil, ${result.failed} gagal. ${result.lastError.take(120)}"
+                    }
                     setStatus(summary)
                     showFileManager()
                 }
@@ -8436,6 +8446,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         val cancelOrbit: ManagerOperationBorderOrbitDrawable,
         val cancelButton: Button,
         @Volatile var workerThread: Thread? = null,
+        val cancellation: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false),
         val pendingUpdate: java.util.concurrent.atomic.AtomicReference<Pair<Int, String>?> =
             java.util.concurrent.atomic.AtomicReference(null),
         val updateScheduled: java.util.concurrent.atomic.AtomicBoolean =
@@ -8530,13 +8541,16 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         cancelButton.setOnClickListener {
             val worker = ui.workerThread
             if (worker == null || !worker.isAlive) {
-                ui.dialog.dismiss()
+                ui.detail.text = "Operasi sudah selesai."
+                cancelButton.isEnabled = false
                 return@setOnClickListener
             }
-            cancelButton.isEnabled = false
-            cancelButton.text = "…"
-            ui.detail.text = "Membatalkan operasi…"
-            worker.interrupt()
+            if (ui.cancellation.compareAndSet(false, true)) {
+                cancelButton.isEnabled = false
+                cancelButton.text = "…"
+                ui.detail.text = "Membatalkan operasi…"
+                worker.interrupt()
+            }
         }
         activeManagerProgressUi = ui
         dialog.setOnDismissListener {
@@ -8746,17 +8760,29 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             val totalEntries = items.sumOf { managerTreeEntryCount(it) }.coerceAtLeast(1)
             var deletedEntries = 0
             var failed = 0
-            items.forEach { item ->
-                val success = deleteManagerFile(item) {
-                    deletedEntries++
-                    updateManagerOperationProgress(ui, (deletedEntries * 100 / totalEntries).coerceAtMost(99), "Menghapus ${item.name}")
+            var cancelled = false
+            for (item in items) {
+                if (ui.cancellation.get() || Thread.currentThread().isInterrupted) {
+                    cancelled = true
+                    break
                 }
-                if (!success) failed++
+                try {
+                    val success = deleteManagerFile(item, {
+                        deletedEntries++
+                        updateManagerOperationProgress(ui, (deletedEntries * 100 / totalEntries).coerceAtMost(99), "Menghapus ${item.name}")
+                    }) { ui.cancellation.get() }
+                    if (!success) failed++
+                } catch (_: java.util.concurrent.CancellationException) {
+                    cancelled = true
+                    break
+                }
             }
             runOnUiThread {
-                finishManagerOperationProgress(ui, failed == 0) {
+                finishManagerOperationProgress(ui, failed == 0 && !cancelled) {
                     invalidateManagerIndexes()
-                    if (onComplete != null) {
+                    if (cancelled) {
+                        setStatus("Penghapusan dibatalkan. File yang sudah terhapus tidak dapat dipulihkan.")
+                    } else if (onComplete != null) {
                         if (failed == 0) onComplete() else setStatus("$failed item gagal dihapus. Periksa izin penyimpanan.")
                     } else {
                         selectedManagerFiles.clear()
@@ -8777,18 +8803,33 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             .show()
     }
 
-    private fun deleteManagerFile(file: File, onDeleted: (() -> Unit)? = null): Boolean {
+    private fun deleteManagerFile(
+        file: File,
+        onDeleted: (() -> Unit)? = null,
+        isCancelled: () -> Boolean = { false }
+    ): Boolean {
+        fun checkCancellation() {
+            if (isCancelled() || Thread.currentThread().isInterrupted)
+                throw java.util.concurrent.CancellationException("Operasi hapus dibatalkan.")
+        }
         return try {
+            checkCancellation()
             val path = file.toPath()
             // Jangan mengikuti symbolic link: hapus link-nya saja, bukan targetnya.
             if (!java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true
             if (!java.nio.file.Files.isSymbolicLink(path) && file.isDirectory) {
                 val children = file.listFiles() ?: return false
-                for (child in children) if (!deleteManagerFile(child, onDeleted)) return false
+                for (child in children) {
+                    checkCancellation()
+                    if (!deleteManagerFile(child, onDeleted, isCancelled)) return false
+                }
             }
+            checkCancellation()
             val deleted = java.nio.file.Files.deleteIfExists(path)
             if (deleted) onDeleted?.invoke()
             deleted || !java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
         } catch (_: Exception) {
             false
         }
@@ -8816,9 +8857,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             var copiedBytes = 0L
             var completedSources = 0
             var failed = 0
+            var cancelled = false
             var preservedCopies = 0
             val failedSources = mutableListOf<File>()
             sources.forEachIndexed { _, source ->
+                if (ui.cancellation.get() || Thread.currentThread().isInterrupted) {
+                    cancelled = true
+                    return@forEachIndexed
+                }
                 if (!managerPathExists(source)) {
                     failed++
                     failedSources.add(source)
@@ -8864,9 +8910,9 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                             updateManagerOperationProgress(ui, (copiedBytes * 100L / totalBytes).toInt().coerceAtMost(99), "Memindahkan ${source.name}")
                             true
                         } else {
-                            val copied = copyManagerFile(source, candidate, progressCallback)
+                            val copied = copyManagerFile(source, candidate, progressCallback) { ui.cancellation.get() }
                             if (!copied) false
-                            else if (deleteManagerFile(source)) true
+                            else if (deleteManagerFile(source, isCancelled = { ui.cancellation.get() })) true
                             else {
                                 // Penghapusan sumber bisa parsial. Pertahankan salinan lengkap
                                 // agar data yang tersisa tidak ikut hilang.
@@ -8875,11 +8921,19 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                                 false
                             }
                         }
-                    } else copyManagerFile(source, candidate, progressCallback)
+                    } else copyManagerFile(source, candidate, progressCallback) { ui.cancellation.get() }
                     if (!success) {
                         failed++
                         failedSources.add(source)
                         if (!keepTargetOnFailure && managerPathExists(candidate)) deleteManagerFile(candidate)
+                    }
+                } catch (e: java.util.concurrent.CancellationException) {
+                    cancelled = true
+                    failed++
+                    failedSources.add(source)
+                    if (moveItems && target != null && managerPathExists(target)) {
+                        keepTargetOnFailure = true
+                        preservedCopies++
                     }
                 } catch (_: Exception) {
                     failed++
@@ -8898,7 +8952,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             }
             runOnUiThread {
                 val finishOperation = {
-                    finishManagerOperationProgress(ui, failed == 0) {
+                    finishManagerOperationProgress(ui, failed == 0 && !cancelled) {
                     // Jangan hilangkan antrean yang gagal: item sumber yang masih ada
                     // tetap bisa dicoba ulang setelah pengguna memeriksa penyebabnya.
                     managerClipboard = failedSources.filter { managerPathExists(it) }
@@ -8906,6 +8960,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
                     selectedManagerFiles.clear()
                     invalidateManagerIndexes()
                     val message = when {
+                        cancelled -> "Operasi dibatalkan. File yang belum selesai tetap tersedia di antrean Tempel."
                         failed == 0 -> "Operasi file selesai."
                         preservedCopies > 0 -> "$failed item gagal dipindahkan; salinan cadangan dipertahankan di tujuan ($preservedCopies item). Periksa sumber dan tujuan."
                         else -> "$failed item gagal diproses. Item yang masih tersedia tetap ada di antrean Tempel untuk dicoba ulang."
@@ -8931,7 +8986,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
     private fun copyManagerFile(
         source: File,
         target: File,
-        onBytesCopied: ((Long) -> Unit)? = null
+        onBytesCopied: ((Long) -> Unit)? = null,
+        isCancelled: () -> Boolean = { false }
     ): Boolean = EShareFileOperations.copyStaged(
         source = source,
         target = target,
@@ -8939,7 +8995,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         registerStaging = ::registerManagerStaging,
         unregisterStaging = ::unregisterManagerStaging,
         deleteStaging = ::deleteManagerFile,
-        onBytesCopied = onBytesCopied
+        onBytesCopied = onBytesCopied,
+        isCancelled = isCancelled
     )
 
     private fun pruneSharingHistory() {
