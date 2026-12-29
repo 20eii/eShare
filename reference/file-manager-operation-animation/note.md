@@ -37,9 +37,11 @@
 - PR belum dibuat; branch disiapkan untuk review dan pemeriksaan build sesuai aturan repository.
 
 
-## Penyempurnaan orbit outline kartu
-- [x] Tambahkan dot hijau bercahaya yang bergerak mengelilingi lintasan rounded-rectangle pada outline kartu popup.
-- [x] Tambahkan jejak cahaya pendek di belakang dot dan garis outline tipis.
-- [x] Animasi berjalan saat view popup terpasang dan otomatis dibatalkan saat view dilepas.
-- [x] Lapisan visual tidak menangkap sentuhan dan tidak mengubah alur operasi maupun tampilan persentase.
-- [ ] Build/CI dan uji visual di perangkat setelah perubahan orbit.
+## Koreksi target orbit berdasarkan screenshot pengguna
+- Screenshot menunjukkan popup operasi berupa kartu horizontal ringkas dengan indikator 96% di sisi kiri dan detail operasi di sisi kanan.
+- Target orbit adalah outline rounded-rectangle kartu horizontal ringkas tersebut.
+- Bukan bingkai/decor window dialog yang lebih besar dan bukan outline lingkaran indikator persentase.
+- Dot hijau bercahaya dan trail pendek digambar sebagai foreground pada kartu itu sendiri, sehingga mengikuti perimeter dan sudut rounded kartu.
+- Animator dimulai setelah dialog tampil dan dihentikan saat dialog dismiss.
+- Ring persentase, backdrop dekoratif, isi kartu, operasi file, dan interaksi tidak diubah.
+- [ ] Build/CI dan uji visual di perangkat setelah koreksi target.
