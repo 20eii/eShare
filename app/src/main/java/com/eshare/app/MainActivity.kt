@@ -391,6 +391,7 @@ class MainActivity : ComponentActivity() {
     private var managerExpandedPill: String? = null
     private var managerHiddenExpanded: Boolean = false
     private var managerSearchVisible: Boolean = false
+    private var managerSearchAnimateOnNextRender: Boolean = false
     private var managerQuickFilter: String? = null
     private var managerChipScrollX: Int = 0
     private var managerChipScrollTarget: String? = null
@@ -4191,9 +4192,45 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             contentDescription = "Cari file atau folder"
             layoutParams = LinearLayout.LayoutParams(eshareDp(38), eshareDp(38)).apply { marginEnd = eshareDp(8) }
             setOnClickListener {
-                managerSearchVisible = !managerSearchVisible
-                if (!managerSearchVisible) managerSearchQuery = ""
-                showFileManager()
+                if (!managerSearchVisible) {
+                    managerSearchVisible = true
+                    managerSearchAnimateOnNextRender = true
+                    showFileManager()
+                } else {
+                    val searchWrapView = screenHost.findViewWithTag("eshare-manager-search-wrap") as? View
+                    if (searchWrapView == null || !searchWrapView.isAttachedToWindow) {
+                        managerSearchVisible = false
+                        managerSearchQuery = ""
+                        showFileManager()
+                        return@setOnClickListener
+                    }
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as android.view.inputmethod.InputMethodManager
+                    imm.hideSoftInputFromWindow(searchWrapView.windowToken, 0)
+                    searchWrapView.animate().cancel()
+                    val startHeight = searchWrapView.height
+                    val layoutParams = searchWrapView.layoutParams
+                    ValueAnimator.ofInt(startHeight, 0).apply {
+                        duration = 200L
+                        interpolator = DecelerateInterpolator()
+                        addUpdateListener { animator ->
+                            layoutParams.height = animator.animatedValue as Int
+                            searchWrapView.layoutParams = layoutParams
+                        }
+                        start()
+                    }
+                    searchWrapView.animate()
+                        .alpha(0f)
+                        .translationY(-eshareDp(6).toFloat())
+                        .setDuration(200L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .withEndAction {
+                            managerSearchVisible = false
+                            managerSearchQuery = ""
+                            showFileManager()
+                        }
+                        .start()
+                }
             }
         })
         root.addView(header)
@@ -4548,6 +4585,7 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         // Search bar, diisi setelah renderList terdefinisi.
         val searchWrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            tag = "eshare-manager-search-wrap"
             visibility = if (managerSearchVisible || managerSearchQuery.isNotBlank()) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = eshareDp(10) }
         }
@@ -5729,14 +5767,58 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
         renderList()
         applyAppTypography(root)
         applyFileManagerTypography(root)
+        val animateSearchOpen = managerSearchAnimateOnNextRender &&
+            managerSearchVisible && !sendSelectionMode
+        managerSearchAnimateOnNextRender = false
         if (managerSearchVisible && managerSearchQuery.isBlank()) {
             searchInput.requestFocus()
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
-                as android.view.inputmethod.InputMethodManager
-            imm.showSoftInput(
-                searchInput,
-                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
-            )
+            if (animateSearchOpen) {
+                searchWrap.visibility = View.INVISIBLE
+                searchWrap.alpha = 0f
+                searchWrap.translationY = eshareDp(6).toFloat()
+                searchWrap.post {
+                    if (!searchWrap.isAttachedToWindow || !managerSearchVisible) return@post
+                    val targetHeight = searchWrap.height
+                    if (targetHeight <= 0) {
+                        searchWrap.visibility = View.VISIBLE
+                        searchWrap.alpha = 1f
+                        searchWrap.translationY = 0f
+                    } else {
+                        val params = searchWrap.layoutParams
+                        params.height = 0
+                        searchWrap.layoutParams = params
+                        searchWrap.visibility = View.VISIBLE
+                        ValueAnimator.ofInt(0, targetHeight).apply {
+                            duration = 200L
+                            interpolator = DecelerateInterpolator()
+                            addUpdateListener { animator ->
+                                params.height = animator.animatedValue as Int
+                                searchWrap.layoutParams = params
+                            }
+                            start()
+                        }
+                        searchWrap.animate()
+                            .alpha(1f)
+                            .translationY(0f)
+                            .setDuration(200L)
+                            .setInterpolator(DecelerateInterpolator())
+                            .start()
+                    }
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as android.view.inputmethod.InputMethodManager
+                    imm.showSoftInput(
+                        searchInput,
+                        android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
+                    )
+                }
+            } else {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+                    as android.view.inputmethod.InputMethodManager
+                imm.showSoftInput(
+                    searchInput,
+                    android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
+                )
+            }
         }
     }
 
