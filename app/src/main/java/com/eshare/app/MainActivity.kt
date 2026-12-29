@@ -8440,6 +8440,14 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             strokeCap = Paint.Cap.ROUND
             color = Color.argb(150, 30, 211, 154)
         }
+        private val outerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(24, 65, 255, 194)
+        }
+        private val innerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(75, 65, 255, 194)
+        }
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = Color.rgb(91, 255, 202)
@@ -8514,12 +8522,8 @@ private fun transferTile(item: EShareReceivedFile, wide: Boolean, compact: Boole
             if (pathMeasure.getPosTan(head % length, position, null)) {
                 val x = position[0]
                 val y = position[1]
-                canvas.drawCircle(x, y, 8.5f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(24, 65, 255, 194)
-                })
-                canvas.drawCircle(x, y, 5.2f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(75, 65, 255, 194)
-                })
+                canvas.drawCircle(x, y, 8.5f * density, outerGlowPaint)
+                canvas.drawCircle(x, y, 5.2f * density, innerGlowPaint)
                 canvas.drawCircle(x, y, 2.7f * density, dotPaint)
             }
         }
