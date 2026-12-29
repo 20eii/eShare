@@ -1,0 +1,114 @@
+package com.eshare.app
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.view.animation.LinearInterpolator
+import kotlin.math.min
+
+/**
+ * Small glowing orbit that follows the rounded outline of the compact
+ * File Manager operation card. It is attached as the card foreground so
+ * it never follows the large dialog window or the percentage ring.
+ */
+class ManagerOperationBorderOrbitDrawable(context: Context) : Drawable() {
+    private val density = context.resources.displayMetrics.density
+    private val orbitPath = Path()
+    private val trailPath = Path()
+    private val pathMeasure = PathMeasure()
+    private val position = FloatArray(2)
+    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 2600L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            phase = it.animatedValue as Float
+            invalidateSelf()
+        }
+    }
+    private var phase = 0f
+
+    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2.1f * density
+        color = Color.parseColor("#55F5C1")
+        setShadowLayer(7f * density, 0f, 0f, Color.parseColor("#1ED39A"))
+    }
+    private val dotGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#1ED39A")
+        setShadowLayer(9f * density, 0f, 0f, Color.parseColor("#1ED39A"))
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#D9FFF2")
+    }
+
+    override fun draw(canvas: Canvas) {
+        val bounds = bounds
+        if (bounds.width() <= 0 || bounds.height() <= 0) return
+
+        val inset = 1.6f * density
+        val rect = RectF(
+            bounds.left + inset,
+            bounds.top + inset,
+            bounds.right - inset,
+            bounds.bottom - inset
+        )
+        val radius = min(18f * density, rect.height() / 2f)
+        orbitPath.reset()
+        orbitPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        pathMeasure.setPath(orbitPath, true)
+        val length = pathMeasure.length
+        if (length <= 0f) return
+
+        val distance = phase * length
+        val trailLength = length * 0.075f
+        val start = distance - trailLength
+        trailPath.reset()
+        if (start < 0f) {
+            pathMeasure.getSegment(length + start, length, trailPath, true)
+            pathMeasure.getSegment(0f, distance, trailPath, true)
+        } else {
+            pathMeasure.getSegment(start, distance, trailPath, true)
+        }
+        canvas.drawPath(trailPath, trailPaint)
+
+        if (pathMeasure.getPosTan(distance, position, null)) {
+            canvas.drawCircle(position[0], position[1], 4.2f * density, dotGlowPaint)
+            canvas.drawCircle(position[0], position[1], 2.1f * density, dotPaint)
+        }
+    }
+
+    fun start() {
+        if (!animator.isStarted) animator.start()
+    }
+
+    fun stop() {
+        if (animator.isStarted) animator.cancel()
+    }
+
+    override fun setAlpha(alpha: Int) {
+        trailPaint.alpha = alpha
+        dotGlowPaint.alpha = alpha
+        dotPaint.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+        trailPaint.colorFilter = colorFilter
+        dotGlowPaint.colorFilter = colorFilter
+        dotPaint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+}
