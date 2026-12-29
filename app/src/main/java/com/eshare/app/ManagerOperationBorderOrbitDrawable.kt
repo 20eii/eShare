@@ -17,7 +17,10 @@ import kotlin.math.min
  * File Manager operation card. It is attached as the card foreground so
  * it never follows the large dialog window or the percentage ring.
  */
-class ManagerOperationBorderOrbitDrawable(context: Context) : Drawable() {
+class ManagerOperationBorderOrbitDrawable(
+    context: Context,
+    private val accentColor: Int = Color.parseColor("#1ED39A")
+) : Drawable() {
     private val density = context.resources.displayMetrics.density
     private val orbitPath = Path()
     private val trailPath = Path()
@@ -38,17 +41,19 @@ class ManagerOperationBorderOrbitDrawable(context: Context) : Drawable() {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeWidth = 2.1f * density
-        color = Color.parseColor("#55F5C1")
-        setShadowLayer(7f * density, 0f, 0f, Color.parseColor("#1ED39A"))
+        color = if (Color.red(accentColor) > 200 && Color.green(accentColor) < 130)
+            Color.parseColor("#FFFFC4C9") else Color.parseColor("#55F5C1")
+        setShadowLayer(7f * density, 0f, 0f, accentColor)
     }
     private val dotGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#1ED39A")
-        setShadowLayer(9f * density, 0f, 0f, Color.parseColor("#1ED39A"))
+        color = accentColor
+        setShadowLayer(9f * density, 0f, 0f, accentColor)
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#D9FFF2")
+        color = if (Color.red(accentColor) > 200 && Color.green(accentColor) < 130)
+            Color.parseColor("#FFFFE8EA") else Color.parseColor("#D9FFF2")
     }
 
     override fun draw(canvas: Canvas) {
