@@ -24,7 +24,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
       - name: Prepare optional release signing
@@ -110,7 +110,7 @@ jobs:
           name: eShare-release-apk
           path: release
       - name: Publish signed APK to GitHub Releases
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: eShare ${{ github.ref_name }}
           generate_release_notes: true
